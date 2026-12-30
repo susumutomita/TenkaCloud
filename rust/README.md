@@ -28,16 +28,19 @@ it contains, and with a checksum.
 ## Releases
 
 Start the workflow [*Release the executable*](https://github.com/susumutomita/TenkaCloud/actions/workflows/release-executable.yml)
-on `main` with the version, such as `v3.0.0`. Nothing else has to be done by hand. It takes the newest commit of `main` and
+on `main` with the version, such as `v3.0.0`. It takes the newest commit of `main` and
 
 1. runs every check of a pull request on it,
 2. builds the executable for Linux and macOS, on x64 and arm64, with the problems at one commit for all,
 3. holds a Battle on each, and on Linux every other [acceptance](#acceptance) run as well,
-4. tags the commit and publishes the release with the executables and their checksums,
-5. names the release in the [formula of Homebrew](https://github.com/susumutomita/homebrew-tap/blob/main/Formula/tenkacloud.rb), so that `brew upgrade` finds it.
+   and writes [the page that holds an event](#an-event-inside-a-web-page) with the same problems,
+4. waits until the owner of the repository [approves the release](#the-approval),
+5. tags the commit and publishes the release with the executables, the page and their checksums.
 
-If something fails before the fourth step, there is no tag and no release. When GitHub has no Mac free,
-it cancels that job after 15 minutes. Then, or if one of the last two steps fails, run the failed jobs of that
+Then [bring the release to Homebrew](#homebrew).
+
+If something fails before the last step, there is no tag and no release. When GitHub has no Mac free,
+it cancels that job after 15 minutes. Then, or if the last step itself fails, run the failed jobs of that
 run again: it goes on with what is built, and keeps a tag that it made.
 
 Pull requests do not build the executable. When a change may break what only this workflow
@@ -48,8 +51,35 @@ The macOS executables are not signed by an Apple developer account. macOS refuse
 file if a browser downloaded it, until `xattr -d com.apple.quarantine tenkacloud` clears that.
 Homebrew does not mark what a formula installs, so it starts at once.
 
-The fifth step writes to the other repository with a deploy key that is valid only there. Its private half is
-the secret `HOMEBREW_TAP_KEY` of this repository.
+### The approval
+
+Anyone who may write to the repository, a program included, can start the workflow. It publishes only after the
+owner has opened the run, compared version and commit, and pressed *Review deployments*, *release*,
+*Approve and deploy*. GitHub waits 30 days for that. *Reject* ends the run without a tag.
+
+This needs one setting: in *Settings*, *Environments*, the environment `release` has the owner as its only
+*required reviewer*. *Prevent self-review* stays off, because the owner starts the run as well. Without that
+setting, the workflow refuses to publish.
+
+The approval guards this workflow and nothing else. Whoever may write to the repository can still make a tag and a
+release directly, past it. And a program that is signed in as the owner with full access, such as `gh` on the
+owner's own computer, can approve a run.
+
+### Homebrew
+
+`brew upgrade` finds a release once the [formula](https://github.com/susumutomita/homebrew-tap/blob/main/Formula/tenkacloud.rb)
+names it. After the release is published, run this in a checkout of
+[`homebrew-tap`](https://github.com/susumutomita/homebrew-tap), with the version of the release:
+
+```bash
+scripts/update-tenkacloud v3.0.0
+```
+
+Put the change into a pull request there. It may change only the version and the checksums, for each of the
+four executables. The checks of that pull request install and start each of them. A maintainer merges it.
+
+The release workflow does not do this itself: it would need a key that can write to the other repository, and
+whoever got hold of that key could change what `brew install` runs on other people's computers.
 
 ## Crates
 
@@ -92,19 +122,30 @@ million cost the operator the same: the files. It first builds what `make local`
 make page OUTPUT=.cache/page PROBLEMS=hello-world,crypto-battle
 ```
 
+Every release has it as `tenkacloud-<version>-page.tar.gz`, for a website that offers it without building it.
+The licenses of what it is built from are in it.
+
 - `worker.js` runs `crates/browser` on a thread of the page: the service of `crates/worker`, SQLite in
   memory and the Simulator. A visitor downloads less than 6 MB, compressed.
 - `organizer/` and `participant/` are the same screens that the executable has, in frames.
   `screen.js` runs before each of them and carries its requests to the page around it.
 - `cloud.js` shows the console of the Simulator in a third frame.
-- `players.js` prepares an event through the same API as the screens. Three practice teams, named as such,
-  play against the visitor.
+- `players.js` prepares an event with one team and all problems of the page through the same API as the
+  screens. The visitor plays alone. The page never submits answers on behalf of computer teams.
+- `page.js` opens the participants' list of problems as soon as the host is ready. The second tab
+  shows the organizers' screen. Copy an invitation there and choose **Join as this team** on the same
+  page. The event exists only in that tab of the browser.
+- The bar above the screens follows the language selected in either screen. **Home page** returns to
+  tenkacloud.com in that language, including while the host loads or if it fails to start.
 
 The page offers problems that need neither Docker nor a virtual machine nor a function: the Simulator there
-has parameters and roles, and leaves out Python, which is larger than all the rest. Without `PROBLEMS` it
-offers every such problem of the catalog and says why the others are missing. The answers are in the visitor's
-browser too, and every visitor is alone, so the page is for trying TenkaCloud, not for a competition. A
-Content Security Policy around it has to allow scripts, workers and frames of the same site,
+has parameters and roles, and leaves out Python, which is larger than all the rest. All problems share
+one event, which allows at most one coordination Battle. By default `make page` keeps the first playable
+one and reports why it omitted the others. To choose a different one, list the problems you want in
+`PROBLEMS`. Naming two coordination Battles fails the build.
+
+The answers are in the visitor's browser too, so use this page only to try TenkaCloud.
+A Content Security Policy around it has to allow scripts, workers and frames of the same site,
 `wasm-unsafe-eval`, inline styles, and fonts and images from `data:`.
 
 ## Checks

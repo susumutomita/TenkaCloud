@@ -32,7 +32,7 @@ use crate::store::{HostStore, OrganizerPrincipal, parse};
 use crate::uptime::uptime_generation;
 use crate::{bail, params};
 
-const MINUTE_MS: i64 = 60_000;
+use crate::rules::disruption::{Fires, MINUTE_MS, fires};
 /// An injection later than this is skipped: a stopped host never catches up on faults.
 const LATE_MS: i64 = 30_000;
 /// A declaration cannot take points for longer.
@@ -48,7 +48,7 @@ enum Scope {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
-enum Timing {
+pub(crate) enum Timing {
     #[default]
     Immediate,
     Scheduled,
@@ -736,21 +736,18 @@ impl HostingDomain {
                 until: None,
             },
         });
-        let recurring = input.timing == Timing::Recurring;
-        let interval = if recurring {
-            input.interval_minutes.unwrap_or(1) * MINUTE_MS
-        } else {
-            0
-        };
-        let count = if recurring {
-            input.max_fires.unwrap_or(1)
-        } else {
-            1
-        };
-        let due_at = trigger_due_at.unwrap_or_else(|| match input.timing {
-            Timing::Scheduled => now + input.after_minutes.unwrap_or(1) * MINUTE_MS,
-            Timing::Immediate | Timing::Recurring => now + interval,
-        });
+        let Fires {
+            due_at,
+            interval,
+            count,
+        } = fires(
+            input.timing,
+            input.after_minutes,
+            input.interval_minutes,
+            input.max_fires,
+            now,
+            trigger_due_at,
+        );
         let row = Request {
             target_team_ids: teams.into_iter().map(|team| team.team_id).collect(),
             parameters,
@@ -874,7 +871,8 @@ impl HostingDomain {
     ) -> Result<()> {
         let (disruptions, phases) = declared_disruptions(problem)?;
         let score = self.store.team(&job.team_id)?.score.0;
-        let elapsed_min = (self.now() - deployed_at) as f64 / MINUTE_MS as f64;
+        let since = job.playable_since(event).unwrap_or(deployed_at);
+        let elapsed_min = (self.now() - since) as f64 / MINUTE_MS as f64;
         let phase = current_phase(&phases, elapsed_min);
         for declaration in &disruptions {
             let matched = declaration
@@ -897,7 +895,7 @@ impl HostingDomain {
             {
                 continue;
             }
-            let at = |minutes: js::Num| deployed_at + (minutes.0 * MINUTE_MS as f64) as i64;
+            let at = |minutes: js::Num| since + (minutes.0 * MINUTE_MS as f64) as i64;
             let due_at = match (trigger, phase) {
                 (Trigger::AfterDeploy { after_minutes }, _) => at(*after_minutes),
                 (Trigger::PhaseEntered { .. }, Some(phase)) => at(phase.after_minutes),

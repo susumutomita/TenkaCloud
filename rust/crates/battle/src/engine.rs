@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as _, Mac};
 use rquickjs::function::{Args, IntoArg};
 use rquickjs::{
     CatchResultExt, CaughtError, Context, Ctx, Exception, Function, IntoJs, Module, Object,

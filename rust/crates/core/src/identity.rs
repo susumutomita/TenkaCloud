@@ -4,7 +4,7 @@
 //! An organization begins with a console key. Once its first owner signed in through a provider,
 //! or where the operator registered one, that key and the shared keys of the teams open nothing.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as _, Mac};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -24,6 +24,7 @@ use crate::members::{
 };
 use crate::model::EventStatus;
 use crate::participant::issues_aws_access;
+use crate::rules::membership;
 use crate::store::{OrganizerPermission, OrganizerPrincipal, OrganizerRole};
 use crate::{bail, object};
 
@@ -323,9 +324,7 @@ impl HostingDomain {
         label: Option<String>,
         hours: i64,
     ) -> Result<(String, Invitation)> {
-        if !(1..=720).contains(&hours) {
-            bail!(400, "An invitation is valid for 1 to 720 hours.");
-        }
+        membership::lifetime(hours)?;
         let credential = issue_credential(&*self.platform, self.settings.tenant.as_deref());
         let code = format!("{INVITATION_PREFIX}{credential}");
         let now = self.now();
@@ -371,9 +370,7 @@ impl HostingDomain {
         };
         let invitation = invitation.filter(|it| it.open(self.now()));
         let invitation = invitation.ok_or_else(unusable)?;
-        if invitation.role.is_some() != (door == Role::Admin) {
-            bail!(403, "wrong_invitation" => "This invitation is for the other application: organizers and participants sign in at different addresses.");
-        }
+        membership::entrance(invitation.role.is_some(), door)?;
         Ok(invitation)
     }
 
@@ -387,9 +384,7 @@ impl HostingDomain {
     ) -> Result<(String, i64)> {
         self.store.transaction(|| {
             let current = self.sign_in_with(door, None)?;
-            if (&current.issuer, &current.client_id) != (&identity.issuer, &identity.client_id) {
-                bail!(409, "identity_changed" => "The organization changed its identity provider. Sign in again.");
-            }
+            membership::same_provider(&current, identity)?;
             let id = self.member_id(&identity.issuer, subject)?;
             let known = self.store.member(id)?;
             let mut member = match invitation {
@@ -410,7 +405,12 @@ impl HostingDomain {
                     in_force: true,
                     ..current
                 })?;
-                self.audit(&member.member_id, "identity.in-force", &identity.issuer, None)?;
+                self.audit(
+                    &member.member_id,
+                    "identity.in-force",
+                    &identity.issuer,
+                    None,
+                )?;
             }
             let lasts = match door {
                 Role::Admin => ORGANIZER_SESSION_MS,
@@ -435,7 +435,7 @@ impl HostingDomain {
     }
 
     fn member_id(&self, issuer: &str, subject: &str) -> Result<MemberId> {
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.settings.master_key.as_bytes())
+        let mut mac = Hmac::<Sha256>::new_from_slice(self.settings.master_key.as_bytes())
             .map_err(|error| Fault::internal(error.to_string()))?;
         mac.update(format!("member:{issuer}\n{subject}").as_bytes());
         Ok(MemberId::new(mac.finalize().into_bytes().into()))
@@ -482,10 +482,7 @@ impl HostingDomain {
                 if event.event_id != place.event_id || event.status == EventStatus::Ended {
                     return Err(unusable());
                 }
-                if member.teams.iter().any(|it| it.event_id == place.event_id) {
-                    bail!(409, "already_in_event" => "You already play for another team of this event. Ask the organizers to move you.");
-                }
-                member.teams.push(place.clone());
+                membership::join_team(&mut member, place)?;
                 format!("{}/{}", place.event_id, place.team_id)
             }
             (None, Some(role)) => {
@@ -702,31 +699,9 @@ impl HostingDomain {
                 }
                 let event = self.current_event(event_id)?;
                 let teams = self.store.teams(&event.event_id)?;
-                let mut wanted = given.team_ids;
-                let chosen = |team_id: &String| match &mut wanted {
-                    None => true,
-                    Some(wanted) => {
-                        let before = wanted.len();
-                        wanted.retain(|id| id != team_id);
-                        wanted.len() < before
-                    }
-                };
-                let mut ids: Vec<String> = teams.into_iter().map(|team| team.team_id).collect();
-                ids.retain(chosen);
-                if ids.is_empty() || wanted.is_some_and(|wanted| !wanted.is_empty()) {
-                    bail!(404, "Team not found in this event.");
-                }
-                let each = given.per_team.unwrap_or(1);
-                if !(1..=50).contains(&each) {
-                    bail!(400, "Invite 1 to 50 people for each team at once.");
-                }
-                for team_id in ids {
-                    let place = Place {
-                        event_id: event.event_id.clone(),
-                        team_id,
-                    };
-                    places.extend(std::iter::repeat_n(Some(place), each));
-                }
+                let ids = teams.into_iter().map(|team| team.team_id).collect();
+                places =
+                    membership::invitations(&event.event_id, ids, given.team_ids, given.per_team)?;
             }
             _ => bail!(
                 400,
@@ -800,11 +775,11 @@ impl HostingDomain {
             return Ok(());
         }
         let members = self.store.members()?;
-        let others = members.iter().filter(|it| it.member_id != member.member_id);
-        if others.filter(|other| owns(other)).count() == 0 {
-            bail!(409, "last_owner" => "Invite another owner first: the organization would be left without one.");
-        }
-        Ok(())
+        membership::another_owner(
+            members
+                .iter()
+                .any(|it| it.member_id != member.member_id && owns(it)),
+        )
     }
 
     /// Organizers show out each other; whoever runs events shows out participants only.
@@ -866,10 +841,7 @@ impl HostingDomain {
     fn leave_team(&self, principal: OrganizerPrincipal, id: &str, team_id: &str) -> Result<Value> {
         principal.require(OrganizerPermission::RevealTeamKeys)?;
         let (_, mut member) = self.known_member(id)?;
-        if !member.plays_for(team_id) {
-            bail!(404, "This person does not play for that team.");
-        }
-        member.teams.retain(|place| place.team_id != team_id);
+        membership::leave_team(&mut member, team_id)?;
         self.store.put_member(&member)?;
         let until = member
             .cloud_access_until
@@ -888,13 +860,10 @@ impl HostingDomain {
             Some(_) => OrganizerPermission::ManageMembers,
             None => OrganizerPermission::RevealTeamKeys,
         })?;
-        if invitation.used_by.is_some() {
-            bail!(
-                409,
-                "This invitation was used. Show the person out instead."
-            );
-        }
-        if invitation.revoked_at.is_none() {
+        if membership::withdraw(
+            invitation.used_by.is_some(),
+            invitation.revoked_at.is_some(),
+        )? {
             invitation.revoked_at = Some(self.now());
             self.store.put_invitation(&invitation)?;
             self.audit(&actor(principal), "invitation.revoked", id, None)?;

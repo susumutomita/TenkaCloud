@@ -640,6 +640,32 @@ fn a_stack_that_counts_attacks_earns_points_for_each_of_them() {
 }
 
 #[test]
+fn a_problem_may_offer_the_address_of_the_own_server() {
+    run(async {
+        const BOARD: &str = "sample-board";
+        let stage = Stage::amazon().await?;
+        let (_, teams) = stage.play(&[BOARD], &["red", "blue"]).await?;
+        let red = &teams[0];
+        let path = format!("/portal/me/problems/{BOARD}/endpoints");
+        let job = stage.job(red, BOARD);
+        let unit: Value = serde_json::from_str(job.unit.as_deref().unwrap())?;
+        let host = unit["outputs"]["BaseUrlHint"].as_str().unwrap();
+        let slots = stage.get(red, &path).await?["endpoints"].clone();
+        for (index, slot) in ["first", "second"].into_iter().enumerate() {
+            assert_eq!(slots[index]["scoringTarget"], format!("{host}/{slot}"));
+            // An offer scores nothing before the team takes it.
+            assert!(slots[index].get("effectiveUrl").is_none());
+        }
+        minute(&stage).await?;
+        assert!(stage.internet.probed.take().is_empty());
+        let offered = slots[0]["scoringTarget"].as_str().unwrap();
+        let taken = register(&stage, red, &format!("{BOARD}/endpoints/first"), offered).await?;
+        assert_eq!(taken["endpoints"][0]["effectiveUrl"], offered);
+        Ok(())
+    });
+}
+
+#[test]
 fn a_defended_service_loses_points_until_the_attacks_fail() {
     run(async {
         const DEFENCE: &str = "sample-attacks";
@@ -763,6 +789,35 @@ fn a_production_ready_service_earns_its_bonus_once() {
 }
 
 #[test]
+fn a_battle_counts_its_time_from_the_start_of_the_event() {
+    run(async {
+        const APP: &str = "sample-phases";
+        let stage = Stage::amazon().await?;
+        stage.account().await?;
+        let (event, teams) = stage.create(&[APP], &["red"]).await?;
+        // The environments were ready hours before.
+        stage.deploy(&event).await?;
+        stage.advance(5 * 60 * 60_000);
+        stage.begin(&event).await?;
+        let base = "http://app.red.example";
+        register(&stage, &teams[0], &format!("{APP}/endpoints/app"), base).await?;
+        let asked = async |path: &str| -> Result<bool> {
+            stage.internet.probed.take();
+            minute(&stage).await?;
+            Ok(stage
+                .internet
+                .probed
+                .take()
+                .contains(&format!("{base}/{path}")))
+        };
+        assert!(asked("score").await?);
+        stage.advance(80 * 60_000);
+        assert!(asked("score?incident=true").await?);
+        Ok(())
+    });
+}
+
+#[test]
 fn each_answer_of_a_problem_is_found_and_scored_by_itself() {
     run(async {
         const RESPONSE: &str = "sample-questions";
@@ -825,6 +880,67 @@ fn each_answer_of_a_problem_is_found_and_scored_by_itself() {
         assert!(!board.to_string().contains(first));
         let board = stage.get(&teams[1], "/portal/leaderboard").await?;
         assert_eq!(board["entries"][0]["completedProblems"], 1);
+        Ok(())
+    });
+}
+
+#[test]
+fn force_archive_keeps_the_failed_stack_in_the_organizer_view() {
+    run(async {
+        for (stage, simulated) in [
+            (Stage::plain().await?, true),
+            (Stage::amazon().await?, false),
+        ] {
+            let (event, teams) = stage.play(&[ID], &["red"]).await?;
+            let path = format!("/events/{event}");
+            let archive = format!("{path}/archive");
+            let force = json!({"force":true});
+            assert_eq!(
+                refusal(stage.admin("POST", &archive, force.clone()).await)
+                    .0
+                    .0,
+                409
+            );
+            stage.simulator.on(|call| {
+                let refused = call.operation == "DeleteStack";
+                async move { refused.then(|| Ok(failure(403, "AccessDenied", "No."))) }
+            });
+            stage.remove(&event).await?;
+            let before = stage.admin("GET", &path, Value::Null).await?.body;
+            assert_eq!(before["teardownStatus"], "incomplete");
+            let retained = stage.job(&teams[0], ID).unit.unwrap();
+            let unit: Value = serde_json::from_str(&retained)?;
+            for body in [json!({}), json!({"force":false})] {
+                let refused = refusal(stage.admin("POST", &archive, body).await);
+                assert_eq!(refused.0, (409, "environments_remain".to_owned()));
+            }
+            assert_eq!(
+                refusal(stage.admin("POST", &archive, json!({"force":"true"})).await)
+                    .0
+                    .0,
+                400
+            );
+            stage.simulator.take();
+            stage.admin("POST", &archive, force).await?;
+            assert!(stage.simulator.take().is_empty());
+            let stage = stage.restart().await?;
+            let after = stage.admin("GET", &path, Value::Null).await?.body;
+            assert_eq!(after["status"], "ARCHIVED");
+            assert_eq!(
+                before["deploymentsByProblem"],
+                after["deploymentsByProblem"]
+            );
+            let job = &after["deploymentsByProblem"][ID][0];
+            assert_eq!(
+                job["remainingStack"],
+                json!({
+                    "accountId": unit["accountId"], "id": unit["stackId"], "region": REGION,
+                    "name": unit["stackName"], "simulator": simulated,
+                })
+            );
+            assert_eq!(job["console"].is_string(), !simulated);
+            assert_eq!(stage.job(&teams[0], ID).unit, Some(retained));
+        }
         Ok(())
     });
 }

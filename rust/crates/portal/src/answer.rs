@@ -528,7 +528,7 @@ pub fn OneAnswer() -> impl IntoView {
                     />
                 </Field>
                 <div class="row end">
-                    <Button kind=Kind::Primary submits=true busy=sender.busy>
+                    <Button submits=true busy=sender.busy>
                         {move || t.fill("problem_panel.submit_button", points())}
                     </Button>
                 </div>
@@ -728,7 +728,7 @@ fn OpenFlag(
         <form class="stack" on:submit=submit>
             <Field label=label>{field()}</Field>
             <div class="row end">
-                <Button kind=Kind::Primary submits=true busy=sender.busy>
+                <Button submits=true busy=sender.busy>
                     {move || t.fill("multi_flag.submit_button", points())}
                 </Button>
             </div>

@@ -58,13 +58,7 @@ impl HostingDomain {
     pub(crate) async fn take_seat(&self, practice: &Practice) -> Result<ApiResponse> {
         let now = self.now();
         let events = self.store.events()?;
-        let taken = events.iter().filter(|event| {
-            matches!(event.status, EventStatus::Deploying | EventStatus::Ready)
-                && event.ends().is_none_or(|ends| ends > now)
-        });
-        if taken.count() >= practice.seats {
-            bail!(503, "practice_full" => "Every practice seat is taken. Try again in a few minutes.");
-        }
+        crate::rules::hosting::seat(&events, practice.seats, now)?;
         let seat = json!({
             "name": "Practice",
             "problems": [{ "problemId": practice.battle }],

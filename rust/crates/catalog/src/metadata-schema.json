@@ -1292,7 +1292,7 @@
     },
     "phases": {
       "type": "array",
-      "description": "[ADR-012 Phase 2 / thick DSL] 時間経過で scoring rule や endpoint binding を切り替える段階。 主に kind=phased-polling と組み合わせる。 phases[] は afterMinutes 昇順で並べる規約。 deploy 開始時刻からの相対時間で trigger。",
+      "description": "[ADR-012 Phase 2 / thick DSL] 時間経過で scoring rule や endpoint binding を切り替える段階。 主に kind=phased-polling と組み合わせる。 phases[] は afterMinutes 昇順で並べる規約。 競技の開始時刻 (環境の準備がそれより遅ければ、準備ができた時刻)からの相対時間で trigger。",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -1306,7 +1306,7 @@
           "afterMinutes": {
             "type": "integer",
             "minimum": 0,
-            "description": "deploy 開始時刻からの経過分数。 この時刻以降、 effect が有効化される。"
+            "description": "競技の開始時刻 (環境の準備がそれより遅ければ、準備ができた時刻)からの経過分数。 この時刻以降、 effect が有効化される。"
           },
           "effect": {
             "type": "object",
@@ -1395,12 +1395,12 @@
                   "properties": {
                     "kind": {
                       "const": "after-deploy",
-                      "description": "deploy 時刻 + offset で発火 (= ADR-012 Phase 1 の self-fire 等価)。 fail-safe として常に含めることを推奨。"
+                      "description": "競技の開始時刻 (環境の準備がそれより遅ければ、準備ができた時刻) + offset で発火 (= ADR-012 Phase 1 の self-fire 等価)。 fail-safe として常に含めることを推奨。"
                     },
                     "afterMinutes": {
                       "type": "integer",
                       "minimum": 0,
-                      "description": "deploy からの経過分数。"
+                      "description": "競技の開始時刻 (環境の準備がそれより遅ければ、準備ができた時刻)からの経過分数。"
                     }
                   }
                 },

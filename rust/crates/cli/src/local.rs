@@ -521,7 +521,7 @@ impl KeyDisplay {
             Err(_) => fail!("{refusal}"),
         }
     }
-    fn write(&mut self, text: &str) -> Result<()> {
+    pub(crate) fn write(&mut self, text: &str) -> Result<()> {
         self.terminal
             .write_all(text.as_bytes())
             .map_err(|error| io_fault(Path::new("/dev/tty"), &error))

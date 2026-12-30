@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
-use sha2::{Digest, Sha256};
+use tenkacloud_core::js;
 use wasm_bindgen_cli_support::Bindgen;
 
 use crate::Built;
@@ -167,8 +167,8 @@ fn digest(directory: &Path, name: &str, digests: &mut Vec<String>) -> Built<()> 
         if entry.file_type()?.is_dir() {
             digest(&entry.path(), &name, digests)?;
         } else {
-            let digest = Sha256::digest(std::fs::read(entry.path())?);
-            digests.push(format!("{name} {digest:x}"));
+            let digest = js::sha256_hex(std::fs::read(entry.path())?);
+            digests.push(format!("{name} {digest}"));
         }
     }
     Ok(())
@@ -179,7 +179,7 @@ fn wrap(output: &Path, page: &Path) -> Built<()> {
     let mut digests = vec![];
     digest(output, "", &mut digests)?;
     digests.sort();
-    let digest = format!("{:x}", Sha256::digest(digests.join("\n")));
+    let digest = js::sha256_hex(digests.join("\n"));
     let assets = format!("assets/{}", &digest[..16]);
     let aside = output.with_extension("files");
     if aside.exists() {

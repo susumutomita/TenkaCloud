@@ -564,6 +564,15 @@ impl Job {
     pub fn linkable(&self) -> bool {
         self.status == JobStatus::Complete && self.operation.is_none()
     }
+    /// When this team could begin to play: with the event, or with an environment that came later.
+    pub fn playable_since(&self, event: &HostedEvent) -> Option<i64> {
+        let deployed_at = self.deployed_at.filter(|at| *at != 0)?;
+        Some(
+            event
+                .starts()
+                .map_or(deployed_at, |starts| starts.max(deployed_at)),
+        )
+    }
     /// The same deployment generation: unit, definition and creation time.
     pub fn same_generation(&self, other: &Self) -> bool {
         self.unit == other.unit

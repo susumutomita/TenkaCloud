@@ -57,7 +57,12 @@ fn KeyForm(organizations: bool) -> impl IntoView {
     let console = use_console();
     let key = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
-    let error = RwSignal::new(None);
+    let error = RwSignal::new(
+        console
+            .expired_link
+            .get_value()
+            .then(|| t.text("local_host.expired_link")),
+    );
     let submit = move |event: ev::SubmitEvent| {
         event.prevent_default();
         // The key stays only as long as the request, also when it is refused.

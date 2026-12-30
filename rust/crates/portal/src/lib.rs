@@ -21,6 +21,7 @@ mod model;
 mod moments;
 mod news;
 mod panels;
+mod play;
 mod played;
 mod problem;
 mod problems;

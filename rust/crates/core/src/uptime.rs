@@ -35,6 +35,7 @@ struct Endpoint {
 struct Snapshot {
     job: Job,
     minute: i64,
+    playable_since: i64,
     generation: String,
     definition: UptimeDefinition,
     outputs: Outputs,
@@ -90,6 +91,17 @@ fn scoring_target(outputs: &Outputs, slot: &str) -> Option<String> {
         "api" => Some(format!("http://{hint}:8080")),
         _ => None,
     }
+}
+
+/// The address of the team's own service that a problem offers for a slot whose output is empty: the
+/// output of the same name with `Hint` behind it. It scores nothing before the team registers it.
+fn hinted_target(outputs: &Outputs, slot: &EndpointSlot) -> Option<String> {
+    let key = format!("{}Hint", slot.default.key);
+    let hint = outputs
+        .output(&key)
+        .filter(|hint| !hint.is_empty() && !private_output_key(&key))?;
+    let url = resolve_default_url(hint, slot.default.append_path.as_deref())?;
+    public_endpoint_url(&url).is_some().then_some(url)
 }
 
 fn own_server(outputs: &Outputs, slot: &str, value: &str) -> bool {
@@ -191,9 +203,14 @@ impl HostingDomain {
             .uptime_overrides(&team.event_id, &team.team_id, problem_id)?;
         let endpoints: Vec<Value> = resolve(&definition.endpoints, &outputs, &overrides)
             .into_iter()
-            .map(|mut endpoint| {
-                if endpoint.overridable && definition.own_server {
-                    let target = scoring_target(&outputs, &endpoint.slot);
+            .zip(&definition.endpoints)
+            .map(|(mut endpoint, slot)| {
+                if endpoint.overridable {
+                    let target = if definition.own_server {
+                        scoring_target(&outputs, &endpoint.slot)
+                    } else {
+                        hinted_target(&outputs, slot)
+                    };
                     insert_some(&mut endpoint.view, "scoringTarget", target);
                 }
                 Value::Object(endpoint.view)
@@ -211,30 +228,13 @@ impl HostingDomain {
         value: Option<&Value>,
     ) -> Result<Value> {
         let (job, definition) = self.registry_job(team, problem_id)?;
-        let Some(declared) = definition.endpoints.iter().find(|entry| entry.slot == slot) else {
-            bail!(404, "unknown_slot" => "Unknown endpoint slot.");
-        };
-        if !declared.overridable && value.is_some() {
-            bail!(409, "slot_not_overridable" => "This endpoint cannot be overridden.");
+        let url = value.map(|v| v.as_str().unwrap_or(""));
+        let address = crate::rules::network::endpoint(&definition.endpoints, slot, url)?;
+        if address && !self.public_probe.reaches_addresses() {
+            bail!(422, "host_name_required" => "This service reaches an endpoint by its host name, not by an IP address.");
         }
-        let url = match value {
-            None => None,
-            Some(value) => {
-                let value = value.as_str().unwrap_or("");
-                let Some(public) = public_endpoint_url(value) else {
-                    bail!(400, "invalid_url" => "A public HTTP(S) URL is required.");
-                };
-                // Scoring would find it down, whatever answers there.
-                if public.domain().is_none() && !self.public_probe.reaches_addresses() {
-                    bail!(422, "host_name_required" => "This service reaches an endpoint by its host name, not by an IP address.");
-                }
-                Some(value)
-            }
-        };
         let event = self.store.event(&team.event_id)?;
-        if gate(&event, self.now()) != Gate::Ok {
-            bail!(409, "scoring_not_active" => "Scoring is not active.");
-        }
+        crate::rules::network::scoring_active(gate(&event, self.now()))?;
         // Divisions compare who recovered the same server, so nothing else may answer for it.
         if let Some(url) = url
             && event.divisions.is_some()
@@ -332,6 +332,7 @@ impl HostingDomain {
             .unwrap_or_else(|| Rc::clone(&self.public_probe));
         let generation = uptime_generation(&job);
         Ok(Some(Snapshot {
+            playable_since: job.playable_since(&event).unwrap_or_default(),
             job,
             minute,
             generation,
@@ -415,7 +416,7 @@ impl HostingDomain {
             }
             _ => None,
         };
-        let elapsed = self.now() - job.deployed_at.unwrap_or_default();
+        let elapsed = self.now() - snapshot.playable_since;
         let field = Field {
             definition: &snapshot.definition,
             outputs: &snapshot.outputs,

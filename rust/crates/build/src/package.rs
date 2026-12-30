@@ -35,28 +35,16 @@ pub fn pack(root: &Path, executable: &Path, directory: &Path) -> Built<PathBuf> 
         other => other,
     };
     let name = format!("tenkacloud-{}-{system}-{processor}", release(executable)?);
-    let rust = root.join("rust");
-    let sysroot = output_of(
-        Command::new("rustc")
-            .args(["--print", "sysroot"])
-            .current_dir(&rust),
-    )?;
-    let shared = Path::new(&sysroot).join("share/doc/rust");
 
     let work = tempfile::tempdir()?;
     let content = work.path().join(&name);
     fs::create_dir(&content)?;
     fs::copy(executable, content.join("tenkacloud"))?;
-    fs::copy(root.join("LICENSE"), content.join("LICENSE"))?;
-    let text = notices(components(root, &shared)?)?;
-    fs::write(content.join("THIRD-PARTY-NOTICES.txt"), text)?;
-    let python = fs::File::open(rust.join("crates/python/assets/notices.txt.gz"))?;
+    licenses(root, &content)?;
+    let python = root.join("rust/crates/python/assets/notices.txt.gz");
+    let python = fs::File::open(python)?;
     let mut text = fs::File::create(content.join("PYTHON-NOTICES.txt"))?;
     std::io::copy(&mut GzDecoder::new(python), &mut text)?;
-    fs::copy(
-        shared.join("COPYRIGHT-library.html"),
-        content.join("RUST-STANDARD-LIBRARY-NOTICES.html"),
-    )?;
 
     fs::create_dir_all(directory)?;
     let file = format!("{name}.tar.gz");
@@ -69,6 +57,24 @@ pub fn pack(root: &Path, executable: &Path, directory: &Path) -> Built<PathBuf> 
     let checksum = format!("{digest}  {file}\n");
     fs::write(directory.join(format!("{file}.sha256")), checksum)?;
     Ok(archive)
+}
+
+/// Writes the licenses of everything that TenkaCloud is built from, except those of Python.
+pub fn licenses(root: &Path, directory: &Path) -> Built<()> {
+    let sysroot = output_of(
+        Command::new("rustc")
+            .args(["--print", "sysroot"])
+            .current_dir(root.join("rust")),
+    )?;
+    let shared = Path::new(&sysroot).join("share/doc/rust");
+    fs::copy(root.join("LICENSE"), directory.join("LICENSE"))?;
+    let text = notices(components(root, &shared)?)?;
+    fs::write(directory.join("THIRD-PARTY-NOTICES.txt"), text)?;
+    fs::copy(
+        shared.join("COPYRIGHT-library.html"),
+        directory.join("RUST-STANDARD-LIBRARY-NOTICES.html"),
+    )?;
+    Ok(())
 }
 
 /// The release that the executable says it is. Refuses one that would not start elsewhere.

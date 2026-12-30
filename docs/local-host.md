@@ -4,6 +4,8 @@
 
 [Start on your computer](./site/getting-started/page.mdx) shows how to start, stop, back up and let other devices join, and [Run an event](./site/operate/run-an-event/page.mdx) how to hold an event. This page has only what they leave out. `tenkacloud help` lists every option.
 
+Your browser opens the organizer screen signed in. If it stays closed, open the private Organizer link in the terminal once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
+
 ## What `make local` needs
 
 | Computer | Install |
@@ -54,7 +56,7 @@ Some problems, such as Hello World Battle, give each team a virtual machine. It 
 
 A machine needs three to four minutes to start, and 1 to 1.5 GB of memory. It reaches neither this computer nor other devices nor the Internet. That does not protect against an attack on QEMU itself: without hardware virtualization, which is not used here, [its developers promise no safety](https://www.qemu.org/docs/master/system/security.html). **Hold such an event only with people whom you would let use this computer.**
 
-Participants register `http://<Ec2HostHint>` and `http://<Ec2HostHint>:8080` as the problem says. This name exists only in the Simulator.
+Participants press **Start scoring** on the page of the problem. This registers `http://<Ec2HostHint>` and `http://<Ec2HostHint>:8080`. The name exists only in the Simulator.
 
 #### With TenkaCloudSimulator
 

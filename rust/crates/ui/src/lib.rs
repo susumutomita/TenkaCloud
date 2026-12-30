@@ -10,6 +10,7 @@ pub mod editor;
 pub mod http;
 pub mod i18n;
 pub mod markdown;
+pub mod next;
 pub mod parts;
 pub mod points;
 pub mod router;

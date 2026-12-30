@@ -487,6 +487,29 @@ fn a_condition_whose_target_is_missing_stops_no_scoring() {
 }
 
 #[test]
+fn a_condition_counts_its_minutes_from_the_start_of_the_event() {
+    run(async {
+        let stage = Stage::amazon().await?;
+        stage.account().await?;
+        let (event, _) = stage.create(&[BATTLE], &["red"]).await?;
+        // The environments were ready hours before.
+        stage.deploy(&event).await?;
+        stage.advance(5 * 60 * 60_000);
+        stage.begin(&event).await?;
+        let fired = async || -> Result<usize> {
+            stage.disrupt().await?;
+            let path = format!("/events/{event}/disruptions/audit");
+            let audit = stage.admin("GET", &path, Value::Null).await?;
+            Ok(audit.body["items"].as_array().unwrap().len())
+        };
+        assert_eq!(fired().await?, 0);
+        stage.advance(90 * 60_000);
+        assert_eq!(fired().await?, 1);
+        Ok(())
+    });
+}
+
+#[test]
 fn a_team_whose_account_does_not_answer_holds_up_no_other() {
     run(async {
         let drill = Drill::open().await?;

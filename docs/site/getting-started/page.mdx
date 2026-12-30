@@ -46,6 +46,8 @@ This downloads the problems, builds the program and starts it. The first time ta
 
 <h2 id="addresses">The addresses and the organizer key</h2>
 
+Your browser opens the organizer screen signed in. If it stays closed, open the private Organizer link in the terminal once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
+
 After the start the terminal shows two addresses and the organizer key.
 
 | Who | Address | Signs in with |
@@ -67,10 +69,12 @@ The terminal then shows the addresses with these ports. In a checkout: `make loc
 
 <h2 id="first-event">Play a first event</h2>
 
-1. Sign in as the organizer and choose **Create event**. Add a team, and choose **Cryptography Battle**: it needs neither Docker nor an AWS account.
-2. Copy the team's key, and choose **Deploy now**.
-3. When the event is ready, open its **Schedule** tab and choose **Start now**.
-4. Open the participants' address and sign in with the team's key.
+To practice on your computer, choose **Play this problem**. The problem opens when it is ready. When finished, return to the organizer screen and choose **Clean up** beside that problem.
+
+1. Choose **Create event**, enter a name and select a problem. Change the team count in **Other settings** if needed.
+2. Preparation starts automatically on your computer. For real AWS resources, review the cost warning first.
+3. Choose **Invite participants**. Send each invitation link only to the team it belongs to. It contains that team's key.
+4. Choose **Return to event**. Once preparation finishes, choose **Start event** at the top. Use **Schedule** to set a start time instead.
 
 [Run an event](/docs/operate/run-an-event/) describes each step, and what AWS problems need.
 
@@ -81,7 +85,7 @@ The terminal then shows the addresses with these ports. In a checkout: `make loc
 | `make down` | Stops TenkaCloud and its Docker environments. Events, scores, keys and files stay. The clock of a running event goes on |
 | `make local` | Continues. Participants start their Docker environments again |
 | `make local-reset` | Shows a new organizer key and signs all organizers out |
-| `make local-clear` | After `make down`: deletes all events with their environments. It asks first |
+| `make local-clear` | After `make down`, asks before deleting all local events, their Docker environments and the bundled Simulator's data |
 
 Events, scores and keys are in `.tenkacloud/host`, and the problems that they use in `.tenkacloud/catalog-store`. To back them up, run `make down` and copy both directories. The copy contains keys, so keep it private. What participants changed inside Docker environments is not in it.
 

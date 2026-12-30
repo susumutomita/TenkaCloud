@@ -2,7 +2,8 @@ name: Release the executable
 run-name: ${{ inputs.publish && 'Release' || 'Try' }} ${{ inputs.version }}
 
 # Started by hand with a version. The tag and the release are made last, once the commit has passed
-# every check and events were held on its executables. A run that fails before that leaves nothing.
+# every check, events were held on its executables, and the owner of the repository has approved the
+# run on GitHub. A run that fails or is rejected before that leaves nothing.
 on:
   workflow_dispatch:
     inputs:
@@ -26,6 +27,9 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
     outputs:
       catalog: ${{ steps.catalog.outputs.sources }}
     env:
@@ -40,6 +44,20 @@ jobs:
           }
           [[ "$PUBLISH" != true || "$GITHUB_REF" == refs/heads/main ]] || {
             echo "Only a commit of main is published. On $GITHUB_REF, start this without publishing." >&2
+            exit 1
+          }
+      # For a job that names a missing environment, GitHub makes one that asks nobody.
+      - name: Require the approval of the owner
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/release" | jq --exit-status '
+            [.protection_rules[] | select(.type == "required_reviewers")
+              | .prevent_self_review, .reviewers[].reviewer.login] == [false, env.GITHUB_REPOSITORY_OWNER]
+          ' > /dev/null || {
+            echo "The environment release does not ask $GITHUB_REPOSITORY_OWNER, and nobody else, before a release." >&2
+            echo "Set it up as rust/README.md says under \"The approval\"." >&2
             exit 1
           }
       - name: Check out the code
@@ -121,9 +139,42 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
+  # The files with which a website lets its visitors hold an event in their own browser.
+  page:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SOURCES: ${{ needs.plan.outputs.catalog }}
+      TENKACLOUD_RELEASE: ${{ inputs.version }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/executable-tools
+      - name: Write the page with the pinned problems
+        run: |
+          printf '%s' "$SOURCES" > "$RUNNER_TEMP/catalog-sources.json"
+          make page CATALOG_SOURCES="$RUNNER_TEMP/catalog-sources.json" OUTPUT="$RUNNER_TEMP/page"
+      - name: Pack the page
+        run: |
+          archive="tenkacloud-$TENKACLOUD_RELEASE-page.tar.gz"
+          mkdir "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          tar --create --gzip --file "$archive" --directory "$RUNNER_TEMP" page
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  # Waits until the owner approves it on GitHub.
   publish:
-    needs: [checks, build]
+    needs: [checks, build, page]
     if: inputs.publish
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -134,7 +185,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ inputs.version }}
     steps:
-      - name: Collect the executables
+      - name: Collect the executables and the page
         run: |
           gh run download "$GITHUB_RUN_ID" --dir built
           mkdir release
@@ -143,7 +194,7 @@ jobs:
           cat -- *.sha256 > SHA256SUMS
           rm -- *.sha256
           sha256sum --check SHA256SUMS
-          [ "$(wc -l < SHA256SUMS)" -eq 4 ]
+          [ "$(wc -l < SHA256SUMS)" -eq 5 ]
       # When this job is run again, the tag may be there. It is used only if it names this commit.
       - name: Tag the commit
         run: |
@@ -160,28 +211,3 @@ jobs:
           previous="$(gh release view --json tagName --jq .tagName)"
           gh release create "$VERSION" --verify-tag --title "$VERSION" \
             --generate-notes --notes-start-tag "$previous" release/*
-
-  # `brew install` and `brew upgrade` get what was published. The key can write to that repository only.
-  homebrew:
-    needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      VERSION: ${{ inputs.version }}
-    steps:
-      - name: Check out the formula
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: susumutomita/homebrew-tap
-          ssh-key: ${{ secrets.HOMEBREW_TAP_KEY }}
-      - name: Name the release in the formula
-        run: |
-          scripts/update-tenkacloud "$VERSION"
-          if git diff --quiet; then
-            echo "The formula names $VERSION already."
-            exit
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --all --message "chore: tenkacloud formula を $VERSION へ更新"
-          git push

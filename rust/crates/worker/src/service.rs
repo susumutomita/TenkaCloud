@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as _, Mac};
 use http::header::{self, HeaderValue};
 use http::{HeaderMap, Method};
 use serde::{Deserialize, Serialize};

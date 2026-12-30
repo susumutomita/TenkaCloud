@@ -205,7 +205,7 @@ impl Event {
         })
     }
 
-    async fn create(host: &Site, problem: &'static str) -> Result<Self> {
+    pub(super) async fn create(host: &Site, problem: &'static str) -> Result<Self> {
         let event = Self::draft(host, problem).await?;
         host.organize("POST", &format!("{}/deploy", event.path), json!({}))
             .await?;

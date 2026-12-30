@@ -19,8 +19,6 @@ use crate::{bail, fail};
 
 pub const TERMINAL_MAX_FRAME_BYTES: usize = 1024 * 1024;
 const TICKET_TTL_MS: i64 = 30_000;
-const MAX_TICKETS: usize = 1024;
-const MAX_TICKETS_PER_JOB: usize = 8;
 const MAX_SESSIONS_PER_JOB: usize = 4;
 const MAX_SESSIONS: usize = 128;
 const MAX_SESSION_MS: i64 = 30 * 60_000;
@@ -404,9 +402,7 @@ impl HostingDomain {
             .values()
             .filter(|each| each.grant.job_id == grant.job_id)
             .count();
-        if own >= MAX_TICKETS_PER_JOB || tickets.len() >= MAX_TICKETS {
-            bail!(429, "Too many pending terminal tickets.");
-        }
+        crate::rules::access::ticket(own, tickets.len())?;
         let ticket = random_token(&*self.platform);
         let expires_at = self.now() + TICKET_TTL_MS;
         tickets.insert(sha256_hex(&ticket), Ticket { grant, expires_at });

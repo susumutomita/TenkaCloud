@@ -1,7 +1,7 @@
 // The thread of the host, so that the page around it never waits.
 
 import { port, report } from "./platform.js";
-import { enter, prepare } from "./players.js";
+import { prepare } from "./players.js";
 import load, { openHost } from "./service.js";
 
 const ORIGINS = {
@@ -12,6 +12,7 @@ const ORIGINS = {
 const PAUSE_MS = 2_000;
 
 let host;
+let key;
 let attending;
 /** Does what is waiting, one after the other. */
 const attend = () => {
@@ -22,11 +23,11 @@ const attend = () => {
 };
 
 const encoder = new TextEncoder();
-// Each visitor of the simulated AWS has a session of their own.
+// Keep the organizer, participant and cloud sessions separate.
 const jars = {};
-async function ask({ screen, visitor = screen, method = "GET", target, headers = [], body = "" }) {
-  jars[visitor] ??= new Map();
-  const jar = jars[visitor];
+async function ask({ screen, method = "GET", target, headers = [], body = "" }) {
+  jars[screen] ??= new Map();
+  const jar = jars[screen];
   const origin = ORIGINS[screen];
   const own = new Map();
   for (let at = 0; at < headers.length; at += 2)
@@ -71,10 +72,12 @@ async function call(screen, token, method, path, body) {
   return value;
 }
 
+const signIn = () => call("organizer", "", "POST", "host/login", { key });
+
 /** Fetches the compiled host and says how far it is. */
 async function download() {
   const answer = await fetch(new URL("./service_bg.wasm", import.meta.url));
-  if (!answer.ok) throw new Error(`The host is missing: ${answer.status}.`);
+  if (!answer.ok) throw new Error(`service_bg.wasm (HTTP ${answer.status})`);
   let received = 0;
   const count = new TransformStream({
     transform(part, controller) {
@@ -88,19 +91,22 @@ async function download() {
 }
 
 const acts = {
-  async open({ choice, language }) {
+  async open({ language }) {
     const [module, catalog] = await Promise.all([
       download(),
       fetch(new URL("./catalog.txt", import.meta.url)).then((answer) => answer.text()),
     ]);
     await load({ module_or_path: module });
     host = await openHost(port, catalog);
-    const world = { ask, attend, call, language };
-    const opened = await prepare(world, await host.organizerKey(), choice);
+    key = await host.organizerKey();
+    const organizer = await signIn();
+    const { stacks, battles } = JSON.parse(catalog);
+    const problems = [...stacks, ...battles];
+    const participant = await prepare({ attend, call, language }, organizer, problems);
     setInterval(attend, PAUSE_MS);
-    enter(world, opened.others).catch(report);
-    return { organizer: opened.organizer, participant: opened.participant };
+    return { organizer, participant };
   },
+  enter: signIn,
   ask,
 };
 
