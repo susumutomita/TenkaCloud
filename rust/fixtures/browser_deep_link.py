@@ -1,0 +1,135 @@
+"""Check public deep links in a built TenkaCloud browser page.
+
+Build with make page OUTPUT=.cache/page PROBLEMS=hello-world,crypto-battle
+or add PREVIEW=1 to test a PR preview. Run:
+python3 rust/fixtures/browser_deep_link.py .cache/page .cache/deep-link-shots
+No external cloud services are used. The second argument is optional.
+"""
+
+import json
+import re
+import shutil
+import sys
+import time
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlencode
+
+from playwright.sync_api import expect, sync_playwright
+
+NAMES = {
+    "hello-world": re.compile(r"Hello World"),
+    "crypto-battle": re.compile(r"Cryptograph(?:y|ic) Battle|Crypto(?:graphy)? Battle|暗号バトル", re.I),
+}
+
+
+def run(browser, url, lang, width, problem, preview, screenshots):
+    context = browser.new_context(
+        locale=lang, viewport={"width": width, "height": 844},
+        is_mobile=width == 390, has_touch=width == 390,
+    )
+    page = context.new_page()
+    page.set_default_timeout(30000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def respond(route):
+        if route.request.url == url + "preview.json" and preview:
+            route.fulfill(json={"number": 1, "commit": "1234abcd" * 5})
+        elif route.request.url.startswith(url):
+            route.continue_()
+        else:
+            errors.append("unexpected request outside the page")
+            route.abort()
+
+    context.route("**/*", respond)
+    query = {"lang": lang}
+    if problem is not None:
+        query["play"] = problem
+    start = time.monotonic()
+    page.goto(url + "?" + urlencode(query))
+    participant = page.frame_locator("iframe").first
+    organizer = page.frame_locator("iframe").nth(1)
+    if preview and problem is None:
+        # No query in a PR preview still shows the organizer at startup.
+        expect(page.get_by_role("tab").nth(1)).to_have_attribute(
+            "aria-selected", "true", timeout=60000,
+        )
+        organizer.get_by_role("button", name=re.compile("Create event|イベントを作成")).first.wait_for()
+    else:
+        # The first interaction occurs only after the expected screen is visible.
+        expect(page.get_by_role("tab").first).to_have_attribute("aria-selected", "true", timeout=60000)
+        if problem in NAMES:
+            participant.get_by_role("heading", name=NAMES[problem]).first.wait_for(timeout=60000)
+            page.wait_for_function(
+                r"""() => {
+                    const frame = document.querySelector("iframe");
+                    if (!frame?.contentWindow) return false;
+                    const address = frame.contentWindow.location;
+                    return /\/problems\/[^/]+$/.test(address.pathname)
+                        || /^#\/problems\/[^/]+$/.test(address.hash);
+                }""",
+                timeout=60000,
+            )
+        else:
+            participant.get_by_role("heading", name="問題一覧" if lang == "ja" else "Problems",
+                                    exact=True).wait_for(timeout=60000)
+        if problem is not None and problem not in NAMES:
+            expect(page.locator("#notice")).to_contain_text(
+                "選んだ問題はこのページにはありません。" if lang == "ja"
+                else "The challenge you selected is not available on this page.",
+            )
+        else:
+            expect(page.locator("#notice")).not_to_be_visible()
+    elapsed = time.monotonic() - start
+    print(f"{lang} {width}px {problem or 'list'}: {elapsed:.3f}s, 0 clicks")
+    if screenshots:
+        page.screenshot(path=str(screenshots / f"{lang}-{width}-{problem or 'list'}.png"),
+                        full_page=True)
+    home = page.locator("#home")
+    expect(home).to_be_visible()
+    assert "tenkacloud.com" in home.get_attribute("href")
+
+    if problem == "hello-world":
+        participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).first.click()
+        cloud = page.frame_locator("iframe").nth(2)
+        cloud.locator("a.service").click()
+        cloud.get_by_text(re.compile("/hello$")).first.click()
+        flag = re.search(r"TC\{[^}]*\}", cloud.locator("textarea#value").input_value()).group(0)
+        page.get_by_role("tab").first.click()
+        field = participant.get_by_placeholder("値を入力" if lang == "ja" else "Enter value").first
+        field.fill(flag)
+        field.press("Enter")
+        participant.get_by_text(re.compile("total score is 100 pt|合計スコアは 100 pt")).first.wait_for()
+        print(f"{lang} {width}px: Hello World reached 100 points")
+    if problem in NAMES:
+        participant.get_by_role("link", name="問題一覧" if lang == "ja" else "Problems",
+                                exact=True).first.click()
+        for name in NAMES.values():
+            participant.get_by_role("link", name=name).first.wait_for()
+    elif not preview or problem is not None:
+        for name in NAMES.values():
+            participant.get_by_role("link", name=name).first.wait_for()
+    assert not errors and len(context.pages) == 1, errors
+    context.close()
+
+
+if __name__ == "__main__":
+    folder = Path(sys.argv[1]).resolve()
+    screenshots = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
+    if screenshots:
+        screenshots.mkdir(parents=True, exist_ok=True)
+    preview = json.loads((folder / "size.json").read_text()).get("preview", False)
+    handler = partial(SimpleHTTPRequestHandler, directory=folder.parent)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as playwright:
+        Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://localhost:{server.server_port}/{folder.name}/"
+        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+        for lang in ("en", "ja"):
+            for width in (1280, 390):
+                for problem in (*NAMES, None, "not-in-this-page"):
+                    run(browser, url, lang, width, problem, preview, screenshots)
+        browser.close()
+        server.shutdown()
