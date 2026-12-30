@@ -343,8 +343,8 @@ impl TeamConnections {
                 };
                 let registered = self.store.transaction(|| {
                     let known = self.store.team_connection(provider, slug)?.is_some();
-                    let full = self.store.team_connections(provider)? >= MAX_TEAM_CONNECTIONS;
-                    if !known && full {
+                    let count = self.store.team_connections(provider)?;
+                    if !crate::rules::access::can_register(known, count, MAX_TEAM_CONNECTIONS) {
                         return Ok(false);
                     }
                     self.put(provider, slug, &connection)?;
