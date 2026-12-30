@@ -4,7 +4,7 @@
 //! An organization begins with a console key. Once its first owner signed in through a provider,
 //! or where the operator registered one, that key and the shared keys of the teams open nothing.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as _, Mac};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -435,7 +435,7 @@ impl HostingDomain {
     }
 
     fn member_id(&self, issuer: &str, subject: &str) -> Result<MemberId> {
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.settings.master_key.as_bytes())
+        let mut mac = Hmac::<Sha256>::new_from_slice(self.settings.master_key.as_bytes())
             .map_err(|error| Fault::internal(error.to_string()))?;
         mac.update(format!("member:{issuer}\n{subject}").as_bytes());
         Ok(MemberId::new(mac.finalize().into_bytes().into()))

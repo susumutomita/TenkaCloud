@@ -1,6 +1,6 @@
 //! AWS Signature Version 4 for requests whose body is signed too.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as _, Mac};
 use sha2::Sha256;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::js::{encode_uri_component, hex, iso, sha256_hex};

@@ -52,18 +52,18 @@ tenkacloud-oidc = { path = "crates/oidc" }
 tenkacloud-worker = { path = "crates/worker" }
 tenkacloud-ui = { path = "crates/ui" }
 
-aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 async-trait = "0.1"
-base64 = "0.22"
+base64 = "0.23"
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
-getrandom = "0.3"
+getrandom = "0.4"
 http = "1"
 http-body-util = "0.1"
 hyper = "1"
 hyper-util = { version = "0.1", default-features = false }
-hkdf = "0.12"
-hmac = "0.12"
+hkdf = "0.13"
+hmac = "0.13"
 indexmap = { version = "2", features = ["serde"] }
 mimalloc = { version = "3.7", default-features = false, features = ["override"] }
 p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdsa"] }
@@ -79,12 +79,12 @@ rustix = { version = "1", features = ["fs", "process", "stdio", "termios"] }
 rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "raw_value"] }
-sha2 = "0.10"
+sha2 = "0.11"
 smoltcp = { version = "0.14", default-features = false, features = ["alloc", "iface-max-addr-count-3", "medium-ethernet", "proto-ipv4", "socket-tcp", "std"] }
 tempfile = "3"
 tokio = { version = "1", default-features = false }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
-tokio-tungstenite = "0.28"
+tokio-tungstenite = "0.30"
 js-sys = "0.3"
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider"] }
 url = "2"
