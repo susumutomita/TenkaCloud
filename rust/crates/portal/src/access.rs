@@ -228,7 +228,7 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
     view! {
         <Panel code=true title=problem.problem_id.clone() actions=button>
             <div class="stack m">
-            {(!opens && !problem.terminal && problem.in_simulator())
+            {(!opens && commands && !problem.terminal && problem.in_simulator())
                 .then(|| view! { <Notice>{t.at("sso_credentials.simulator_console_absent")}</Notice> })}
             {(!opens && !commands)
                 .then(|| view! { <p>{t.at("sso_credentials.aws_access_unavailable")}</p> })}
@@ -512,6 +512,8 @@ pub fn AccessPage() -> impl IntoView {
         view! {
             <Notice title=t.at("sso_credentials.howto_header")>
                 <p class="said">{t.at("sso_credentials.howto_body")}</p>
+                {move || problems.with(|items| items.as_ref().is_some_and(|items| items.iter().any(|p| p.allows("cli-credentials"))))
+                    .then(|| view! { <p class="said">{t.at("sso_credentials.howto_cli")}</p> })}
             </Notice>
             {state}
             <For each=jobs key=String::clone children=problem />
@@ -575,6 +577,30 @@ mod tests {
                 assert!(!html.contains("123456789012"), "{html}");
             },
         );
+    }
+
+    #[test]
+    fn console_only_problems_do_not_suggest_cli() {
+        let problems = [problem(
+            "aws",
+            json!({
+                "consoleKind": "simulator", "accessCapabilities": ["console"]
+            }),
+        )];
+        screen(json!({"problems": problems}), |shown| {
+            provide_context(Console::new(shown.portal));
+            let html = view! { <AccessPage /> }.to_html();
+            assert!(
+                html.contains(
+                    &shown
+                        .t
+                        .text("sso_credentials.open_simulator_console_button")
+                )
+            );
+            assert!(!html.contains(&shown.t.text("sso_credentials.cli.issue_button")));
+            assert!(!html.contains(&shown.t.text("sso_credentials.howto_cli")));
+            assert!(!html.contains("AWS_ENDPOINT_URL"));
+        });
     }
 
     fn problems_of_one() -> [serde_json::Value; 1] {
