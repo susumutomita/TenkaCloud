@@ -677,7 +677,7 @@
 
   /* One's own team is .color0. Neighbours stay apart for everybody. */
   .color0 {
-    --series: #037f0c;
+    --series: #234f83;
   }
   .color1 {
     --series: #0972d3;

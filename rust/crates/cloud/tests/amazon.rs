@@ -844,7 +844,7 @@ fn each_answer_of_a_problem_is_found_and_scored_by_itself() {
         let first = flags[0]["id"].as_str().unwrap();
         // The answer to another question is no answer to this one.
         let other = answer(flags[1]["flagOutputKey"].as_str().unwrap());
-        let wrong = json!({ "kind": "wrong", "scoreDelta": -3, "wrongCount": 1, "totalScore": 0 });
+        let wrong = json!({ "kind": "wrong", "scoreDelta": -3, "wrongCount": 1, "totalScore": -3 });
         assert_eq!(submit(&other, Some(first)).await?, wrong);
         let hint = format!("/portal/me/problems/{RESPONSE}/hints/{first}-1/reveal");
         assert_eq!(stage.post(red, &hint, json!({})).await?["kind"], "ok");

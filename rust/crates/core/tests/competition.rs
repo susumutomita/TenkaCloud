@@ -66,6 +66,14 @@ fn a_competition_runs_from_creation_to_teardown() {
             .await?;
         // The pinned floor keeps the projected score at zero while the ledger keeps the penalty.
         assert_eq!(wrong.body, json!({ "correct": false, "totalScore": 0 }));
+        let page = f.play(red, "GET", "/portal/me", None).await?.body;
+        assert_eq!(page["totalScore"], 0);
+        let history = f
+            .play(red, "GET", "/portal/me/score-events", None)
+            .await?
+            .body;
+        assert_eq!(history["entries"][0]["points"], -10);
+        assert_eq!(history["entries"][0]["projectedTotal"], 0);
         let right = f
             .play(red, "POST", "/portal/me/submit-flag", answer("right"))
             .await?;

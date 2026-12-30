@@ -399,6 +399,7 @@ mod tests {
             };
             assert_eq!(summary.facts[3].1, Cell::text("100% (成功 2 / 失敗 0)"));
             assert_eq!(ranking.grids[0].rows[0][2], Cell::text("25 pt"));
+            assert_eq!(ranking.grids[0].rows[1][2], Cell::text("-1 pt"));
             let expected = ["ap-northeast-1", "1", "12", "2 / 2"].map(Cell::text);
             assert_eq!(problems.grids[0].rows[0][1..], expected);
             let times: Vec<_> = setbacks.grids[0]

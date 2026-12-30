@@ -170,7 +170,7 @@
   },
   "score_events": {
     "title": "スコアイベント",
-    "description": "自チームのスコア変動履歴 (新しい順 100 件まで)",
+    "description": "自チームの直近 100 件のスコア変動を古い順に表示します",
     "refresh_latest": "最新の履歴に更新",
     "auto_refresh_label": "{intervalSec} 秒ごとに自動更新",
     "cumulative_header": "累計スコアの推移",
@@ -337,7 +337,7 @@
     "ok_alert_body": "おめでとうございます。 合計スコアは {total} pt です。",
     "wrong_with_penalty_header": "不正解 ({delta} pt) — 累計 {total} pt",
     "wrong_header": "不正解",
-    "wrong_with_penalty_body": "これまで {count} 回 不正解です。 値を確認して再度提出してください。 ペナルティは不正解 1 回あたり {penalty} pt で、 累計スコアは 0 pt 未満になりません。",
+    "wrong_with_penalty_body": "これまでに {count} 回間違えました。不正解 1 回につき {penalty} pt 引かれます。値を確認して再度提出してください。",
     "wrong_body": "値を確認して再度提出してください。",
     "wrong_verifier_message": "検証からの理由: {message}",
     "already_scored_header": "提出済み",

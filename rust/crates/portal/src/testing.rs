@@ -42,6 +42,7 @@ pub fn screen(view: Value, test: impl FnOnce(Screen)) {
         }));
         let mut whole = json!({
             "team": { "teamName": "Team A", "teamNameSetByCompetitor": true, "teamId": "a" },
+            "totalScore": 0,
             "problems": [],
         });
         let added = view.as_object().expect("an object").clone();

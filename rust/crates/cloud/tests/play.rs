@@ -119,8 +119,7 @@ fn a_flag_scores_once_and_never_for_another_team() {
             } else {
                 flag_of(&stack(&stage, beta))
             };
-            let expected =
-                json!({ "kind": "wrong", "scoreDelta": -5, "wrongCount": wrong, "totalScore": 0 });
+            let expected = json!({ "kind": "wrong", "scoreDelta": -5, "wrongCount": wrong, "totalScore": -5 * wrong });
             assert_eq!(submit(&stage, alpha, &flag).await?, expected);
         }
         let flag = format!("  {}\n", flag_of(&stack(&stage, alpha)));
@@ -170,7 +169,7 @@ fn a_hint_is_charged_once_and_reveals_only_itself() {
         let answer = |kind: &str, penalty: i64| {
             json!({
                 "kind": kind, "content": content, "i18n": english,
-                "penaltyApplied": penalty, "revealedAt": at, "totalScore": 0,
+                "penaltyApplied": penalty, "revealedAt": at, "totalScore": -20,
             })
         };
         assert_eq!(reveal("hint-1").await?, answer("ok", 20));
@@ -197,6 +196,51 @@ fn a_hint_is_charged_once_and_reveals_only_itself() {
             ])
         );
         assert_eq!(view.get("lastScoredAt"), None);
+        Ok(())
+    });
+}
+
+#[test]
+fn hints_lower_the_team_below_an_idle_team_before_the_full_award() {
+    run(async {
+        let stage = Stage::plain().await?;
+        let (event, teams) = stage.play(&[ID], &TEAMS).await?;
+        let alpha = &teams[0];
+        for (hint, total) in [("hint-1", -20), ("hint-2", -50)] {
+            let path = format!("/portal/me/problems/{ID}/hints/{hint}/reveal");
+            assert_eq!(
+                stage.post(alpha, &path, json!({})).await?["totalScore"],
+                total
+            );
+            assert_eq!(stage.get(alpha, "/portal/me").await?["totalScore"], total);
+            stage.advance(1000);
+        }
+        let board = stage.get(alpha, "/portal/leaderboard").await?;
+        assert_eq!(board["entries"][0]["teamName"], "beta");
+        assert_eq!(board["entries"][0]["score"], 0);
+        assert_eq!(board["entries"][1]["score"], -50);
+        let path = format!("/events/{event}?withScoreEvents=true");
+        let report = stage.admin("GET", &path, Value::Null).await?.body;
+        let team = report["scoreEventsByTeam"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|team| team["teamId"] == alpha.team_id)
+            .unwrap();
+        assert_eq!(team["projectedTotal"], -50);
+        assert_eq!(team["projectedByProblem"][ID], -50);
+
+        let right = flag_of(&stack(&stage, alpha));
+        assert_eq!(submit(&stage, alpha, &right).await?["totalScore"], 50);
+        let history = stage.get(alpha, "/portal/me/score-events").await?;
+        let entries = history["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 3);
+        let mut total = 0;
+        for change in entries.iter().rev() {
+            total += change["points"].as_i64().unwrap();
+            assert_eq!(change["projectedTotal"], total);
+        }
+        assert_eq!(total, 50);
         Ok(())
     });
 }
