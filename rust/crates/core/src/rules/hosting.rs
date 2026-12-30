@@ -24,7 +24,7 @@ pub(crate) fn deploying(event: &HostedEvent) -> Result<bool> {
 
 pub(crate) fn removing(status: EventStatus) -> Result<()> {
     if status == EventStatus::Archived {
-        bail!(409, "An archived event has no environments to remove.");
+        bail!(409, "Teardown is disabled for archived events.");
     }
     Ok(())
 }
