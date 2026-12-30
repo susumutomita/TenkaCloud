@@ -42,7 +42,38 @@ tenkacloud
 
 ## クラウドで開催する
 
-`make local` に必要なものと [Turso のコマンド](https://docs.turso.tech/cli/installation)を入れ、AWS CLI でサインインします。macOS では Docker も起動し、Linux では `musl-tools` も入れます。それから次を実行します。
+自分の AWS アカウントに TenkaCloud を置きます。データは [Turso](https://turso.tech) のデータベースに入ります。Cloudflare に置くこともできます。
+
+### 1. 必要なものを入れる
+
+macOS では、次を実行します。最後に Docker の画面が開くので、案内に従って起動します。
+
+```bash
+brew install llvm awscli tursodatabase/tap/turso
+brew install --cask docker-desktop
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+open -a Docker
+```
+
+Linux (Debian、Ubuntu) では、次を実行します。Docker は要りません。
+
+```bash
+sudo apt install git build-essential clang musl-tools
+brew install awscli tursodatabase/tap/turso
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+`curl` の行は、TenkaCloud のビルドに使う [Rust](https://rustup.rs) を入れます。質問には、そのまま Enter で答えます。
+
+### 2. AWS にサインインする
+
+TenkaCloud を置く AWS アカウントに、AWS CLI でサインインします。ほかのものが入っていないアカウントを使ってください。
+
+```bash
+aws login
+```
+
+### 3. 配置する
 
 ```bash
 git clone https://github.com/susumutomita/TenkaCloud.git
@@ -50,11 +81,30 @@ cd TenkaCloud
 make deploy
 ```
 
-初回だけ、ブラウザーで Turso にサインインします。配置先の AWS アカウントと作るものを表示し、1 回だけ確認してから配置します。最後に 2 つの URL と主催者キーが出ます。問題や TenkaCloud を更新したら、もう一度 `make deploy` で反映します。`make destroy` で削除できます。`make deploy TO=cloudflare` なら、同じサービスが Cloudflare Workers で動き、データは Cloudflare のデータベース D1 に入ります。Turso は要らず、[無料プラン](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)（英語）に収まるように作ってあります。
+1. 最初にビルドします。初回は 10 分以上かかることがあります。
+2. 初回だけブラウザーが開くので、Turso にサインインします。アカウントもここで作れます。
+3. 配置先の AWS アカウント、作るもの、料金の目安が出ます。`y` と答えると配置が始まります。答えるまで AWS には何も作りません。
+4. 主催者の URL (`Organizers`)、参加者の URL (`Participants`)、主催者キーが出ます。主催者の URL を開き、主催者キーでサインインします。
+
+次は、[大会の開き方](./docs/site/operate/run-an-event/page.ja.mdx)へ進みます。
 
 - 最初の配置で表示される**鍵ファイルは、必ずバックアップする**。
 - **プレビュー**である。実際の AWS と Turso で、配置と削除は確かめた。1 チームの小さな大会も開いた。Cloudflare は未検証である。
 - クラウドの利用料金がかかる。
+
+### 更新と削除
+
+どちらも、`TenkaCloud` のディレクトリで実行します。
+
+| したいこと | コマンド |
+| --- | --- |
+| 最新の問題を使う | `make deploy` |
+| TenkaCloud を更新する | `git pull` の後に `make deploy`。データと URL は残る |
+| 削除する | `make destroy`。データベースと鍵ファイルは残る |
+
+### Cloudflare に置く
+
+`make deploy TO=cloudflare` なら、同じサービスが Cloudflare Workers で動き、データは Cloudflare のデータベース D1 に入ります。Turso は要らず、[無料プラン](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)（英語）に収まるように作ってあります。先に Cloudflare の API トークンが要ります。[Cloudflare に置く手順](./docs/site/operate/deploy-paths/page.ja.mdx#cloudflare-workers)
 
 AWS の問題、サインイン、ほかのクラウド、バックアップ、撤収の手順は、[配置ガイド](./DEPLOYMENT_GUIDE.md)（英語）にあります。
 
