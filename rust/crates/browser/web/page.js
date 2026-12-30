@@ -22,6 +22,8 @@ const TEXTS = {
     join: "Join as this team",
     left: "You signed out. Only this page has the key of this competition.",
     enter: "Sign in again",
+    unavailable: "The challenge you selected is not available on this page.",
+    dismiss: "Dismiss",
   },
   ja: {
     home: "← トップページ",
@@ -39,6 +41,8 @@ const TEXTS = {
     join: "このチームで参加する",
     left: "サインアウトしました。この大会の鍵は、このページだけが持っています。",
     enter: "もう一度サインインする",
+    unavailable: "選んだ問題はこのページにはありません。",
+    dismiss: "閉じる",
   },
 };
 
@@ -210,7 +214,11 @@ async function begin() {
     for (const { reject } of waiting.values()) reject(error);
     waiting.clear();
   });
-  const { organizer, participant } = await send("open", { language, preview });
+  const { organizer, participant, place, missing } = await send("open", {
+    language,
+    preview,
+    problemId: asked.get("play"),
+  });
   sessionStorage.setItem(KEPT.organizer, JSON.stringify(organizer));
   if (preview) {
     element("#note").classList.add("preview");
@@ -221,18 +229,20 @@ async function begin() {
     const metadata = await fetch("./preview.json").catch(() => null);
     if (metadata?.ok) previewInfo = await metadata.json().catch(() => null);
     speak();
-  } else {
+  }
+  if (participant) {
     const { token: sessionToken, ...session } = participant;
     localStorage.setItem(KEPT.participant, JSON.stringify({ sessionToken, ...session }));
   }
   tab("participant");
-  load("participant", preview ? "#/login" : "#/problems");
+  load("participant", participant ? place : "#/login");
   tab("organizer");
   load("organizer");
   leaves(tabs.get("organizer").frame);
   element("#waiting").hidden = true;
   element("#again").hidden = false;
-  show(preview ? "organizer" : "participant");
+  show(participant ? "participant" : "organizer");
+  if (missing) say("unavailable", "dismiss", () => (element("#notice").hidden = true));
 }
 
 speak();

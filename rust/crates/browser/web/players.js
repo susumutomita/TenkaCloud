@@ -41,3 +41,14 @@ export async function prepare({ attend, call, language }, organizer, problems) {
   });
   return { ...session, eventId, teamId, teamName, teamNameSetByCompetitor: true };
 }
+
+/** Selects the first screen from the participant API's job identifiers, not from catalog IDs. */
+export function initialPlace(problemId, problems) {
+  const list = "#/problems";
+  if (problemId === null) return { place: list, missing: false };
+  const problem = problems.find((problem) => problem.problemId === problemId);
+  if (!problem) return { place: list, missing: true };
+  if (typeof problem.jobId !== "string" || !problem.jobId)
+    throw new Error("The participant's challenge has no job identifier.");
+  return { place: `${list}/${encodeURIComponent(problem.jobId)}`, missing: false };
+}
