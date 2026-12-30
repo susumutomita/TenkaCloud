@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>遊ぶ人の画面</title>
+<meta name="claude:search" content="TenkaCloud で 1 人で遊ぶ人の画面の案。問題の一覧から Play を押し、準備、解く、解けた、次の問題までを順に並べ、触って試せる。待つ、失敗、中断、時間切れの画面もある。英語と日本語を切り替えられる。Player flow prototype, storyboard, UX mockup.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--ink:#0f141a;--soft:#4a5260;--line:#cfd4dc;--blue:#006ce0;--deep:#0b4fc4;--pale:#eaf2ff;--make:#ffd23f;--red:#c9290f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#dfe7f3;color:var(--ink);font:500 16px/1.6 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip;line-break:strict}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid #ff7a1a;outline-offset:2px}
+.in{max-width:1180px;margin:0 auto;padding:0 14px}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:22px 0 14px}
+.top h1{font-size:clamp(24px,4vw,34px);line-height:1.25;font-weight:900;margin:0}
+.sw{display:flex;border:2px solid var(--ink);border-radius:24px;overflow:hidden;background:#fff}
+.sw button{border:0;background:none;min-height:44px;padding:4px 18px;font-weight:700}
+.sw [aria-pressed=true]{background:var(--ink);color:#fff}
+.say{margin:0 0 14px;max-width:44em}
+/* 画面 */
+.app{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 8px 30px #10234426;container-type:inline-size}
+.bar{background:#161d26;color:#fff;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 16px;font-size:15px}
+.bar b{font-size:17px}
+.place{background:#2a3543;border:0;color:#fff;border-radius:20px;padding:5px 14px;min-height:36px;font-size:14px;display:flex;gap:7px;align-items:center;font-weight:700}
+.place::before{content:"";width:9px;height:9px;border-radius:50%;background:#4fd36b;flex:none}
+.sh{display:grid;grid-template-columns:minmax(0,1fr)}
+.mn{display:flex;border-bottom:1px solid var(--line);padding:0 6px}
+.mn button{flex:1 1 auto;border:0;background:none;min-height:50px;padding:6px 8px;font-weight:700;border-bottom:4px solid transparent;line-height:1.25}
+.mn [aria-current]{border-color:var(--blue);color:var(--blue)}
+.pg{padding:20px 16px 26px;display:grid;gap:18px;align-content:start}
+.app h2{font-size:27px;line-height:1.25;font-weight:900;margin:0;text-wrap:balance;word-break:auto-phrase}
+.app h3{font-size:18px;line-height:1.35;font-weight:700;margin:0}
+.app p{margin:0;text-wrap:pretty}
+.m{font-size:14px;color:var(--soft)}
+.b{min-height:46px;border-radius:24px;border:2px solid var(--blue);background:#fff;color:var(--blue);font-weight:700;padding:7px 22px}
+.b.p{background:var(--blue);color:#fff}
+.b.big{font-size:19px;min-height:54px;padding:9px 34px}
+.b.q{border-color:transparent;padding-inline:4px;background:none}
+.r{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.ap{justify-content:space-between}
+.two{display:grid;gap:14px}
+.hero{background:var(--pale);border-radius:18px;padding:20px;display:grid;gap:12px;align-content:start}
+.hero svg.art{width:100%;height:120px;display:block}
+.mk{background:var(--make);border-radius:18px;padding:20px;display:grid;gap:12px;align-content:start}
+.mk .b:not(.p){border-color:var(--ink);color:var(--ink);background:#fff}
+.gr{display:grid;gap:12px}
+.cd{border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px 13px;align-items:start}
+.cd .ic{width:52px;height:52px;border-radius:13px;display:grid;place-items:center;background:var(--pale);color:var(--deep)}
+.cd .ic svg{width:30px;height:30px}
+.cd p{font-size:15px;line-height:1.5}
+.cd .f{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.cd.no{background:#f4f5f7}.cd.no .ic{background:#e1e4ea;color:#5b6472}
+.ok{color:#0a7031;font-weight:700}
+.tag{background:var(--ink);color:#fff;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:700}
+.ct{display:grid;gap:16px;justify-items:center;text-align:center;padding:48px 4px;align-content:center;min-height:430px}
+.ct p{max-width:32em}
+progress{width:min(340px,100%);height:12px;accent-color:var(--blue)}
+.sc{font-size:76px;font-weight:900;line-height:1}
+.st{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.st li{border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px}
+.st .on{border:2.5px solid var(--blue);background:var(--pale)}
+textarea{display:block;font:inherit;width:100%;border:1.5px solid #7b8494;border-radius:10px;padding:10px 13px;background:#fff;font-size:16px;resize:vertical}
+.no1{display:flex;gap:10px;align-items:center;font-weight:700}.no1 i{font-style:normal;width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:16px;flex:none}
+input[type=text]{width:100%;min-height:48px;border:1.5px solid #7b8494;border-radius:10px;padding:8px 13px;background:#fff;font-size:16px}
+.wn{background:#fff3d1;border-radius:14px;padding:13px 16px}
+.nt{background:var(--ink);color:#fff;border-radius:10px;padding:10px 14px;font-size:15px}
+.t{font-variant-numeric:tabular-nums;font-weight:700}
+@container(min-width:760px){
+.sh{grid-template-columns:210px minmax(0,1fr)}
+.mn{flex-direction:column;border-bottom:0;border-right:1px solid var(--line);padding:18px 10px;gap:4px}
+.mn button{flex:none;text-align:left;border-bottom:0;border-radius:10px;padding:8px 14px;font-size:17px}
+.mn [aria-current]{background:var(--pale)}
+.pg{padding:26px 28px 34px;min-height:600px}
+.two{grid-template-columns:1.7fr 1fr}.hero{grid-template-columns:1fr 200px}.hero svg.art{height:150px}.hero>div:first-child{align-self:center}
+.gr{grid-template-columns:1fr 1fr}.cd{grid-template-rows:1fr auto}}
+/* 並べた絵 */
+h2.sec{font-size:clamp(22px,3.4vw,30px);font-weight:900;line-height:1.35;margin:52px 0 6px}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:30px 22px;align-items:start;margin-top:18px}
+.board>figure{margin:0;display:grid;gap:10px}
+figcaption{display:grid;gap:3px}
+figcaption b{font-size:18px;font-weight:900}
+figcaption span{font-size:15px;line-height:1.5}
+.board .app{max-height:760px;position:relative}
+.board .app.cut::after{content:"";position:absolute;inset:auto 0 0;height:90px;background:linear-gradient(#fff0,#fff)}
+footer{padding:40px 0 60px;font-size:14px;color:var(--soft)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body><div class="in">
+<div class="top"><h1>1 人で遊ぶ人の画面</h1><div class="sw" id="lang"><button type="button" data-l="en" aria-pressed="true">English</button><button type="button" data-l="ja" aria-pressed="false">日本語</button></div></div>
+<p class="say">青いボタンを順に押すと、最初から次の問題まで進みます。その下に、同じ画面を順番に並べてあります。</p>
+<div class="app" id="live"></div>
+<h2 class="sec">うまくいくときの順番</h2><div class="board" id="good"></div>
+<h2 class="sec">つまずいたとき</h2><div class="board" id="bad"></div>
+<footer>問題の名前と説明は本物です。得点、時間、準備の長さは見本の値です。初めての人にはまだ見せていません。</footer>
+</div>
+<script>
+{
+const L={en:{
+play:"Play",create:"Create",host:"Host an event",place:"This computer",runs:"Runs on",
+h:"Pick a challenge and play",first:"New here? Start with this one",all:"All challenges",next:"Next for you",
+mh:"Make your own challenge",mt:"Describe any topic. Claude Code or Codex builds the lab and the scoring for you.",mb:"Create a challenge",
+prep:"Setting up your lab",usual:"Usually takes about a minute. It opens by itself.",cancel:"Cancel",
+back:"← All challenges",left:"left",s1:"Open the lab",s1t:"A practice AWS account, made just for you. It opens in a new tab.",s2:"Enter the value you found",ans:"The value",check:"Check my answer",hint:"I need a hint",
+solved:"Solved!",pts:"points",clean:"Your lab is closed and cleaned up.",pn:"Play next:",mine:"Create your own challenge",list:"All challenges",
+again:"Play again",done:"Solved",
+long:"Still setting up",longt:"This is taking longer than usual (2:40). You can leave this page. It keeps going.",leave:"Back to all challenges",
+fail:"The lab did not start",failt:"Docker is not running on this computer. Start Docker, then try again.",retry:"Try again",
+now:"You are playing",cont:"Continue",end:"End",
+ten:"10 minutes left",more:"Add 30 minutes",
+up:"Time is up",upt:"Your lab is closed. Your points are kept.",
+need:"Needs Docker on this computer",how:"How to get it",battle:"Battle",yours:"Yours",
+opened:"The lab opens in a new tab. Look around, find the value, and come back here.",tryany:"In this mock-up, any answer is right.",
+ct:"What should people learn or fix?",cp:"Example: our database ran out of connections on Black Friday",cg:"Get the text for Claude Code or Codex",ch:"Your challenge appears first in the list, marked Yours. Play it to test it.",
+hh:"Host an event for teams",ht:"Pick a set of challenges, invite teams, set the time.",hb:"Pick challenges"},
+ja:{
+play:"遊ぶ",create:"作る",host:"大会を開く",place:"この PC",runs:"動かす場所",
+h:"問題を選んで遊ぶ",first:"はじめてなら、この問題から",all:"すべての問題",next:"次はこれ",
+mh:"自分の問題を作る",mt:"題材を言葉で伝えると、Claude Code や Codex が、環境と採点まで作ります。",mb:"問題を作る",
+prep:"環境を準備しています",usual:"ふつうは 1 分くらいです。終わると自動で開きます。",cancel:"やめる",
+back:"← すべての問題",left:"のこり",s1:"環境を開く",s1t:"あなた専用の、練習用の AWS です。新しいタブで開きます。",s2:"見つけた値を入れる",ans:"値",check:"答え合わせ",hint:"ヒントを見る",
+solved:"解けました",pts:"点",clean:"環境は片づけました。",pn:"次を遊ぶ：",mine:"自分の問題を作る",list:"すべての問題",
+again:"もう一度遊ぶ",done:"解いた",
+long:"まだ準備しています",longt:"いつもより長くかかっています（2:40）。このページを離れても、準備は続きます。",leave:"すべての問題に戻る",
+fail:"環境を起動できませんでした",failt:"この PC で Docker が動いていません。Docker を起動してから、もう一度押してください。",retry:"もう一度",
+now:"遊んでいる問題",cont:"続ける",end:"終わる",
+ten:"のこり 10 分です",more:"30 分延ばす",
+up:"時間になりました",upt:"環境は片づけました。得点は残っています。",
+need:"この PC に Docker が要ります",how:"入れ方を見る",battle:"Battle",yours:"自分の問題",
+opened:"環境が新しいタブで開きます。値を見つけたら、ここに戻ります。",tryany:"この試作では、何を入れても正解です。",
+ct:"何を学んでほしい、または直してほしいですか",cp:"例：セールの日に、データベースの接続が足りなくなった",cg:"Claude Code や Codex に渡す文を作る",ch:"できた問題は、一覧の先頭に「自分の問題」の印付きで出ます。遊んで試せます。",
+hh:"チームの大会を開く",ht:"問題のセットを選び、チームを招いて、時間を決めます。",hb:"問題を選ぶ"}};
+const I={key:'<circle cx="8" cy="15" r="4.5"/><path d="m11 12 9-9m-4 4 3 3"/>',file:'<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h6"/>',lock:'<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',pulse:'<path d="M2 12h5l3-8 4 16 3-8h5"/>',moon:'<path d="M20 14A8.5 8.5 0 1 1 10 4a7 7 0 0 0 10 10z"/>',smile:'<circle cx="12" cy="12" r="9"/><path d="M8 14c1 2 2.500 3 4 3s3-1 4-3M9 9v.5M15 9v.5"/>',code:'<path d="M9 4C4 4 9 11 4 12c5 1 0 8 5 8M15 4c5 0 0 7 5 8-5 1 0 8-5 8"/>'};
+const icon=k=>`<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg></span>`;
+const Q=[
+{id:"hello",i:"key",en:["Hello World","Your first day at work. Your predecessor left one note. Find the value it points to in AWS.","Beginner · 5–10 min"],ja:["Hello World","入社初日。前の担当者のメモを手がかりに、AWS に置かれた値を 1 つ見つけます。","入門・5〜10 分"]},
+{id:"left",i:"file",en:["The Predecessor's Leftovers","A company site runs normally, but someone left files in the public folder. Find them.","Beginner · 30 min"],ja:["前任者の忘れ物","ふつうに動く会社のサイト。公開フォルダーに残された忘れ物を見つけます。","入門・30 分"],d:1},
+{id:"kin",i:"smile",en:["The Reception App","We thought the personal details were safe. They were not. Make three people smile.","Beginner · 3 min"],ja:["守ったつもりの受付アプリ","守ったつもりの個人情報が、守れていませんでした。3 人を笑顔にします。","入門・3 分"]},
+{id:"hwb",i:"pulse",b:1,en:["Hello World Battle","You take over one small server. Keep it running until the end.","Beginner · 30 min"],ja:["Hello World Battle","小さなサーバーを 1 台引き継ぎます。終わるまで、動かし続けます。","入門・30 分"]},
+{id:"staff",i:"lock",en:["Staff-Only Login","Only an administrator can see the passphrase. Nobody knows the password.","Easy · 30 min"],ja:["スタッフ専用ログイン","合言葉を見られるのは管理者だけ。でも、パスワードは誰も知りません。","初級・30 分"],d:1},
+{id:"mid",i:"moon",en:["The Midnight Admin","A new administrator appeared overnight. Work out who, how and what.","Medium · 45 min"],ja:["深夜の管理者","夜の間に、見覚えのない管理者が増えました。だれが、どうやって、何をしたか。","中級・45 分"],d:1}];
+const ART='<svg class="art" viewBox="0 0 200 130" aria-hidden="true"><path d="M52 104h96a27 27 0 0 0 4-54 38 38 0 0 0-73-9 32 32 0 0 0-27 63z" fill="#fff" stroke="#0b4fc4" stroke-width="5"/><circle cx="84" cy="80" r="11" fill="none" stroke="#c9290f" stroke-width="6"/><path d="m92 72 26-26m-9 9 9 9" fill="none" stroke="#c9290f" stroke-width="6" stroke-linecap="round"/><rect x="8" y="90" width="50" height="34" rx="4" fill="#ffd23f" stroke="#0f141a" stroke-width="4"/><path d="M18 102h30M18 112h20" stroke="#0f141a" stroke-width="4" stroke-linecap="round"/></svg>';
+const art=x=>x.id==="hello"?ART:`<svg class="art" viewBox="0 0 60 34" aria-hidden="true"><g transform="translate(17 4)" fill="#fff" stroke="#0b4fc4" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round">${I[x.i]}</g></svg>`;
+const base={v:"list",id:"hello",done:[],now:null,left:"28:14",note:"",no:false};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+function draw(s,l){
+const t=L[l],q=Q.find(x=>x.id===s.id),nm=x=>x[l][0];
+const b=(a,x,c="")=>`<button type="button" class="b ${c}" data-a="${a}">${x}</button>`;
+const next=Q.find(x=>!s.done.includes(x.id)&&x.id!==s.now&&!(s.no&&x.d))||Q[0];
+const card=x=>{const no=s.no&&x.d,dn=s.done.includes(x.id);return `<article class="cd${no?" no":""}">${icon(x.i)}<div><h3>${nm(x)}</h3><p>${x[l][1]}</p></div><div class="f"><span class="m">${x[l][2]}${x.b?` <span class="tag">${t.battle}</span>`:""}${dn?` <span class="ok">✓ ${t.done}</span>`:""}</span>${no?`<span class="m"><b>${t.need}</b> <button type="button" class="b q" data-a="x">${t.how}</button></span>`:b("play:"+x.id,dn?t.again:t.play)}</div></article>`};
+const make=`<div class="mk"><h3>${t.mh}</h3><p>${t.mt}</p><div>${b("v:create",t.mb)}</div></div>`;
+const V={
+list:()=>s.tail?`<h3>${t.all}</h3><div class="gr">${[...Q].sort((a,c)=>(a.d||0)-(c.d||0)).slice(1).map(card).join("")}</div>`:`<h2>${t.h}</h2><div class="two">${s.now?`<div class="hero"><div class="r" style="display:grid;gap:10px"><span class="m">${t.now}</span><h2>${nm(Q.find(x=>x.id===s.now))}</h2><span class="t">${l==="en"?s.left+" "+t.left:t.left+" "+s.left}</span><div class="r">${b("go",t.cont,"p big")}${b("end",t.end,"q")}</div></div>${art(Q.find(x=>x.id===s.now))}</div>`
+:`<div class="hero"><div style="display:grid;gap:10px"><span class="m">${s.done.length?t.next:t.first}</span><h2>${nm(next)}</h2><p>${next[l][1]}</p><span class="m">${next[l][2]}</span><div>${b("play:"+next.id,t.play,"p big")}</div></div>${art(next)}</div>`}${make}</div>
+<h3>${t.all}</h3><div class="gr">${Q.filter(x=>x!==next||s.now).sort((a,c)=>s.no?(a.d||0)-(c.d||0):0).map(card).join("")}</div>`,
+wait:()=>`<div class="ct"><h2>${nm(q)}</h2><progress max="100" value="55" aria-label="${t.prep}"></progress><h3>${t.prep}</h3><p>${t.usual}</p>${b("end",t.cancel,"q")}</div>`,
+long:()=>`<div class="ct"><h2>${nm(q)}</h2><progress max="100" value="80" aria-label="${t.long}"></progress><h3>${t.long}</h3><p>${t.longt}</p>${b("v:list",t.leave,"p")}</div>`,
+fail:()=>`<div class="ct"><h2>${t.fail}</h2><p>${t.failt}</p>${b("play:"+s.id,t.retry,"p big")}${b("v:list",t.list,"q")}</div>`,
+solve:()=>`<div class="r ap">${b("v:list",t.back,"q")}<span class="t">${l==="en"?s.left+" "+t.left:t.left+" "+s.left}</span></div>${s.ten?`<div class="wn r ap"><b>${t.ten}</b>${b("x",t.more)}</div>`:""}<h2>${nm(q)}</h2><p>${q[l][1]}</p>
+<ol class="st"><li class="on"><div class="no1"><i>1</i>${t.s1}</div><p>${t.s1t}</p><div>${b("open",t.s1,"p big")}</div>${s.note?`<p class="nt">${t.opened}</p>`:""}</li><li><div class="no1"><i>2</i>${t.s2}</div><input type="text" aria-label="${t.ans}" placeholder="${t.ans}"><div class="r">${b("ok",t.check)}${b("x",t.hint,"q")}</div>${s.note?`<p class="m">${t.tryany}</p>`:""}</li></ol>`,
+ok:()=>`<div class="ct"><h2>${t.solved}</h2><div class="sc">100</div><p>${t.pts}</p><p>${t.clean}</p>${b("play:"+next.id,`${t.pn} ${nm(next)}`,"p big")}<div class="r" style="justify-content:center">${b("v:create",t.mine)}${b("v:list",t.list,"q")}</div></div>`,
+up:()=>`<div class="ct"><h2>${t.up}</h2><p>${nm(q)}</p><p>${t.upt}</p>${b("play:"+s.id,t.again,"p big")}${b("v:list",t.list,"q")}</div>`,
+create:()=>`<h2>${t.mh}</h2><p>${t.mt}</p><div class="mk"><h3>${t.ct}</h3><textarea rows="3" aria-label="${t.ct}" placeholder="${t.cp}"></textarea><div>${b("x",t.cg,"p")}</div></div><p>${t.ch}</p>`,
+host:()=>`<div class="ct"><h2>${t.hh}</h2><p>${t.ht}</p>${b("x",t.hb,"p big")}</div>`};
+const area=s.v==="create"?"create":s.v==="host"?"host":"list";
+return `<div class="bar"><b>TenkaCloud</b><button type="button" class="place" data-a="x">${t.runs}${l==="en"?":":"："} ${t.place}</button></div><div class="sh"><nav class="mn">${[["list",t.play],["create",t.create],["host",t.host]].map(([k,x])=>`<button type="button" data-a="v:${k}"${k===area?' aria-current="page"':""}>${x}</button>`).join("")}</nav><div class="pg">${V[s.v]()}</div></div>`}
+let l="en",s={...base},tm=0;
+const $=x=>document.getElementById(x);
+const live=()=>{$("live").innerHTML=draw(s,l)};
+const W={
+good:[["1. 起動した直後","ターミナルで tenkacloud と打つと、サインイン済みで開きます。主なボタンは Play だけです。",{}],
+["2. Play を押した直後","待つだけです。終わると、自動で次の画面になります。",{v:"wait"}],
+["3. 解く","上から順に 2 つ。環境を開いて、見つけた値を入れます。",{v:"solve"}],
+["4. 解けた","環境は片づいています。次の問題か、自分の問題を作るか。",{v:"ok",done:["hello"]}],
+["5. 一覧に戻ったとき","解いた問題に印が付き、次の 1 問が先頭に出ます。",{done:["hello"]}],
+["6. 自分の問題を作る","題材を入れると、エージェントに渡す文ができます。",{v:"create"}]],
+bad:[["準備が長い","離れても準備は続きます。一覧に戻れます。",{v:"long",id:"left"}],
+["起動に失敗した","理由を 1 つ、直し方を 1 つ、ボタンを 1 つだけ出します。",{v:"fail",id:"left"}],
+["途中で一覧に戻った","遊んでいる問題が先頭に出ます。環境は動いたままです。",{now:"hello",left:"21:30"}],
+["のこり 10 分","その場で延ばせます。",{v:"solve",left:"10:00",ten:1}],
+["時間が来た","環境は自動で片づきます。得点は残ります。",{v:"up"}],
+["この PC では遊べない問題がある","一覧の最後に回し、足りないものを 1 つだけ出します。",{no:true,tail:1,done:["hello"]}]]};
+function boards(){for(const k in W){$(k).innerHTML=W[k].map(([a,c,o])=>`<figure><figcaption><b>${a}</b><span>${c}</span></figcaption><div class="app" inert>${draw({...base,...o},l)}</div></figure>`).join("")}
+document.querySelectorAll(".board .app").forEach(e=>e.classList.toggle("cut",e.scrollHeight>e.clientHeight+4))}
+$("live").addEventListener("click",e=>{const d=e.target.closest("[data-a]");if(!d)return;const [a,v]=d.dataset.a.split(":");clearTimeout(tm);s.note="";
+if(a==="v")s.v=v;
+if(a==="play"){s={...s,v:"wait",id:v,now:null,left:"28:14"};tm=setTimeout(()=>{s.v="solve";s.now=s.id;live()},1500)}
+if(a==="go"){s.v="solve";s.id=s.now}
+if(a==="end"){s.v="list";s.now=null}
+if(a==="open")s.note=1;
+if(a==="ok"){s.done=[...new Set([...s.done,s.id])];s.now=null;s.v="ok"}
+if(a==="x")return;
+live();if($("live").getBoundingClientRect().top<0)$("live").scrollIntoView()});
+$("lang").addEventListener("click",e=>{const k=e.target.dataset.l;if(!k)return;l=k;document.querySelectorAll("#lang button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===k));live();boards()});
+const boot=d=>{if(d&&d.s){s={...base,...d.s};l=d.l;if(s.v==="wait")s.v="list";document.querySelectorAll("#lang button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===l))}live();boards()};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({s,l}));hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script></body></html>
