@@ -129,11 +129,12 @@ def report(repository, manifest, deployed, page_base):
         if not local_pr(current, repository) or current["head"]["sha"] != pr["head"]["sha"]:
             # A newer update is responsible for its own comment.
             continue
+        published = deployed and item["ready"] and bool(page_base)
         body = preview_comment(
-            pr, item["run"], deployed and item["ready"],
+            pr, item["run"], published,
             f"{page_base.rstrip('/')}/pr-{number}/",
             publication_log=(f"https://github.com/{repository}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
-                             if not manifest.exists() and os.environ.get("GITHUB_RUN_ID") else None),
+                             if os.environ.get("GITHUB_RUN_ID") else None),
         )
         comments = pages(f"{base(repository)}/issues/{number}/comments?per_page=100")
         existing = [
@@ -141,6 +142,8 @@ def report(repository, manifest, deployed, page_base):
             if c["user"]["login"] == "github-actions[bot]" and c["body"].startswith(MARKER)
         ]
         if existing:
+            if existing[0]["body"] == body:
+                continue
             request(f"{base(repository)}/issues/comments/{existing[0]['id']}", method="PATCH", body={"body": body})
         else:
             request(f"{base(repository)}/issues/{number}/comments", method="POST", body={"body": body})

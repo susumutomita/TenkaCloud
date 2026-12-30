@@ -58,6 +58,24 @@ class PreviewSelectionTests(unittest.TestCase):
         self.assertFalse(ui_path("rust/crates/portal/README.md"))
         self.assertTrue(ui_path("rust/crates/portal/src/play.rs"))
 
+    def test_non_ui_changes_do_not_publish(self):
+        for path in ("rust/crates/console/tests/config.rs", "rust/crates/core/src/score.rs",
+                     "rust/crates/cli/examples/acceptance/event.rs", "scripts/preview_selection.py"):
+            self.assertFalse(ui_path(path))
+        self.assertTrue(ui_path("rust/crates/browser/web/index.html"))
+
+    def test_matching_branch_for_another_pr_is_not_our_run(self):
+        other = dict(run(2), pull_requests=[{"number": 2}])
+        self.assertIsNone(select_run(pull(), [other], REPO))
+
+    def test_failed_publication_links_its_own_log(self):
+        log = "https://github.com/owner/project/actions/runs/84"
+        body = preview_comment(pull(), run(1), False, "", log)
+        self.assertIn(log, body)
+        self.assertNotIn("Open this commit", body)
+        failed = preview_comment(pull(), run(1, conclusion="failure"), False, "", log)
+        self.assertIn("actions/runs/1", failed)
+
     def test_comment_identifies_commit_and_failure(self):
         good = preview_comment(pull(), run(1), True, "https://example.invalid/pr-1/")
         bad = preview_comment(pull(), run(2, conclusion="failure"), False, "")
@@ -136,6 +154,22 @@ class PreviewSelectionTests(unittest.TestCase):
                 self.assertEqual(len(updates), 3)
                 self.assertTrue(all(method == "PATCH" for _, method, _ in updates))
                 self.assertEqual(sum("Open this commit" in body["body"] for _, _, body in updates), 1)
+
+    def test_reject_reserved_metadata_and_non_regular_entries(self):
+        from zipfile import ZipInfo
+        import stat
+        with tempfile.TemporaryDirectory() as root:
+            archive = Path(root) / "page.zip"
+            output = Path(root) / "site"
+            link = ZipInfo("alias")
+            link.external_attr = stat.S_IFLNK << 16
+            for name in ("preview.json", "../outside", "/absolute", ".git/data", link):
+                with self.subTest(name=name), ZipFile(archive, "w") as source:
+                    source.writestr("index.html", "page")
+                    source.writestr(name, "ignored")
+                with self.assertRaises(ValueError):
+                    extract_page(archive, output)
+                self.assertFalse(output.exists())
 
     def test_requires_index_and_a_fresh_destination(self):
         with tempfile.TemporaryDirectory() as root:

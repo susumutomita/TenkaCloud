@@ -7,15 +7,19 @@ on:
       - catalog-sources.json
       - 'rust/Cargo.*'
       - 'rust/crates/browser/**'
-      - 'rust/crates/build/**'
+      - 'rust/crates/build/src/wasm.rs'
       - 'rust/crates/console/**'
       - 'rust/crates/portal/**'
       - 'rust/crates/ui/**'
-      - 'rust/crates/cli/**'
-      - 'rust/crates/core/**'
-      - 'rust/crates/worker/**'
-      - 'rust/crates/catalog/**'
-      - 'rust/crates/cloud/**'
+      - 'rust/crates/cli/src/cloud/page.rs'
+      - 'rust/crates/cli/src/cloud.rs'
+      - 'rust/crates/cli/src/http/**'
+      - 'rust/crates/cli/src/server.rs'
+      - 'rust/crates/core/src/front.rs'
+      - 'rust/crates/worker/src/service.rs'
+      - 'rust/crates/worker/js/**'
+      - '!**/tests/**'
+      - '!**/examples/**'
       - '!**/*.md'
 
 permissions:
@@ -43,4 +47,4 @@ jobs:
           name: pr-preview
           path: ${{ runner.temp }}/pr-preview/
           if-no-files-found: error
-          retention-days: 7
+          overwrite: true

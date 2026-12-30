@@ -108,7 +108,7 @@ pub fn Finish() -> impl IntoView {
     } else {
         address.starts_with("http://127.0.0.1:")
     };
-    if !current || !own {
+    if !portal.config().local_play || !current || !own {
         return ().into_any();
     }
     let address = address.to_owned();

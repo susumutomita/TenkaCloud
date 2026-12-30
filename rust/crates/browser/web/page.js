@@ -137,17 +137,7 @@ function tab(name) {
 
 /** Shows an address of the simulated AWS or of the participants here. Others are not from here. */
 let visit;
-function open(address, options = {}) {
-  if (preview && options.here) {
-    const route = previewRoute(address, options.screen, window.location.origin);
-    if (route) {
-      if (route.clearParticipant) localStorage.removeItem(KEPT.participant);
-      if (!tabs.has(route.screen)) tab(route.screen);
-      load(route.screen, route.place);
-      show(route.screen);
-      return true;
-    }
-  }
+function open(address) {
   const { hostname, pathname, hash } = new URL(address, window.location.href);
   if (hostname === "127.0.0.1" && pathname.startsWith("/_simulator/login")) {
     visit ??= cloud(tab("cloud"), answer, () => language);
@@ -196,7 +186,16 @@ window.tenkacloud = (frame) => {
   return {
     answer,
     copied,
-    open: (address, options) => open(address, { ...options, screen }),
+    open,
+    openHere(address) {
+      if (!preview) return false;
+      const route = previewRoute(address, screen, window.location.origin);
+      if (!route) return false;
+      if (route.clearParticipant) localStorage.removeItem(KEPT.participant);
+      load(route.screen, route.place);
+      show(route.screen);
+      return true;
+    },
     screen,
     preview,
   };
@@ -216,6 +215,7 @@ async function begin() {
   preview = opened.preview === true;
   sessionStorage.setItem(KEPT.organizer, JSON.stringify(organizer));
   if (preview) {
+    element("#note").classList.add("preview");
     clearOldPlays(localStorage);
     localStorage.removeItem(KEPT.participant);
     sessionStorage.removeItem("TenkaCloud.solo.return");

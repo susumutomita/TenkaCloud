@@ -29,20 +29,22 @@ def local_pr(pr, repository):
 
 def ui_path(path):
     """Changes to browser, screen, page builders, or assets that affect a preview."""
-    if path.endswith(".md"):
+    if path.endswith(".md") or "/tests/" in path or "/examples/" in path:
         return False
     return path == "Makefile" or path == "catalog-sources.json" or path.startswith(
         (
             "rust/crates/browser/",
-            "rust/crates/build/",
+            "rust/crates/build/src/wasm.rs",
             "rust/crates/console/",
             "rust/crates/portal/",
             "rust/crates/ui/",
-            "rust/crates/cli/",
-            "rust/crates/core/",
-            "rust/crates/worker/",
-            "rust/crates/catalog/",
-            "rust/crates/cloud/",
+            "rust/crates/cli/src/cloud/page.rs",
+            "rust/crates/cli/src/cloud.rs",
+            "rust/crates/cli/src/http/",
+            "rust/crates/cli/src/server.rs",
+            "rust/crates/core/src/front.rs",
+            "rust/crates/worker/src/service.rs",
+            "rust/crates/worker/js/",
             "rust/Cargo.",
         )
     )
@@ -63,6 +65,9 @@ def select_run(pr, runs, repository):
         and (run.get("head_repository") or {}).get("full_name") == repository
         and run.get("head_sha") == head["sha"]
         and run.get("head_branch") == head["ref"]
+        and (not run.get("pull_requests") or any(
+            linked["number"] == pr["number"] for linked in run["pull_requests"]
+        ))
     )
     return max(
         matches,
@@ -81,13 +86,13 @@ def preview_comment(pr, run, published, page_url, publication_log=None):
         return (
             prefix + heading
             + f"[Open this commit on your phone]({page_url})\n\n"
-            + "Runs in the browser; only compatible catalog challenges are available, "
-            + "not Docker or real cloud resources.\n\n"
+            + "Runs in your browser with compatible catalog challenges only. "
+            + "Docker and live cloud resources are unavailable. Use sample data only.\n\n"
             + f"[Build record]({run['html_url']})"
         )
+    if publication_log and (run is None or run.get("conclusion") == "success"):
+        return prefix + heading + f"Preview not published. [Publication record]({publication_log})"
     if run is None:
-        if publication_log:
-            return prefix + heading + f"Preview not published. [Publication record]({publication_log})"
         return prefix + heading + "Preview not built for this commit yet."
     return (
         prefix + heading
