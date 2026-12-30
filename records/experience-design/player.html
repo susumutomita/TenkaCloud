@@ -41,17 +41,31 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 .r{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 .ap{justify-content:space-between}
 .two{display:grid;gap:14px}
-.hero{background:var(--pale);border-radius:18px;padding:20px;display:grid;gap:12px;align-content:start}
-.hero svg.art{width:100%;height:120px;display:block}
 .mk{background:var(--make);border-radius:18px;padding:20px;display:grid;gap:12px;align-content:start}
 .mk .b:not(.p){border-color:var(--ink);color:var(--ink);background:#fff}
 .gr{display:grid;gap:12px}
-.cd{border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px 13px;align-items:start}
-.cd .ic{width:52px;height:52px;border-radius:13px;display:grid;place-items:center;background:var(--pale);color:var(--deep)}
-.cd .ic svg{width:30px;height:30px}
-.cd p{font-size:15px;line-height:1.5}
-.cd .f{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.cd.no{background:#f4f5f7}.cd.no .ic{background:#e1e4ea;color:#5b6472}
+.cd{border:1px solid #c6c6cd;border-radius:16px;padding:16px 20px 20px;background:#fff;display:flex;flex-direction:column;gap:14px;font-size:15px;line-height:1.5}
+.cd h3{font-size:19px;line-height:1.3}
+.cd .hd{display:grid;gap:8px;justify-items:start}
+.nm{border:0;background:none;padding:0;color:var(--blue);font-weight:700;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;line-height:inherit;word-break:auto-phrase}
+.bs,.cs{display:flex;flex-wrap:wrap;gap:8px}
+.bg{background:#424650;color:#f9f9fa;border-radius:4px;padding:0 8px;font-size:13px;line-height:21px}
+.bg.w{background:#db0000}.bg.g{background:#00802f}.bg.s{background:#fff;color:#0a7031;box-shadow:inset 0 0 0 1.5px #0a7031;font-weight:700}
+.tg b{display:block;font-size:14px}
+.ch{border:1px solid #0972d3;border-radius:16px;background:#fff;color:#0972d3;padding:3px 12px;font-size:14px;line-height:20px}
+.ch[aria-pressed=true]{background:#0972d3;color:#fff}
+.cd .f{margin-top:auto;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+.cd.no{background:#f4f5f7}
+.cd.lead{background:var(--pale);border-color:#9cc3f5}
+.cd.lead h3{font-size:25px}
+.flt{display:grid;gap:12px}
+.flt label,.flt .fl{display:grid;gap:4px;font-weight:700;font-size:15px;justify-items:start}
+.flt input,.flt select{width:100%;min-height:44px;border:1.5px solid #7b8494;border-radius:8px;background:#fff;padding:6px 12px;font-weight:500;font-size:16px}
+.sg{display:inline-flex;border:1.5px solid #7b8494;border-radius:22px;padding:3px}
+.sg button{border:0;background:none;border-radius:18px;min-height:36px;padding:2px 18px;font-weight:700}
+.sg [aria-pressed=true]{background:var(--blue);color:#fff}
+.flt.fold .mo{display:none}
+.wide{display:none!important}
 .ok{color:#0a7031;font-weight:700}
 .tag{background:var(--ink);color:#fff;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:700}
 .ct{display:grid;gap:16px;justify-items:center;text-align:center;padding:48px 4px;align-content:center;min-height:430px}
@@ -73,8 +87,8 @@ input[type=text]{width:100%;min-height:48px;border:1.5px solid #7b8494;border-ra
 .mn button{flex:none;text-align:left;border-bottom:0;border-radius:10px;padding:8px 14px;font-size:17px}
 .mn [aria-current]{background:var(--pale)}
 .pg{padding:26px 28px 34px;min-height:600px}
-.two{grid-template-columns:1.7fr 1fr}.hero{grid-template-columns:1fr 200px}.hero svg.art{height:150px}.hero>div:first-child{align-self:center}
-.gr{grid-template-columns:1fr 1fr}.cd{grid-template-rows:1fr auto}}
+.two{grid-template-columns:1.7fr 1fr;align-items:start}.gr{grid-template-columns:1fr 1fr;gap:20px}
+.flt{grid-template-columns:1fr 1fr}.flt .all{grid-column:1/-1}.flt.fold .mo{display:grid}.narrow{display:none!important}}
 /* 並べた絵 */
 h2.sec{font-size:clamp(22px,3.4vw,30px);font-weight:900;line-height:1.35;margin:52px 0 6px}
 .board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:30px 22px;align-items:start;margin-top:18px}
@@ -83,6 +97,7 @@ figcaption{display:grid;gap:3px}
 figcaption b{font-size:18px;font-weight:900}
 figcaption span{font-size:15px;line-height:1.5}
 .board .app{max-height:760px;position:relative}
+.board .tall .app{max-height:none}
 .board .app.cut::after{content:"";position:absolute;inset:auto 0 0;height:90px;background:linear-gradient(#fff0,#fff)}
 footer{padding:40px 0 60px;font-size:14px;color:var(--soft)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -111,7 +126,7 @@ fail:"The lab did not start",failt:"Docker is not running on this computer. Star
 now:"You are playing",cont:"Continue",end:"End",
 ten:"10 minutes left",more:"Add 30 minutes",
 up:"Time is up",upt:"Your lab is closed. Your points are kept.",
-need:"Needs Docker on this computer",how:"How to get it",battle:"Battle",yours:"Yours",
+need:"Needs Docker on this computer",how:"How to get it",yours:"Yours",tags:"Tags",dif:"Difficulty",est:"Estimated",kw:"Keyword",kwp:"Search by name, description or tag",thm:"Themes and tags",any:"All",fmt:"Format",more2:"More filters",none:"No challenge matches.",clr:"Clear filters",web:"This browser",lv:["","Intro","Beginner","Intermediate","Advanced","Expert"],inside:"Inside TenkaCloud",
 opened:"The lab opens in a new tab. Look around, find the value, and come back here.",tryany:"In this mock-up, any answer is right.",
 ct:"What should people learn or fix?",cp:"Example: our database ran out of connections on Black Friday",cg:"Get the text for Claude Code or Codex",ch:"Your challenge appears first in the list, marked Yours. Play it to test it.",
 hh:"Host an event for teams",ht:"Pick a set of challenges, invite teams, set the time.",hb:"Pick challenges"},
@@ -128,33 +143,40 @@ fail:"環境を起動できませんでした",failt:"この PC で Docker が�
 now:"遊んでいる問題",cont:"続ける",end:"終わる",
 ten:"のこり 10 分です",more:"30 分延ばす",
 up:"時間になりました",upt:"環境は片づけました。得点は残っています。",
-need:"この PC に Docker が要ります",how:"入れ方を見る",battle:"Battle",yours:"自分の問題",
+need:"この PC に Docker が要ります",how:"入れ方を見る",yours:"自分の問題",tags:"タグ",dif:"難易度",est:"想定時間",kw:"キーワード",kwp:"問題名、説明、タグから探す",thm:"テーマ・タグ",any:"すべて",fmt:"形式",more2:"ほかの条件",none:"あてはまる問題がありません。",clr:"条件を消す",web:"ブラウザー",lv:["","入門","初級","中級","上級","エキスパート"],inside:"TenkaCloud の中",
 opened:"環境が新しいタブで開きます。値を見つけたら、ここに戻ります。",tryany:"この試作では、何を入れても正解です。",
 ct:"何を学んでほしい、または直してほしいですか",cp:"例：セールの日に、データベースの接続が足りなくなった",cg:"Claude Code や Codex に渡す文を作る",ch:"できた問題は、一覧の先頭に「自分の問題」の印付きで出ます。遊んで試せます。",
 hh:"チームの大会を開く",ht:"問題のセットを選び、チームを招いて、時間を決めます。",hb:"問題を選ぶ"}};
-const I={key:'<circle cx="8" cy="15" r="4.5"/><path d="m11 12 9-9m-4 4 3 3"/>',file:'<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h6"/>',lock:'<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',pulse:'<path d="M2 12h5l3-8 4 16 3-8h5"/>',moon:'<path d="M20 14A8.5 8.5 0 1 1 10 4a7 7 0 0 0 10 10z"/>',smile:'<circle cx="12" cy="12" r="9"/><path d="M8 14c1 2 2.500 3 4 3s3-1 4-3M9 9v.5M15 9v.5"/>',code:'<path d="M9 4C4 4 9 11 4 12c5 1 0 8 5 8M15 4c5 0 0 7 5 8-5 1 0 8-5 8"/>'};
-const icon=k=>`<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg></span>`;
-const Q=[
-{id:"hello",i:"key",en:["Hello World","Your first day at work. Your predecessor left one note. Find the value it points to in AWS.","Beginner · 5–10 min"],ja:["Hello World","入社初日。前の担当者のメモを手がかりに、AWS に置かれた値を 1 つ見つけます。","入門・5〜10 分"]},
-{id:"left",i:"file",en:["The Predecessor's Leftovers","A company site runs normally, but someone left files in the public folder. Find them.","Beginner · 30 min"],ja:["前任者の忘れ物","ふつうに動く会社のサイト。公開フォルダーに残された忘れ物を見つけます。","入門・30 分"],d:1},
-{id:"kin",i:"smile",en:["The Reception App","We thought the personal details were safe. They were not. Make three people smile.","Beginner · 3 min"],ja:["守ったつもりの受付アプリ","守ったつもりの個人情報が、守れていませんでした。3 人を笑顔にします。","入門・3 分"]},
-{id:"hwb",i:"pulse",b:1,en:["Hello World Battle","You take over one small server. Keep it running until the end.","Beginner · 30 min"],ja:["Hello World Battle","小さなサーバーを 1 台引き継ぎます。終わるまで、動かし続けます。","入門・30 分"]},
-{id:"staff",i:"lock",en:["Staff-Only Login","Only an administrator can see the passphrase. Nobody knows the password.","Easy · 30 min"],ja:["スタッフ専用ログイン","合言葉を見られるのは管理者だけ。でも、パスワードは誰も知りません。","初級・30 分"],d:1},
-{id:"mid",i:"moon",en:["The Midnight Admin","A new administrator appeared overnight. Work out who, how and what.","Medium · 45 min"],ja:["深夜の管理者","夜の間に、見覚えのない管理者が増えました。だれが、どうやって、何をしたか。","中級・45 分"],d:1}];
-const ART='<svg class="art" viewBox="0 0 200 130" aria-hidden="true"><path d="M52 104h96a27 27 0 0 0 4-54 38 38 0 0 0-73-9 32 32 0 0 0-27 63z" fill="#fff" stroke="#0b4fc4" stroke-width="5"/><circle cx="84" cy="80" r="11" fill="none" stroke="#c9290f" stroke-width="6"/><path d="m92 72 26-26m-9 9 9 9" fill="none" stroke="#c9290f" stroke-width="6" stroke-linecap="round"/><rect x="8" y="90" width="50" height="34" rx="4" fill="#ffd23f" stroke="#0f141a" stroke-width="4"/><path d="M18 102h30M18 112h20" stroke="#0f141a" stroke-width="4" stroke-linecap="round"/></svg>';
-const art=x=>x.id==="hello"?ART:`<svg class="art" viewBox="0 0 60 34" aria-hidden="true"><g transform="translate(17 4)" fill="#fff" stroke="#0b4fc4" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round">${I[x.i]}</g></svg>`;
-const base={v:"list",id:"hello",done:[],now:null,left:"28:14",note:"",no:false};
+const Q=[{"id":"hello-world","p":"AWS","df":1,"tags":["sample","challenge","flag","ssm"],"en":["Hello World (Sample)","Your first day at work. All that your predecessor left is a note: \"look at hello in SSM\". Read one value that is stored in AWS, and submit it.","5–10 minutes"],"ja":["Hello World (Sample)","入社初日。前の担当者が残したのは、「SSM の hello を見て」という 1 行のメモだけでした。AWS に置かれた値を 1 つ読み出して、提出しましょう。","5〜10 分"],"w":1},
+{"id":"kintone-aruaru","p":"AWS","df":1,"tags":["kintone","no-code","access-control","privacy","first-time","challenge","flag"],"en":["kintone Classics: The Reception App We Thought Was Safe","Make all three people smile to win. In an event reception app we thought the personal details were safe, and they were not. Fix what troubles a guest, the organizer and the part-time receptionist, using kintone settings only. Their faces change with every fix.","about 3 minutes"],"ja":["kintoneあるある：守ったつもりの受付アプリ","3人を笑顔にしたらクリア。イベントの受付アプリで、個人情報を守った「つもり」が、守れていませんでした。お客さま、責任者、受付のアルバイトの困りごとを、kintone の設定だけで直してください。直るたびに、3人の顔が変わります。","約 3 分"],"w":1},
+{"id":"wp-exposed-backup","p":"Docker","df":1,"tags":["wordpress","misconfiguration","data-exposure","backup-exposure","operations","local-play","container","multi-verify"],"en":["The Predecessor's Leftovers","A company's WordPress site, running normally. But the previous operator left several files in the public folder during the migration, so the site's data and settings can be read from the outside. Find them one by one.","30 minutes"],"ja":["前任者の忘れ物","普通に動いている会社の WordPress サイト。 だが前任の担当者が移行のときに公開フォルダへ置いたまま消し忘れた 「忘れ物」 が複数あり、 サイトの中身や設定が外から読めてしまっているらしい。 一つずつ見つけよう。","30 分"],"d":1},
+{"id":"sqli-demo","p":"Docker","df":2,"tags":["web-security","sql-injection","owasp","ipa","local-play","container"],"en":["Staff-Only Login","An internal staff-only login screen. Sign in as the administrator and you get a passphrase only admins can see — but nobody knows the admin's password.","30 minutes"],"ja":["スタッフ専用ログイン","社内スタッフ専用のログイン画面。 admin としてサインインできれば、 管理者だけが見られる合言葉が手に入る ── だが管理者のパスワードは誰も知らない。","30 分"],"d":1},
+{"id":"wp-midnight-admin","p":"Docker","df":3,"tags":["wordpress","incident-response","account-compromise","log-analysis","operations","local-play","container","multi-verify"],"en":["The Midnight Admin","The morning after you inherit the design studio Sakura Design's WordPress site, a monitoring alert says an administrator account you don't recognize appeared overnight. Don't attack it — using only what is visible from outside, work out WHO, HOW, and WHAT they left behind.","45 minutes"],"ja":["深夜の管理者","デザイン事務所 「さくらデザイン」 の WordPress サイトを引き継いだ翌朝、監視ツールから 「見覚えのない管理者アカウントが夜間に増えた」 という通知が届いた。 攻撃するのではなく、外から見える手がかりだけで 「誰が・どうやって・何を残したか」 を突き止めよう。","45 分"],"d":1},
+{"id":"crypto-battle","p":"in","df":4,"tags":["advanced-cryptography","advanced-cryptography-2026","secret-sharing","shamir","zero-knowledge","battle","real-time"],"en":["Cryptography Battle","Solve incoming tasks with small-number cryptography and recover opponents’ secrets from public evidence. The highest score at the end wins.","5–240 minutes"],"ja":["暗号バトル","届くお題を小さな暗号計算で解き、相手の公開情報から秘密を見破る対戦ゲーム。終了時に得点が高いチームの勝ちです。","5〜240 分"],"b":1,"w":1}];
+const base={v:"list",id:"hello-world",done:[],now:null,left:"28:14",note:"",no:false,q:"",tg:"",df:"",bt:false,fold:true};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 function draw(s,l){
 const t=L[l],q=Q.find(x=>x.id===s.id),nm=x=>x[l][0];
 const b=(a,x,c="")=>`<button type="button" class="b ${c}" data-a="${a}">${x}</button>`;
-const next=Q.find(x=>!s.done.includes(x.id)&&x.id!==s.now&&!(s.no&&x.d))||Q[0];
-const card=x=>{const no=s.no&&x.d,dn=s.done.includes(x.id);return `<article class="cd${no?" no":""}">${icon(x.i)}<div><h3>${nm(x)}</h3><p>${x[l][1]}</p></div><div class="f"><span class="m">${x[l][2]}${x.b?` <span class="tag">${t.battle}</span>`:""}${dn?` <span class="ok">✓ ${t.done}</span>`:""}</span>${no?`<span class="m"><b>${t.need}</b> <button type="button" class="b q" data-a="x">${t.how}</button></span>`:b("play:"+x.id,dn?t.again:t.play)}</div></article>`};
+const P=s.web?Q.filter(x=>x.w):Q;
+const next=P.find(x=>!s.done.includes(x.id)&&x.id!==s.now&&!(s.no&&x.d))||P[0];
+const badges=x=>`<div class="bs">${x.b?'<span class="bg w">Battle</span>':""}<span class="bg${x.p==="AWS"?"":" g"}">${x.p==="in"?t.inside:x.p}</span><span class="bg">${t.dif}: ${t.lv[x.df]}</span><span class="bg">${t.est}: ${x[l][2]}</span>${s.done.includes(x.id)?`<span class="bg s">✓ ${t.done}</span>`:""}</div>`;
+const chips=x=>`<div class="tg"><b>${t.tags}</b><div class="cs">${x.tags.map(k=>`<button type="button" class="ch" data-a="tag:${k}" aria-pressed="${s.tg===k}">${k}</button>`).join("")}</div></div>`;
+const card=(x,lead)=>{const no=s.no&&x.d,dn=s.done.includes(x.id),on=s.now===x.id;return `<article class="cd${no?" no":""}${lead?" lead":""}">${lead?`<span class="m">${on?t.now:s.done.length?t.next:t.first}</span>`:""}<div class="hd"><h3><button type="button" class="nm" data-a="info:${x.id}">${nm(x)}</button></h3>${badges(x)}</div><p>${x[l][1]}</p>${on?`<span class="t">${l==="en"?s.left+" "+t.left:t.left+" "+s.left}</span>`:""}${chips(x)}<div class="f">${no?`<b>${t.need}</b>${b("x",t.how,"q")}`:on?b("go",t.cont,"p big")+b("end",t.end,"q"):b("play:"+x.id,dn?t.again:t.play,lead?"p big":"")}</div></article>`};
+const lead=Q.find(x=>x.id===s.now)||next,seg=(k,x)=>`<button type="button" data-a="bt:${k}" aria-pressed="${s.bt===!!k}">${x}</button>`;
+const hit=x=>(!s.bt||x.b)&&(!s.tg||x.tags.includes(s.tg))&&(!s.df||x.df==s.df)&&(nm(x)+x[l][1]+x.tags.join(" ")).toLowerCase().includes(s.q.trim().toLowerCase());
+const some=s.q.trim()||s.tg||s.df||s.bt;
+const rest=()=>{const r=P.filter(x=>s.tail?x.d:(some||x!==lead)&&hit(x)).sort((a,c)=>s.no?(a.d||0)-(c.d||0):0);return r.length?r.map(x=>card(x)).join(""):`<p>${t.none}</p>`};
+if(s.only)return rest();
+const opt=(v,x,c)=>`<option value="${v}"${String(c)===String(v)?" selected":""}>${x}</option>`;
+const filters=`<div class="flt${s.fold?" fold":""}"><label class="all">${t.kw}<input type="search" data-f="q" value="${esc(s.q)}" placeholder="${t.kwp}"></label>
+<label class="all mo">${t.thm}<select data-f="tg">${opt("",t.any,s.tg)}${[...new Set(P.flatMap(x=>x.tags))].sort().map(k=>opt(k,k,s.tg)).join("")}</select></label>
+<div class="fl"><span class="wide2">${t.fmt}</span><div class="r"><span class="sg">${seg("",t.any)}${seg("1","Battle")}</span>${s.fold?`<span class="narrow">${b("fold",t.more2,"q")}</span>`:""}${some?b("clr",t.clr,"q"):""}</div></div>
+<label class="mo">${t.dif}<select data-f="df">${opt("",t.any,s.df)}${[1,2,3,4,5].map(k=>opt(k,t.lv[k],s.df)).join("")}</select></label></div>`;
 const make=`<div class="mk"><h3>${t.mh}</h3><p>${t.mt}</p><div>${b("v:create",t.mb)}</div></div>`;
 const V={
-list:()=>s.tail?`<h3>${t.all}</h3><div class="gr">${[...Q].sort((a,c)=>(a.d||0)-(c.d||0)).slice(1).map(card).join("")}</div>`:`<h2>${t.h}</h2><div class="two">${s.now?`<div class="hero"><div class="r" style="display:grid;gap:10px"><span class="m">${t.now}</span><h2>${nm(Q.find(x=>x.id===s.now))}</h2><span class="t">${l==="en"?s.left+" "+t.left:t.left+" "+s.left}</span><div class="r">${b("go",t.cont,"p big")}${b("end",t.end,"q")}</div></div>${art(Q.find(x=>x.id===s.now))}</div>`
-:`<div class="hero"><div style="display:grid;gap:10px"><span class="m">${s.done.length?t.next:t.first}</span><h2>${nm(next)}</h2><p>${next[l][1]}</p><span class="m">${next[l][2]}</span><div>${b("play:"+next.id,t.play,"p big")}</div></div>${art(next)}</div>`}${make}</div>
-<h3>${t.all}</h3><div class="gr">${Q.filter(x=>x!==next||s.now).sort((a,c)=>s.no?(a.d||0)-(c.d||0):0).map(card).join("")}</div>`,
+list:()=>s.tail?`<h3>${t.all}</h3><div class="gr">${rest()}</div>`:`<h2>${t.h}</h2>${s.web?card(lead,1):`<div class="two">${card(lead,1)}${make}</div>`}${filters}<h3>${t.all}</h3><div class="gr" data-cards>${rest()}</div>`,
+info:()=>`<div>${b("v:list",t.back,"q")}</div><h2>${nm(q)}</h2>${badges(q)}<p>${q[l][1]}</p>${chips(q)}<div>${b("play:"+q.id,s.done.includes(q.id)?t.again:t.play,"p big")}</div>`,
 wait:()=>`<div class="ct"><h2>${nm(q)}</h2><progress max="100" value="55" aria-label="${t.prep}"></progress><h3>${t.prep}</h3><p>${t.usual}</p>${b("end",t.cancel,"q")}</div>`,
 long:()=>`<div class="ct"><h2>${nm(q)}</h2><progress max="100" value="80" aria-label="${t.long}"></progress><h3>${t.long}</h3><p>${t.longt}</p>${b("v:list",t.leave,"p")}</div>`,
 fail:()=>`<div class="ct"><h2>${t.fail}</h2><p>${t.failt}</p>${b("play:"+s.id,t.retry,"p big")}${b("v:list",t.list,"q")}</div>`,
@@ -165,24 +187,25 @@ up:()=>`<div class="ct"><h2>${t.up}</h2><p>${nm(q)}</p><p>${t.upt}</p>${b("play:
 create:()=>`<h2>${t.mh}</h2><p>${t.mt}</p><div class="mk"><h3>${t.ct}</h3><textarea rows="3" aria-label="${t.ct}" placeholder="${t.cp}"></textarea><div>${b("x",t.cg,"p")}</div></div><p>${t.ch}</p>`,
 host:()=>`<div class="ct"><h2>${t.hh}</h2><p>${t.ht}</p>${b("x",t.hb,"p big")}</div>`};
 const area=s.v==="create"?"create":s.v==="host"?"host":"list";
-return `<div class="bar"><b>TenkaCloud</b><button type="button" class="place" data-a="x">${t.runs}${l==="en"?":":"："} ${t.place}</button></div><div class="sh"><nav class="mn">${[["list",t.play],["create",t.create],["host",t.host]].map(([k,x])=>`<button type="button" data-a="v:${k}"${k===area?' aria-current="page"':""}>${x}</button>`).join("")}</nav><div class="pg">${V[s.v]()}</div></div>`}
+return `<div class="bar"><b>TenkaCloud</b><button type="button" class="place" data-a="x">${t.runs}${l==="en"?":":"："} ${s.web?t.web:t.place}</button></div><div class="sh"><nav class="mn">${[["list",t.play],["create",t.create],["host",t.host]].map(([k,x])=>`<button type="button" data-a="v:${k}"${k===area?' aria-current="page"':""}>${x}</button>`).join("")}</nav><div class="pg">${V[s.v]()}</div></div>`}
 let l="en",s={...base},tm=0;
 const $=x=>document.getElementById(x);
 const live=()=>{$("live").innerHTML=draw(s,l)};
 const W={
-good:[["1. 起動した直後","ターミナルで tenkacloud と打つと、サインイン済みで開きます。主なボタンは Play だけです。",{}],
+good:[["1. 起動した直後","カードは、いまの問題カタログと同じです。足したのは「遊ぶ」のボタンと、先頭の 1 問だけです。",{}],
 ["2. Play を押した直後","待つだけです。終わると、自動で次の画面になります。",{v:"wait"}],
 ["3. 解く","上から順に 2 つ。環境を開いて、見つけた値を入れます。",{v:"solve"}],
-["4. 解けた","環境は片づいています。次の問題か、自分の問題を作るか。",{v:"ok",done:["hello"]}],
-["5. 一覧に戻ったとき","解いた問題に印が付き、次の 1 問が先頭に出ます。",{done:["hello"]}],
-["6. 自分の問題を作る","題材を入れると、エージェントに渡す文ができます。",{v:"create"}]],
-bad:[["準備が長い","離れても準備は続きます。一覧に戻れます。",{v:"long",id:"left"}],
-["起動に失敗した","理由を 1 つ、直し方を 1 つ、ボタンを 1 つだけ出します。",{v:"fail",id:"left"}],
-["途中で一覧に戻った","遊んでいる問題が先頭に出ます。環境は動いたままです。",{now:"hello",left:"21:30"}],
+["4. 解けた","環境は片づいています。次の問題か、自分の問題を作るか。",{v:"ok",done:["hello-world"]}],
+["5. 一覧に戻ったとき","解いた問題に印が付き、次の 1 問が先頭に出ます。",{done:["hello-world"]}],
+["6. 自分の問題を作る","題材を入れると、エージェントに渡す文ができます。",{v:"create"}],
+["7. ブラウザ版（/play/）","入れずに試す人にも、同じ一覧と同じカードを出します。",{web:1}]],
+bad:[["準備が長い","離れても準備は続きます。一覧に戻れます。",{v:"long",id:"wp-exposed-backup"}],
+["起動に失敗した","理由を 1 つ、直し方を 1 つ、ボタンを 1 つだけ出します。",{v:"fail",id:"wp-exposed-backup"}],
+["途中で一覧に戻った","遊んでいる問題が先頭に出ます。環境は動いたままです。",{now:"hello-world",left:"21:30"}],
 ["のこり 10 分","その場で延ばせます。",{v:"solve",left:"10:00",ten:1}],
 ["時間が来た","環境は自動で片づきます。得点は残ります。",{v:"up"}],
-["この PC では遊べない問題がある","一覧の最後に回し、足りないものを 1 つだけ出します。",{no:true,tail:1,done:["hello"]}]]};
-function boards(){for(const k in W){$(k).innerHTML=W[k].map(([a,c,o])=>`<figure><figcaption><b>${a}</b><span>${c}</span></figcaption><div class="app" inert>${draw({...base,...o},l)}</div></figure>`).join("")}
+["この PC では遊べない問題がある","一覧の最後に回し、遊ぶボタンの代わりに、足りないものを 1 つだけ出します。",{no:true,tail:1,done:["hello-world"]}]]};
+function boards(){for(const k in W){$(k).innerHTML=W[k].map(([a,c,o])=>`<figure${o.web?' class="tall"':""}><figcaption><b>${a}</b><span>${c}</span></figcaption><div class="app" inert>${draw({...base,...o},l)}</div></figure>`).join("")}
 document.querySelectorAll(".board .app").forEach(e=>e.classList.toggle("cut",e.scrollHeight>e.clientHeight+4))}
 $("live").addEventListener("click",e=>{const d=e.target.closest("[data-a]");if(!d)return;const [a,v]=d.dataset.a.split(":");clearTimeout(tm);s.note="";
 if(a==="v")s.v=v;
@@ -191,8 +214,14 @@ if(a==="go"){s.v="solve";s.id=s.now}
 if(a==="end"){s.v="list";s.now=null}
 if(a==="open")s.note=1;
 if(a==="ok"){s.done=[...new Set([...s.done,s.id])];s.now=null;s.v="ok"}
+if(a==="info"){s.v="info";s.id=v}
+if(a==="tag"){s.tg=s.tg===v?"":v;s.v="list"}
+if(a==="bt")s.bt=!!v;
+if(a==="fold")s.fold=false;
+if(a==="clr")s={...s,q:"",tg:"",df:"",bt:false};
 if(a==="x")return;
-live();if($("live").getBoundingClientRect().top<0)$("live").scrollIntoView()});
+live();if(!["tag","bt","fold","clr"].includes(a)&&$("live").getBoundingClientRect().top<0)$("live").scrollIntoView()});
+$("live").addEventListener("input",e=>{const k=e.target.dataset.f;if(!k)return;s[k]=e.target.value;if(k==="q")$("live").querySelector("[data-cards]").innerHTML=draw({...s,only:1},l);else live()});
 $("lang").addEventListener("click",e=>{const k=e.target.dataset.l;if(!k)return;l=k;document.querySelectorAll("#lang button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===k));live();boards()});
 const boot=d=>{if(d&&d.s){s={...base,...d.s};l=d.l;if(s.v==="wait")s.v="list";document.querySelectorAll("#lang button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===l))}live();boards()};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({s,l}));hot?.ready?hot.ready(boot):boot(hot?.data);
