@@ -5,7 +5,7 @@
 
 # TenkaCloud
 
-**社員のクラウド研修を、実践型に。**<br>
+**チームのクラウド研修を、実践型に。**<br>
 手を動かして、成果は点数で見える。
 
 <a href="https://tenkacloud.com/videos/lp/tenkacloud-60s.mp4">
