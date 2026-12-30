@@ -24,6 +24,8 @@ pub fn screen(view: Value, test: impl FnOnce(Screen)) {
         t.speak(Locale::Ja);
         Router::at("/");
         let portal = Portal::provide(Config {
+            local_play: true,
+            in_page: false,
             base: "http://127.0.0.1:4320/api".into(),
             has_aws: true,
             organizations: false,

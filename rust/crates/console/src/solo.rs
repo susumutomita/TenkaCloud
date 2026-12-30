@@ -15,10 +15,7 @@ use crate::state::{Console, use_console};
 
 pub fn local(console: Console) -> bool {
     let config = console.config();
-    !config.organizations
-        && config.keys
-        && config.base.starts_with("http://127.0.0.1:")
-        && config.portal.starts_with("http://127.0.0.1:")
+    config.local_play && config.keys
 }
 
 const RETURN: &str = "TenkaCloud.solo.return";
@@ -142,12 +139,16 @@ async fn prepare(
                 console.tell(start).await.map_err(|e| e.to_string())?;
             }
             let config = console.config();
-            let port = config
-                .base
-                .trim_end_matches("/api")
-                .rsplit(':')
-                .next()
-                .ok_or(failed)?;
+            let port = if config.in_page {
+                "page"
+            } else {
+                config
+                    .base
+                    .trim_end_matches("/api")
+                    .rsplit(':')
+                    .next()
+                    .ok_or(failed)?
+            };
             let nonce = browser::random_hex(16);
             Kept::Tab.set(RETURN, &format!("{nonce} {id} {}", problem.id));
             // The receiver removes the fragment before exchanging the participant key.
@@ -367,8 +368,19 @@ mod tests {
             }
         });
         screen_of(
-            |config| config.portal = "https://play.example".into(),
+            |config| {
+                config.portal = "https://play.example".into();
+                config.local_play = false;
+            },
             |shown| assert!(!local(shown.console)),
+        );
+        screen_of(
+            |config| {
+                config.base = "https://preview.example/api".into();
+                config.portal = "https://participant.example".into();
+                config.local_play = true;
+            },
+            |shown| assert!(local(shown.console)),
         );
     }
 }

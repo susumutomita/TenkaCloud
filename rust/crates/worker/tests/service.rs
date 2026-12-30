@@ -775,7 +775,7 @@ fn an_application_shows_its_own_files_to_its_own_address() {
             json!({
                 "mode": "local-host", "role": "admin", "apiBaseUrl": format!("{ADMIN}/api"),
                 "participantPortalUrl": PORTAL, "hasAws": false,
-                "organizations": true, "otherClouds": false, "keys": true,
+                "organizations": true, "otherClouds": false, "keys": true, "localPlay": false, "inPage": false,
             })
         );
         let answer = from(&stage.admin, "", PORTAL, "", "GET", "/", Value::Null).await;
