@@ -8,7 +8,7 @@ use tenkacloud_core::cloud::is_console_page;
 use tenkacloud_ui::browser::{Tab, window};
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, External, Notice, Panel, Tone};
+use tenkacloud_ui::parts::{Button, External, Kind, Notice, Panel, Tone};
 use url::Url;
 
 use crate::access::{Console, ConsolePage};
@@ -25,7 +25,7 @@ fn openable(address: &str) -> Option<Url> {
 }
 
 /// Whether the address lets somebody in only once, so that a new one is needed for each visit.
-fn lets_in_once(address: &str) -> bool {
+pub(crate) fn lets_in_once(address: &str) -> bool {
     openable(address).is_some_and(|address| {
         address.path() == "/__join" && address.query_pairs().any(|(name, _)| name == "ticket")
     })
@@ -33,7 +33,7 @@ fn lets_in_once(address: &str) -> bool {
 
 /// The address of a service. `name` is the output it comes from.
 #[component]
-pub fn Access(name: String, address: String) -> impl IntoView {
+pub fn Access(name: String, address: String, #[prop(optional)] primary: bool) -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let opening = RwSignal::new(false);
@@ -83,7 +83,7 @@ pub fn Access(name: String, address: String) -> impl IntoView {
         });
     };
     view! {
-        <Button busy=opening press=open>
+        <Button kind=if primary {Kind::Primary} else {Kind::Normal} busy=opening press=open>
             {t.at("problem_panel.access_open")}
         </Button>
         {move || {

@@ -1,4 +1,13 @@
 {
+  "solo": {
+    "cleanup_failed": "Cleanup is incomplete. Check the event before trying again.",
+    "title": "Play a problem",
+    "play": "Play this problem",
+    "preparing": "Preparing your exercise…",
+    "retry": "Try again",
+    "failed": "Could not prepare the exercise.",
+    "unavailable": "Connect the required account in event settings."
+  },
   "nav": {
     "refresh_latest": "Refresh latest state",
     "events": "Events",
@@ -113,6 +122,14 @@
     "search_placeholder": "Search by name / ID / description / tags"
   },
   "event_create": {
+    "invite_people": "Invite participants",
+    "continue_event": "Return to event",
+    "start_event": "Start event",
+    "clean_up": "Clean up",
+    "more_settings": "Other settings",
+    "need_name": "Enter an event name",
+    "need_problem": "Choose a problem",
+    "check_settings": "Check the team settings",
     "limits_unavailable": "Event creation limits are unavailable. Update the cloud runtime configuration before creating an event.",
     "problem_count_invalid": "Choose at most {max} problems for this event.",
     "title": "Create new Event",
@@ -149,7 +166,7 @@
     "deploy_modal_later": "Later",
     "deploy_modal_now": "Deploy now",
     "deploy_modal_alert_header": "Next: Deploy the problems",
-    "deploy_modal_alert_body": "Participants cannot open the problems until they are deployed. \"Deploy now\" sets up every problem for every team. If you choose \"Later\", deploy at any time from \"Schedule\" in the event.",
+    "deploy_modal_alert_body": "Preparing cloud resources may incur charges. Continue?",
     "login_keys_header": "Save these login keys now",
     "login_keys_body": "This is the only time the team login keys are shown. Store and distribute them securely before you leave this dialog.",
     "login_keys_team": "Team",
@@ -767,6 +784,7 @@
     "app_title": "TenkaCloud Local Competition",
     "login_title": "Local competition organizer sign-in",
     "login_subtitle": "Enter the organizer key printed in the terminal that started this local competition. Participants receive the team keys issued when you create an event.",
+    "expired_link": "This link is no longer valid. Sign in with your organizer key or restart tenkacloud.",
     "login_key_label": "Organizer key",
     "login_reset_lead": "Lost your organizer key?",
     "login_reset_body": "Run tenkacloud reset on the host computer (make local-reset in a checkout) to rotate the key and sign out all organizers. Events, participant access, scores, and problem environments are preserved.",

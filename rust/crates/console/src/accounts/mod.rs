@@ -142,6 +142,15 @@ impl Accounts {
         console.send(Call::get(PATH)).await
     }
 
+    pub fn practice(&self) -> Option<String> {
+        let simulator = self.simulator.as_ref()?;
+        let id = &simulator.aws_account_id;
+        self.usable()
+            .into_iter()
+            .find(|account| !account.hosting_account && account.aws_account_id == *id)
+            .map(|account| account.aws_account_id)
+    }
+
     fn cloud(&self) -> Cloud {
         match (&self.authorities, &self.simulator) {
             (Some(running), _) => Cloud::Simulators(running.clone()),

@@ -430,6 +430,7 @@ pub fn Progress() -> impl IntoView {
 
 #[component]
 pub fn Overview() -> impl IntoView {
+    let phase = use_watched().phase;
     let t = use_t();
     let elsewhere = use_watched().of(|event| event.scoring_authority.as_deref() == Some("ctfd"));
     view! {
@@ -440,7 +441,11 @@ pub fn Overview() -> impl IntoView {
                 .then(|| view! { <Notice>{t.at("local_host.ctfd_scoring_detail")}</Notice> })
         }}
         <Summary />
-        <Way />
+        {move ||if phase.get()==Phase::Running {
+            view!{<super::Scoreboard />}.into_any()
+        }else{
+            view!{<Way />}.into_any()
+        }}
         <Progress />
     }
 }

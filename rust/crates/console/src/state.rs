@@ -107,6 +107,7 @@ pub struct Console {
     config: StoredValue<Config>,
     pub session: RwSignal<Option<Session>>,
     /// It is known whether somebody is signed in.
+    pub expired_link: StoredValue<bool>,
     pub ready: RwSignal<bool>,
     /// The screen that somebody wanted before signing in.
     pub wanted: StoredValue<Option<String>>,
@@ -117,6 +118,7 @@ impl Console {
         let console = Self {
             config: StoredValue::new(config),
             session: RwSignal::new(None),
+            expired_link: StoredValue::new(false),
             ready: RwSignal::new(false),
             wanted: StoredValue::new(None),
         };
@@ -178,7 +180,15 @@ impl Console {
 
     /// Finds out whether this tab or this browser is signed in already.
     pub async fn resume(self) {
-        if let Some(issued) = self.kept() {
+        if let Some(code) = tenkacloud_ui::sign_in::take_startup()
+            && self.config.with_value(|config| config.keys)
+            && self.login(json!({"code":code})).await.is_err()
+        {
+            self.expired_link.set_value(true);
+        }
+        if self.session.get_untracked().is_none()
+            && let Some(issued) = self.kept()
+        {
             let api = self.api(Token::Key(issued.id_token.clone()));
             match api.send::<Value>(Call::get("host/me")).await {
                 Ok(_) => self.session.set(Some(Session::of(issued))),
@@ -186,7 +196,7 @@ impl Console {
                 // The next time it may answer.
                 Err(_) => (),
             }
-        } else {
+        } else if self.session.get_untracked().is_none() {
             Kept::Tab.remove(SESSION);
         }
         if self.session.get_untracked().is_none()
@@ -201,7 +211,11 @@ impl Console {
     }
 
     pub async fn sign_in(self, key: &str) -> Result<(), Failure> {
-        let call = Call::post("host/login").json(json!({ "key": key }));
+        self.login(json!({ "key": key })).await
+    }
+
+    async fn login(self, credential: serde_json::Value) -> Result<(), Failure> {
+        let call = Call::post("host/login").json(credential);
         let issued: Issued = self.api(Token::Cookie).send(call).await?;
         if let Ok(text) = serde_json::to_string(&issued) {
             Kept::Tab.set(SESSION, &text);

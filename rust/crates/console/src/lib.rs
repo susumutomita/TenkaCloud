@@ -19,6 +19,7 @@ mod problems;
 mod purpose;
 mod report;
 mod scores;
+mod solo;
 mod source;
 mod state;
 #[cfg(test)]

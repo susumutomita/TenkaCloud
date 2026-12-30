@@ -117,19 +117,27 @@ impl HostingDomain {
                 let body = object(request.body.as_ref())?;
                 let tenant = self.settings.tenant.as_deref();
                 let length = 43 + tenant.map_or(0, |tenant| tenant.len() + 1);
-                let key = body.get("key").and_then(Value::as_str).filter(|key| {
-                    body.len() == 1
-                        && key.len() == length
-                        && key.bytes().all(|byte| {
-                            byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
-                        })
-                });
+                let startup = body.contains_key("code");
+                let key = body
+                    .get(if startup { "code" } else { "key" })
+                    .and_then(Value::as_str)
+                    .filter(|key| {
+                        body.len() == 1
+                            && key.len() == length
+                            && key.bytes().all(|byte| {
+                                byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+                            })
+                    });
                 let Some(key) = key else {
                     bail!(401, "Invalid organizer key.")
                 };
                 self.store
                     .transaction(|| {
-                        let version = self.store.verify_organizer_key(key)?;
+                        let version = if startup {
+                            self.store.consume_startup_code(key, self.now())?
+                        } else {
+                            self.store.verify_organizer_key(key)?
+                        };
                         let key = &self.settings.master_key;
                         issue_organizer_session(
                             &self.store,
@@ -521,6 +529,33 @@ impl HostingDomain {
                 .authenticate_admin(token, self.now())?
                 .require(OrganizerPermission::ManageConnections)
         };
+        self.check_connection(account_id, binding, authorize).await
+    }
+
+    /// Called by the native launcher only for a simulator it started itself.
+    /// Never infer ownership from a loopback endpoint or an account number.
+    pub async fn prepare_owned_simulator(&self) -> Result<()> {
+        let Some(simulator) = self.connection()?.simulator() else {
+            return Err(authority_unavailable());
+        };
+        let id = simulator.aws_account_id;
+        match self.store.account(&id, None) {
+            Ok(_) => (),
+            Err(error) if error.status() == 404 => {
+                let body = json!({"awsAccountId":id});
+                self.register_account(object(Some(&body))?)?;
+            }
+            Err(error) => return Err(error),
+        }
+        self.check_connection(&id, None, || Ok(())).await.map(drop)
+    }
+
+    async fn check_connection(
+        &self,
+        account_id: &str,
+        binding: Option<&SimulatorAuthority>,
+        authorize: impl Fn() -> Result<()>,
+    ) -> Result<ApiResponse> {
         authorize()?;
         let account = self.store.account(account_id, binding)?;
         let cloud = select_connection(self.connection()?, binding)?;

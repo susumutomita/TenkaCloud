@@ -6,7 +6,7 @@
     "title_local": "TenkaCloud Local Competition"
   },
   "nav": {
-    "open_simulator_console": "Open Simulator Console",
+    "open_simulator_console": "Open AWS Console",
     "problems": "Problems",
     "notifications": "Notifications",
     "event_section": "Event",
@@ -235,7 +235,7 @@
     "info_diagram_open": "Open the diagram in a new tab"
   },
   "sso_credentials": {
-    "open_simulator_console_button": "Open Simulator Console",
+    "open_simulator_console_button": "Open AWS Console",
     "simulator_console_absent": "This problem cannot be opened in the Simulator console. Use the CLI credentials.",
     "console_popup_blocked": "The Console could not open. Allow pop-ups for this site, then try again.",
     "aws_access_unavailable": "AWS access is not available for this deployment. Check its current state or ask the organizer.",

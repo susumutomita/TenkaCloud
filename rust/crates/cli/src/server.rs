@@ -469,6 +469,10 @@ impl LocalHost {
         self.store.rotate_organizer_key(self.entropy())
     }
 
+    pub fn startup_code(&self) -> Result<String> {
+        self.store.startup_code(self.entropy(), self.platform.now())
+    }
+
     fn entropy(&self) -> [u8; 32] {
         let mut entropy = [0; 32];
         self.platform.random(&mut entropy);

@@ -86,16 +86,28 @@ fn step(portal: Portal, router: Router) -> Step {
 
 #[component]
 fn App() -> impl IntoView {
+    let t = use_t();
     let portal = use_portal();
     let router = use_router();
+    let solo = tenkacloud_ui::browser::origin().starts_with("http://127.0.0.1:")
+        && tenkacloud_ui::browser::fragment("solo").as_deref() == Some("1");
+    if solo && let Some(key) = tenkacloud_ui::sign_in::take_invite() {
+        portal.ready.set(false);
+        leptos::task::spawn_local(async move {
+            if let Err(error) = portal.play_alone(&key, router).await {
+                portal.error.set(Some(error.to_string()));
+            }
+            portal.ready.set(true);
+        });
+    }
     let step = Memo::new(move |_| step(portal, router));
     Effect::new(move || {
-        if !portal.ready.get_untracked() {
+        if !solo && !portal.ready.get_untracked() {
             leptos::task::spawn_local(portal.resume());
         }
     });
     move || match step.get() {
-        Step::Wait => ().into_any(),
+        Step::Wait => view! {<tenkacloud_ui::parts::Loading text=t.at("app.loading") />}.into_any(),
         Step::Login => view! { <Login /> }.into_any(),
         Step::Setup => view! { <Setup /> }.into_any(),
         Step::Inside => view! { <Inside /> }.into_any(),

@@ -180,6 +180,7 @@ pub fn Events() -> impl IntoView {
     let t = use_t();
     let console = use_console();
     let router = use_router();
+    let local = crate::solo::local(console);
     let events = RwSignal::new(None::<Vec<Event>>);
     // What failed because of the organizer stays until it is read, whatever is asked meanwhile.
     let refused = RwSignal::new(None::<String>);
@@ -225,7 +226,7 @@ pub fn Events() -> impl IntoView {
     };
     let create = move || {
         view! {
-            <Button kind=Kind::Primary off=console.read_only() press=move |()| router.go("/events/new")>
+            <Button kind=if local {Kind::Normal} else {Kind::Primary} off=console.read_only() press=move |()| router.go("/events/new")>
                 {t.at("event_list.create_button")}
             </Button>
         }
@@ -309,7 +310,7 @@ pub fn Events() -> impl IntoView {
         }
     };
     view! {
-        <Title text=t.at("event_list.header") about=t.at("event_list.description")>
+        <Title text=t.at("event_list.header") about=Signal::derive(move ||if local {String::new()} else {t.text("event_list.description")})>
             {create()}
         </Title>
         {move || {
@@ -339,7 +340,8 @@ pub fn Events() -> impl IntoView {
                     }
                 })
         }}
-        {move || is_new.get().then(|| view! { <FirstSteps /> })}
+        {move || (local && console.may_change() && events.with(Option::is_some)).then(||view!{<crate::solo::Play />})}
+        {move || (!local && is_new.get()).then(|| view! { <FirstSteps /> })}
         {move || (!is_new.get()).then(|| view! { <Panel bare=true>{list}</Panel> })}
         <Confirm
             title=t.at("event_list.archive_modal_header")

@@ -59,6 +59,7 @@ Docker exercises:
   --competition-network   Fail-closed native Linux 28.4.x team isolation (requires pool, root firewall/nsenter access)
 
 Other machines:
+  --no-browser            Skip opening the signed-in organizer screen on a local terminal
   --lan <private-ip> --unsafe-lan  Explicit unencrypted hosting; Docker exercises require native isolation unless --unsafe-docker-lan is given
   --unsafe-docker-lan     With --lan --unsafe-lan only: run Docker exercises with no team network isolation, for trusted participants (new events only)
   --vpn-peers <root-owned-json>  Preconfigured dedicated Linux WireGuard ingress (requires boot seal service)

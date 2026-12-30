@@ -1,4 +1,13 @@
 {
+  "solo": {
+    "cleanup_failed": "片づけが完了していません。大会の状態を確認してください。",
+    "title": "今すぐ遊ぶ",
+    "play": "この問題で遊ぶ",
+    "preparing": "問題を準備しています…",
+    "retry": "もう一度",
+    "failed": "問題の準備ができませんでした。",
+    "unavailable": "大会の設定で必要なアカウントを接続してください。"
+  },
   "nav": {
     "refresh_latest": "最新の状態に更新",
     "events": "イベント",
@@ -113,6 +122,14 @@
     "search_placeholder": "問題名 / ID / 説明 / タグから検索"
   },
   "event_create": {
+    "invite_people": "参加者を招待する",
+    "continue_event": "大会に戻る",
+    "start_event": "開始する",
+    "clean_up": "片づける",
+    "more_settings": "ほかの設定",
+    "need_name": "大会の名前を入力してください",
+    "need_problem": "問題を選んでください",
+    "check_settings": "チームの設定を確認してください",
     "limits_unavailable": "イベント作成の上限を取得できません。クラウドの実行設定を更新してから作成してください。",
     "problem_count_invalid": "このイベントで選択できる問題は最大{max}件です。",
     "title": "イベントを作成",
@@ -149,7 +166,7 @@
     "deploy_modal_later": "あとで",
     "deploy_modal_now": "今すぐデプロイ",
     "deploy_modal_alert_header": "次は問題のデプロイです",
-    "deploy_modal_alert_body": "デプロイするまで、参加者は問題を開けません。「今すぐデプロイ」を押すと、全チームの全問題をまとめて用意します。「あとで」を選んでも、イベントの「スケジュール」からいつでもデプロイできます。",
+    "deploy_modal_alert_body": "クラウドの環境を準備すると料金がかかることがあります。準備を始めますか？",
     "login_keys_header": "今すぐログインキーを保存してください",
     "login_keys_body": "チームのログインキーを表示するのはこの画面だけです。画面を閉じる前に安全な場所へ保存し、各チームへ安全に配布してください。",
     "login_keys_team": "チーム",
@@ -767,6 +784,7 @@
     "app_title": "TenkaCloud ローカル大会",
     "login_title": "ローカル大会の主催者サインイン",
     "login_subtitle": "ローカル大会を起動したターミナルに表示された主催者キーを入力してください。参加者にはイベント作成後に発行されるチームキーを配布します。",
+    "expired_link": "このリンクはもう使えません。主催者キーでサインインするか、tenkacloud を起動し直してください。",
     "login_key_label": "主催者キー",
     "login_reset_lead": "主催者キーを紛失した場合",
     "login_reset_body": "開催 PC で tenkacloud reset (ソースコードから動かしている場合は make local-reset) を実行すると、キーを再発行し、サインイン中の主催者を全員サインアウトさせます。イベント、参加者のアクセス、得点、問題環境は残ります。",
