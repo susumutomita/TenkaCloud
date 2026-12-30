@@ -576,5 +576,16 @@
     "late_body": "Submit what you have. After the end, answers no longer count, and the AWS console no longer opens.",
     "over_header": "The competition has ended",
     "over_body": "Your team has {score} pt. Answers no longer count."
+  },
+  "play": {
+    "activity": "Go to the exercise",
+    "failed": "The exercise page could not start.",
+    "preparing": "Preparing your problem…",
+    "timeout": "Preparation is taking longer than expected.",
+    "retry": "Try again",
+    "clean": "Clean up",
+    "aws": "Open AWS Console",
+    "page": "Open problem page",
+    "unavailable": "The problem could not be opened."
   }
 }

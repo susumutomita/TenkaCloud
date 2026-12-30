@@ -196,7 +196,7 @@ fn Known(played: Played, children: Children) -> impl IntoView {
     let closed = Memo::new(move |_| lock.with(Lock::closes));
     view! {
         <Title text=title about=Signal::derive(about)>
-            {children()}
+            <crate::play::Finish /> {children()}
         </Title>
         {move || view! { <Authors people=people.get() /> }}
         {move || lock.get().notice(t)}
@@ -223,9 +223,10 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         .clone()
         .filter(|entry| writes && !entry.dashboard_slots.is_empty());
     view! {
+        <crate::links::Launch />
         {endpoints.map(|endpoints| view! { <Start endpoints=endpoints /> })}
         {known.is_some().then(|| view! { <Info entry=entry /> })}
-        <Play />
+        <div id="activity" class="stack"><Play /></div>
         {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}
         {panels.map(|entry| view! { <Panels entry=entry endpoints=endpoints /> })}
     }

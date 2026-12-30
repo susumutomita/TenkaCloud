@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::next::{Action, Step, next as primary};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::{Map, Value, json};
@@ -250,15 +251,33 @@ impl Draft {
 }
 
 #[component]
-fn Basics(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+fn Basics(draft: Draft) -> impl IntoView {
     let t = use_t();
-    let most = Memo::new(move |_| plan.with(|plan| plan.max_teams));
-    let owner = Owner::current().expect("a component has an owner");
     let long = move || {
         let length = draft.name.with(|name| tenkacloud_core::js::length(name));
         let max = ("max", NAME_MAX.to_string());
         (length > NAME_MAX).then(|| t.fill("event_create.name_invalid", [max]))
     };
+    view! {
+        <Panel title=t.at("event_create.basic_info_header")>
+            <div class="fields">
+                <Field
+                    label=t.at("event_create.name_label")
+                    about=t.at("event_create.name_placeholder_example")
+                    wrong=Signal::derive(long)
+                >
+                    <Line text=draft.name />
+                </Field>
+            </div>
+        </Panel>
+    }
+}
+
+#[component]
+fn TeamCount(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+    let t = use_t();
+    let most = Memo::new(move |_| plan.with(|plan| plan.max_teams));
+    let owner = Owner::current().expect("a component has an owner");
     let count_about = move || {
         let limits = [("min", "1".into()), ("max", most.get().to_string())];
         if most.get() == 0 {
@@ -282,15 +301,6 @@ fn Basics(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
         }
     };
     view! {
-        <Panel title=t.at("event_create.basic_info_header")>
-            <div class="fields">
-                <Field
-                    label=t.at("event_create.name_label")
-                    about=t.at("event_create.name_placeholder_example")
-                    wrong=Signal::derive(long)
-                >
-                    <Line text=draft.name />
-                </Field>
                 <Field
                     label=t.at("event_create.team_count_label")
                     about=Signal::derive(count_about)
@@ -303,8 +313,6 @@ fn Basics(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
                         change=recount
                     />
                 </Field>
-            </div>
-        </Panel>
     }
 }
 
@@ -481,6 +489,7 @@ fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
         let has_shared = catalog.items.iter().any(Problem::is_shared);
         view! {
             <div class="stack m">
+            <More title=t.at("problem_search.filter_label")>
             <PurposeSearch among=filtered found=meant />
             <Field
                 label=t.at("problem_search.filter_label")
@@ -509,6 +518,7 @@ fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
                     {move || matches(all)}
                 </div>
             </Field>
+            </More>
             <Field
                 label=t.at("event_create.use_problems_label")
                 about=Signal::derive(counted)
@@ -561,6 +571,7 @@ fn Conflicts(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
 #[derive(Clone, Copy)]
 struct Choices {
     accounts: RwSignal<Option<Vec<Account>>>,
+    simulated: RwSignal<bool>,
     error: RwSignal<Option<String>>,
     loading: RwSignal<bool>,
 }
@@ -569,6 +580,7 @@ impl Choices {
     fn new() -> Self {
         Self {
             accounts: RwSignal::default(),
+            simulated: RwSignal::new(false),
             error: RwSignal::default(),
             loading: RwSignal::default(),
         }
@@ -583,7 +595,10 @@ impl Choices {
         self.error.set(None);
         spawn_local(async move {
             match Accounts::ask(console).await {
-                Ok(accounts) => drop(self.accounts.try_set(Some(accounts.usable()))),
+                Ok(accounts) => {
+                    self.simulated.try_set(accounts.practice().is_some());
+                    self.accounts.try_set(Some(accounts.usable()));
+                }
                 Err(failure) => drop(self.error.try_set(Some(failure.to_string()))),
             }
             self.loading.try_set(false);
@@ -941,13 +956,15 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
 
 /// The event is there: its keys are shown once, and its environments can be set up.
 #[component]
-fn Created(created: RwSignal<Option<Event>>) -> impl IntoView {
+fn Created(created: RwSignal<Option<Event>>, automatic: RwSignal<bool>) -> impl IntoView {
     let t = use_t();
     let console = use_console();
     let router = use_router();
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let deployment = StoredValue::new(Pending::default());
+    let invited = RwSignal::new(false);
+    let preparing = RwSignal::new(false);
     let leave = move || {
         if let Some(event) = created.get_untracked() {
             router.go(&format!("/{}", path(["events", &event.event_id])));
@@ -971,33 +988,119 @@ fn Created(created: RwSignal<Option<Event>>) -> impl IntoView {
             match sent {
                 Ok(()) => {
                     deployment.update_value(|pending| pending.done(&key));
-                    leave();
+                    preparing.set(true);
                 }
                 // The keys are nowhere else, so the dialog stays.
                 Err(failure) => drop(error.try_set(Some(failure.to_string()))),
             }
         });
     };
+    Effect::new(move || {
+        if created.with(Option::is_some) && automatic.get_untracked() {
+            deploy(());
+        }
+    });
     let teams = move || -> Vec<Team> {
         let teams = created.with(|event| event.as_ref().map(|event| event.teams.clone()));
         teams.unwrap_or_default()
     };
-    let keys = move || {
-        if console.team_keys() {
-            view! { <LoginKeys teams=teams() /> }.into_any()
-        } else {
-            view! {
+    let copied = RwSignal::new(false);
+    let copying = RwSignal::new(false);
+    let invitation = move || {
+        let teams = teams();
+        if !console.team_keys() {
+            return view! {
                 <Notice title=t.at("members.invite_next_header")>
                     {t.at("members.invite_next_body")}
                 </Notice>
             }
-            .into_any()
+            .into_any();
         }
+        let access = teams.clone();
+        let details = view! {
+            <More title=t.at("event_create.access_details")>
+                <LoginKeys teams=access.clone() />
+                <AgentKeys teams=access />
+            </More>
+        };
+        let single = teams.len() == 1;
+        let copy = move |()| {
+            if copying.get_untracked() {
+                return;
+            }
+            let Some(text) = crate::keys::invitation_text(console, &teams) else {
+                error.set(Some(t.text("event_create.copy_failed")));
+                return;
+            };
+            copying.set(true);
+            spawn_local(async move {
+                if browser::copy(&text).await {
+                    copied.try_set(true);
+                    error.try_set(None);
+                } else {
+                    error.try_set(Some(t.text("event_create.copy_failed")));
+                }
+                copying.try_set(false);
+            });
+        };
+        let text = if single {
+            "event_create.copy_link"
+        } else {
+            "event_create.copy_links"
+        };
+        view! {
+            {move || if copied.get() {
+                view! { <p role="status">{t.at("event_create.links_copied")}</p> }.into_any()
+            } else {
+                view! { <Button kind=Kind::Primary busy=copying press=copy.clone()>{t.at(text)}</Button> }.into_any()
+            }}
+            {details}
+        }.into_any()
+    };
+    let proceed = move |()| {
+        if invited.get_untracked() {
+            leave()
+        } else {
+            invited.set(true)
+        }
+    };
+    let actions = move || {
+        let choice = primary(Step::Created {
+            needs_confirmation: !preparing.get()
+                && (!automatic.get() || error.with(Option::is_some)),
+            invited: invited.get(),
+            needs_copy: console.team_keys() && !copied.get(),
+        });
+        if choice == Action::Prepare {
+            return view! {
+                <Button kind=Kind::Primary off=console.read_only() busy=busy press=deploy>
+                    {t.at("event_create.deploy_modal_now")}
+                </Button>
+            }
+            .into_any();
+        }
+        let copying_links = choice == Action::Copy;
+        let kind = if copying_links {
+            Kind::Normal
+        } else {
+            Kind::Primary
+        };
+        let label = if choice != Action::Invite {
+            "event_create.continue_event"
+        } else {
+            "event_create.invite_people"
+        };
+        view! { <Button kind=kind press=proceed>{t.at(label)}</Button> }.into_any()
     };
     let failed = move || {
         error.get().map(|error| {
+            let title = if invited.get() {
+                "event_create.access_details"
+            } else {
+                "event_create.deploy_failed_header"
+            };
             view! {
-                <Notice tone=Tone::Bad title=t.at("event_create.deploy_failed_header")>
+                <Notice tone=Tone::Bad title=t.at(title)>
                     {error}
                 </Notice>
             }
@@ -1015,22 +1118,20 @@ fn Created(created: RwSignal<Option<Event>>) -> impl IntoView {
             wide=true
         >
             <div class="stack">
-                {keys} {move || view! { <AgentKeys teams=teams() /> }}
-                <Notice title=t.at("event_create.deploy_modal_alert_header")>
-                    {t.at("event_create.deploy_modal_alert_body")}
-                </Notice> {failed}
+                {move || invited.get().then(invitation)}
+                {move || (!automatic.get() && !preparing.get()).then(|| view! {
+                    <Notice title=t.at("event_create.deploy_modal_alert_header")>
+                        {t.at("event_create.deploy_modal_alert_body")}
+                    </Notice>
+                })}
+                {failed}
                 <Foot>
-                    <Button off=busy press=move |()| leave()>
-                        {t.at("event_create.deploy_modal_later")}
-                    </Button>
-                    <Button
-                        kind=Kind::Primary
-                        off=console.read_only()
-                        busy=busy
-                        press=deploy
-                    >
-                        {t.at("event_create.deploy_modal_now")}
-                    </Button>
+                    {move || (!invited.get()).then(|| view! {
+                        <Button off=busy press=move |()| leave()>
+                            {t.at("event_create.deploy_modal_later")}
+                        </Button>
+                    })}
+                    {actions}
                 </Foot>
             </div>
         </Dialog>
@@ -1070,7 +1171,7 @@ fn Outside(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
 }
 
 #[component]
-pub fn NewEvent() -> impl IntoView {
+pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
     let t = use_t();
     let console = use_console();
     let router = use_router();
@@ -1085,16 +1186,49 @@ pub fn NewEvent() -> impl IntoView {
         let plan = offers.catalog.with(|catalog| catalog.as_ref().map(plan));
         plan.unwrap_or_default()
     });
+    Effect::new(move || {
+        if !plan.with(|plan| plan.amazon) {
+            return;
+        }
+        let accounts = choices.accounts.get().unwrap_or_default();
+        if let [only] = accounts.as_slice()
+            && !only.hosting_account
+        {
+            for row in draft.rows.get() {
+                if row.account.with_untracked(String::is_empty) {
+                    row.account.set(only.key());
+                }
+            }
+        }
+    });
+    let connect = Memo::new(move |_| {
+        plan.with(|p| p.amazon)
+            && choices
+                .accounts
+                .with(|a| a.as_ref().is_some_and(Vec::is_empty))
+    });
+    Effect::new(move || {
+        let owner = Owner::current().expect("effect owner");
+        browser::every(5000, move || {
+            if connect.get_untracked() {
+                owner.with(|| choices.load())
+            }
+        });
+    });
     let ready = Memo::new(move |_| console.may_change() && plan.with(|plan| draft.is_ready(plan)));
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let created = RwSignal::new(None::<Event>);
+    let automatic = RwSignal::new(false);
     let creation = StoredValue::new(Pending::default());
     let submit = move |()| {
         if busy.get_untracked() || !ready.get_untracked() {
             return;
         }
         let accounts = choices.accounts.get_untracked().unwrap_or_default();
+        automatic.set(untrack(|| {
+            plan.with(|p| p.clouds.is_empty() && (!p.amazon || choices.simulated.get()))
+        }));
         let body = untrack(|| plan.with(|plan| draft.body(plan, &accounts)));
         // The same event sent twice, because an answer got lost, is made once.
         let key = creation
@@ -1122,14 +1256,45 @@ pub fn NewEvent() -> impl IntoView {
             [("problems", problems), ("teams", teams)],
         )
     };
+    let can_divide = move || {
+        draft.divided.get()
+            || (!draft.problems.with(Vec::is_empty) && plan.with(|p| p.undividable.is_empty()))
+    };
+    let can_use_ctfd = move || {
+        draft.ctfd.get()
+            || (!draft.problems.with(Vec::is_empty) && plan.with(|p| p.not_for_ctfd.is_empty()))
+    };
+    let next = move || {
+        if ready.get() {
+            return summary();
+        }
+        let message = if draft.name.with(String::is_empty) {
+            "event_create.need_name"
+        } else if draft.problems.with(Vec::is_empty) {
+            "event_create.need_problem"
+        } else if plan.with(|p| p.amazon)
+            && draft
+                .rows
+                .with(|rows| rows.iter().any(|row| row.account.with(String::is_empty)))
+        {
+            "event_create.select_verified_placeholder"
+        } else {
+            "event_create.check_settings"
+        };
+        t.text(message)
+    };
     view! {
         <Title text=t.at("event_create.title") about=t.at("event_create.description") />
-        <Basics draft=draft plan=plan />
+        <Basics draft=draft />
         <ProblemSet draft=draft plan=plan />
         <Conflicts draft=draft plan=plan />
-        <Divided draft=draft plan=plan />
-        <Teams draft=draft plan=plan choices=choices />
-        <Outside draft=draft plan=plan />
+        {move || (primary(Step::Form{needs_account:connect.get()})==Action::Connect).then(|| view! { <crate::accounts::AccountsPage /> })}
+        <More title=t.at("event_create.more_settings")>
+            <TeamCount draft=draft plan=plan />
+            {move || can_divide().then(|| view! { <Divided draft=draft plan=plan /> })}
+            <Teams draft=draft plan=plan choices=choices />
+            {move || (ctfd_setup && can_use_ctfd()).then(|| view! { <Outside draft=draft plan=plan /> })}
+        </More>
         {move || {
             error
                 .get()
@@ -1142,20 +1307,20 @@ pub fn NewEvent() -> impl IntoView {
                 })
         }}
         <div class="form-end">
-            <span class="small">{summary}</span>
+            <span class="small">{next}</span>
             <div class="row">
                 <Button press=move |()| router.go("/events")>{t.at("event_create.cancel")}</Button>
-                <Button
-                    kind=Kind::Primary
-                    off=Signal::derive(move || !ready.get())
+                {move || view! { <Button
+                    kind=if primary(Step::Form{needs_account:connect.get()})==Action::Connect {Kind::Normal} else {Kind::Primary}
+                    off=Signal::derive(move || !ready.get() || created.with(Option::is_some))
                     busy=busy
                     press=submit
                 >
                     {t.at("event_create.submit")}
-                </Button>
+                </Button> }}
             </div>
         </div>
-        <Created created=created />
+        <Created created=created automatic=automatic />
     }
 }
 

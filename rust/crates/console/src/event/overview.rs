@@ -47,6 +47,7 @@ fn PhaseNotice() -> impl IntoView {
         view! { <Link to=place>{t.text(&format!("next_step.to_{tab}"))}</Link> }
     };
     move || match watched.phase.get() {
+        Phase::Ended => ().into_any(),
         Phase::Running => view! {
             <Notice tone=Tone::Good title=t.at("event_detail.phase_banner_live_header")>
                 <p>{t.at("event_detail.phase_banner_live_body")}</p>
@@ -68,8 +69,10 @@ fn PhaseNotice() -> impl IntoView {
             let at = [("at", starts.as_deref().map(local).unwrap_or_default())];
             view! {
                 <Notice title=t.fill(&format!("next_step.{name}_header"), at)>
-                    <p>{t.text(&format!("next_step.{name}_body"))}</p>
-                    <p>{go(tab)}</p>
+                    <details>
+                        <summary>{t.at("event_create.more_settings")}</summary>
+                        {go(tab)}
+                    </details>
                 </Notice>
             }
             .into_any()
@@ -456,6 +459,7 @@ pub fn Progress() -> impl IntoView {
 
 #[component]
 pub fn Overview() -> impl IntoView {
+    let phase = use_watched().phase;
     let t = use_t();
     let elsewhere = use_watched().of(|event| event.scoring_authority.as_deref() == Some("ctfd"));
     view! {
@@ -465,8 +469,9 @@ pub fn Overview() -> impl IntoView {
                 .get()
                 .then(|| view! { <Notice>{t.at("local_host.ctfd_scoring_detail")}</Notice> })
         }}
+        {move || (phase.get() == Phase::Running).then(|| view! { <super::Scoreboard /> })}
         <Summary />
-        <Way />
+        {move || (phase.get() != Phase::Running).then(|| view! { <Way /> })}
         <Progress />
     }
 }
