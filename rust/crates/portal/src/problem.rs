@@ -5,8 +5,7 @@ use tenkacloud_ui::browser::{clock, window};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Authors, Badge, Button, External, Kind, Loading, More, Notice, Pairs, Panel, Status, Title,
-    Tone,
+    Authors, Badge, Button, External, Loading, More, Notice, Pairs, Panel, Status, Title, Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
 use tenkacloud_ui::time::{local, since};
@@ -195,33 +194,9 @@ fn Known(played: Played, children: Children) -> impl IntoView {
     let people = played.part(move |problem| entry.with(|entry| authors(problem, entry.as_ref())));
     let lock = Memo::new(move |_| Lock::of(played, t));
     let closed = Memo::new(move |_| lock.with(Lock::closes));
-    let console = use_context::<crate::access::Console>();
-    let can_open = played.part(|problem| problem.allows("console"));
-    let service = played.part(|problem| {
-        if problem.allows("console") {
-            return None;
-        }
-        problem
-            .stack_outputs
-            .iter()
-            .find(|(_, url)| crate::links::lets_in_once(url))
-            .map(|(name, url)| (name.clone(), url.clone()))
-    });
-    let launch = move || {
-        let console = console?;
-        (can_open.get() && !closed.get()).then(|| view! {
-            <Button kind=Kind::Primary press=move |()| console.open(t, &played.job.read_value())>
-                {t.at("nav.open_console")}
-            </Button>
-        })
-    };
     view! {
         <Title text=title about=Signal::derive(about)>
-            {launch}
-            {move || if closed.get(){None}else{
-                service.get().map(|(name,address)|view!{<Access name=name address=address primary=true />})
-            }}
-            {children()}
+            <crate::play::Finish /> {children()}
         </Title>
         {move || view! { <Authors people=people.get() /> }}
         {move || lock.get().notice(t)}
@@ -248,9 +223,10 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         .clone()
         .filter(|entry| writes && !entry.dashboard_slots.is_empty());
     view! {
+        <crate::links::Launch />
         {endpoints.map(|endpoints| view! { <Start endpoints=endpoints /> })}
         {known.is_some().then(|| view! { <Info entry=entry /> })}
-        <Play />
+        <div id="activity" class="stack"><Play /></div>
         {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}
         {panels.map(|entry| view! { <Panels entry=entry endpoints=endpoints /> })}
     }

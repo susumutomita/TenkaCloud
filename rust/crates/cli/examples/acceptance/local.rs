@@ -11,7 +11,7 @@ use tenkacloud_core::fail;
 
 use crate::event::{
     DOCKER, Event, PAGE, STACK, Site, VIEWER, application, battle, docker, expect, hello, page,
-    register, rematch, running, viewer,
+    rematch, running, viewer,
 };
 use crate::load::{Match, hold, peak_memory, processor_ms};
 use crate::terminal::Terminal;
@@ -78,7 +78,7 @@ struct Host {
 impl Host {
     /// With other problems than the executable's own if `catalog` names some.
     async fn start(setup: &Setup, catalog: Option<&Path>) -> Result<Self> {
-        let mut arguments: Vec<&OsStr> = vec!["start".as_ref()];
+        let mut arguments: Vec<&OsStr> = vec!["start".as_ref(), "--no-browser".as_ref()];
         if !setup.simulator {
             arguments.push("--no-simulator".as_ref());
         }
@@ -135,7 +135,17 @@ impl Played {
         let mut events = vec![battle(site).await?];
         rematch(site, &events[0]).await?;
         if setup.simulator {
-            register(site).await?;
+            let connections = site
+                .organize(
+                    "GET",
+                    "/api/admin/competitor-accounts",
+                    serde_json::Value::Null,
+                )
+                .await?;
+            if connections["items"][0]["verified"] != true {
+                tenkacloud_core::fail!("The host did not verify its own simulator.");
+            }
+            super::event::verify(site).await?;
             events.push(hello(site).await?);
             events.push(application(site).await?);
         }

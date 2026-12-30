@@ -222,53 +222,7 @@ impl Portal {
             .await
     }
 
-    pub async fn play_alone(
-        self,
-        key: &str,
-        router: tenkacloud_ui::router::Router,
-    ) -> Result<(), Failure> {
-        self.sign_in(key).await?;
-        let job = self.view.with_untracked(|view| {
-            let [problem] = view.as_ref()?.problems.as_slice() else {
-                return None;
-            };
-            Some(problem.job_id.clone())
-        });
-        if let Some(job) = job {
-            // A solo player can still name their team later from the account menu.
-            self.session.update(|session| {
-                if let Some(session) = session {
-                    session.named = true;
-                    session.keep();
-                }
-            });
-            router.replace(&format!("/problems/{job}"));
-            if let Some(problem) = self.problem(&job)
-                && problem
-                    .container_session
-                    .as_ref()
-                    .is_some_and(|s| s.status == "stopped")
-            {
-                let call = Call::post(about(&problem.problem_id, "container/start"));
-                self.api().send::<Value>(call).await?;
-                for _ in 0..120 {
-                    browser::sleep(1000).await;
-                    let view: TeamView = self.api().send(Call::get("portal/me")).await?;
-                    let finished = view
-                        .problems
-                        .first()
-                        .and_then(|p| p.container_session.as_ref())
-                        .is_some_and(|s| matches!(s.status.as_str(), "running" | "error"));
-                    self.view.set(Some(view));
-                    if finished {
-                        break;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
+    /// Finds out whom the cookie of this browser stands for.
     pub async fn resume(self) {
         let api = self.api_with(Token::Cookie);
         if let Ok(member) = api.send::<Member>(Call::get("portal/session")).await {

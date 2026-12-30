@@ -447,13 +447,6 @@ pub fn Hints(
 pub fn OneAnswer() -> impl IntoView {
     let t = use_t();
     let played = use_played();
-    let other_action = played.part(|problem| {
-        problem.allows("console")
-            || problem
-                .stack_outputs
-                .values()
-                .any(|url| crate::links::lets_in_once(url))
-    });
     let scoring = played.part(|problem| problem.scoring.clone());
     let points = move || {
         scoring
@@ -535,7 +528,7 @@ pub fn OneAnswer() -> impl IntoView {
                     />
                 </Field>
                 <div class="row end">
-                    <Button kind=if other_action.get(){Kind::Normal}else{Kind::Primary} submits=true busy=sender.busy>
+                    <Button submits=true busy=sender.busy>
                         {move || t.fill("problem_panel.submit_button", points())}
                     </Button>
                 </div>
@@ -735,7 +728,7 @@ fn OpenFlag(
         <form class="stack" on:submit=submit>
             <Field label=label>{field()}</Field>
             <div class="row end">
-                <Button kind=Kind::Normal submits=true busy=sender.busy>
+                <Button submits=true busy=sender.busy>
                     {move || t.fill("multi_flag.submit_button", points())}
                 </Button>
             </div>

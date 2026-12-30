@@ -6,7 +6,7 @@ use serde_json::json;
 use tenkacloud_ui::browser::{self, Kept};
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Kind, Loading, Panel};
+use tenkacloud_ui::parts::{Button, Kind, Loading, More, Panel};
 
 use crate::accounts::Accounts;
 use crate::catalog::{Problem, use_offers};
@@ -20,6 +20,8 @@ pub fn local(console: Console) -> bool {
         && config.base.starts_with("http://127.0.0.1:")
         && config.portal.starts_with("http://127.0.0.1:")
 }
+
+const RETURN: &str = "TenkaCloud.solo.return";
 
 fn slot(problem: &Problem) -> String {
     format!("TenkaCloud.practice.{}", problem.id)
@@ -52,6 +54,7 @@ async fn previous(console: Console, problem: &Problem) -> Result<Option<Event>, 
 
 async fn cleanup(console: Console, problem: &Problem, failed: &str) -> Result<(), String> {
     if let Some(event) = previous(console, problem).await? {
+        let id = event.event_id.clone();
         if event.teardown_status != Some(Teardown::InProgress) {
             console
                 .tell(Call::delete(path(["events", &event.event_id])))
@@ -71,6 +74,9 @@ async fn cleanup(console: Console, problem: &Problem, failed: &str) -> Result<()
         if previous(console, problem).await?.is_some() {
             return Err(failed.to_owned());
         }
+        crate::events::archive(console, &id)
+            .await
+            .map_err(|e| e.to_string())?;
     }
     Kept::Always.remove(&slot(problem));
     Ok(())
@@ -135,7 +141,17 @@ async fn prepare(
                     Call::patch(path(["events", id, "schedule"])).json(json!({"startNow":true}));
                 console.tell(start).await.map_err(|e| e.to_string())?;
             }
-            return Ok(format!("{}&solo=1", console.config().invite(key)));
+            let config = console.config();
+            let port = config
+                .base
+                .trim_end_matches("/api")
+                .rsplit(':')
+                .next()
+                .ok_or(failed)?;
+            let nonce = browser::random_hex(16);
+            Kept::Tab.set(RETURN, &format!("{nonce} {id} {}", problem.id));
+            // The receiver removes the fragment before exchanging the participant key.
+            return Ok(format!("{}/#play={port}.{nonce}.{key}", config.portal));
         }
         browser::sleep(1000).await;
     }
@@ -150,6 +166,44 @@ pub fn Play() -> impl IntoView {
     let busy = RwSignal::new(false);
     let cleaning = RwSignal::new(false);
     let error = RwSignal::new(None::<(String, String)>);
+    // A return from the participant tab selects no event by itself. Require both the
+    // original tab's nonce and the still-current slot, even after a concurrent replay.
+    let returning = tenkacloud_ui::sign_in::take_fragment("finish").and_then(|nonce| {
+        let kept = Kept::Tab.get(RETURN)?;
+        let (expected, rest) = kept.split_once(' ')?;
+        (nonce == expected).then(|| rest.to_owned())
+    });
+    if let Some(rest) = returning {
+        let once = RwSignal::new(false);
+        busy.set(true);
+        cleaning.set(true);
+        Effect::new(move |_| {
+            let Some(catalog) = offers.catalog.get() else {
+                return;
+            };
+            if once.get_untracked() {
+                return;
+            }
+            once.set(true);
+            Kept::Tab.remove(RETURN);
+            let current = rest.split_once(' ').and_then(|(event, id)| {
+                let problem = catalog.find(id)?;
+                (Kept::Always.get(&slot(problem)).as_deref() == Some(event))
+                    .then(|| problem.clone())
+            });
+            spawn_local(async move {
+                if let Some(problem) = current
+                    && let Err(why) =
+                        cleanup(console, &problem, &t.text("solo.cleanup_failed")).await
+                {
+                    error.try_set(Some((problem.id, why)));
+                    busy.try_set(false);
+                    return;
+                }
+                browser::open_here("/events");
+            });
+        });
+    }
     let practice = RwSignal::new(false);
     Effect::new(move || {
         if console.config().region.is_some() {
@@ -176,6 +230,22 @@ pub fn Play() -> impl IntoView {
             .warnings
             .iter()
             .any(|warning| warning == "docker_unreachable");
+        let excluded = (!catalog.left_out.is_empty()).then(|| {
+            let title = t.fill(
+                "problems.left_out_title",
+                [("count", catalog.left_out.len().to_string())],
+            );
+            let reasons = catalog
+                .left_out(t)
+                .into_iter()
+                .map(|(advice, ids)| {
+                    view! {
+                        <p>{ids.join(", ")}" · "{advice}</p>
+                    }
+                })
+                .collect_view();
+            view! {<More title=title>{reasons}</More>}
+        });
         let mut items = catalog.items;
         let playable =
             |p: &Problem| p.clouds().is_empty() || (practice.get() && p.clouds() == ["aws"]);
@@ -250,13 +320,13 @@ pub fn Play() -> impl IntoView {
             } else {
                 view! {<span>{t.at("solo.unavailable")}</span>}.into_any()
             };
-            view! {<div class="row"><strong>{name}</strong>{retry.map(|(_,why)|view!{<p role="alert">{why.clone()}</p>})}{action}
+            view! {<article class="card stack s"><strong>{name}</strong>{retry.map(|(_,why)|view!{<p role="alert">{why.clone()}</p>})}{action}
                {exists.then(||view!{<Button press=remove>{t.at("event_create.clean_up")}</Button>})}
-            </div>}
+            </article>}
         };
         let rows = items.into_iter().enumerate().map(card).collect_view();
         view! {
-            {rows}
+            <div class="cards">{rows}</div>{excluded}
             {docker.then(|| view!{<p>{t.at("problems.warning_docker_unreachable")}</p>})}
         }
         .into_any()

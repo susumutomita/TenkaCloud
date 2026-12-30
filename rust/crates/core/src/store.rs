@@ -139,7 +139,7 @@ pub struct HostStore {
     pub database: Rc<dyn SqlDatabase>,
     closed: Cell<bool>,
     depth: Cell<u32>,
-    startup: RefCell<Option<(String, i64, i64)>>,
+    startup: RefCell<Option<crate::rules::local::Opening>>,
     /// Definitions by reference, where rows only refer to them.
     pinned: Option<RefCell<HashMap<String, Definition>>>,
     /// Seals the keys of teams, where others keep the rows.
@@ -958,19 +958,21 @@ impl HostStore {
             bail!(401, "Invalid organizer key.")
         };
         let code = URL_SAFE_NO_PAD.encode(fresh);
-        self.startup
-            .replace(Some((sha256_hex(&code), now + 600_000, key.version)));
+        self.startup.replace(Some(crate::rules::local::Opening {
+            digest: sha256_hex(&code),
+            until: now + 600_000,
+            version: key.version,
+        }));
         Ok(code)
     }
 
     pub(crate) fn consume_startup_code(&self, code: &str, now: i64) -> Result<i64> {
         let mut pending = self.startup.borrow_mut();
-        if let Some((digest, deadline, version)) = pending.as_ref()
-            && now < *deadline
-            && same_digest(&sha256_hex(code), digest)
+        if let Some(version) = pending
+            .as_ref()
+            .and_then(|pending| pending.redeem(&sha256_hex(code), now))
         {
             // add_session also requires the key version to still be current.
-            let version = *version;
             pending.take();
             return Ok(version);
         }

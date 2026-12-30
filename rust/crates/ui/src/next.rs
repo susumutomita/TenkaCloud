@@ -1,8 +1,29 @@
 //! A single primary action for each step. Views supply facts, including the
 //! phase calculated with their clock, and bind the result to a control.
-use crate::model::Phase;
+/// What an event is at a moment: one that is ready runs from its start to its end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Draft,
+    Deploying,
+    Ready,
+    Running,
+    Ended,
+    Teardown,
+    Archived,
+}
+
+impl Phase {
+    pub fn is_over(self) -> bool {
+        matches!(self, Self::Ended | Self::Teardown | Self::Archived)
+    }
+}
 
 pub enum Step {
+    Problem {
+        console: bool,
+        page: bool,
+        stopped: bool,
+    },
     Problems {
         available: bool,
         retry: bool,
@@ -24,6 +45,10 @@ pub enum Step {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
+    OpenConsole,
+    OpenPage,
+    StartProblem,
+    OpenActivity,
     Play,
     Retry,
     Connect,
@@ -43,6 +68,10 @@ pub fn next(step: Step) -> Action {
     use Action::*;
     use Step::*;
     match step {
+        Problem { stopped: true, .. } => StartProblem,
+        Problem { console: true, .. } => OpenConsole,
+        Problem { page: true, .. } => OpenPage,
+        Problem { .. } => OpenActivity,
         Problems { retry: true, .. } => Retry,
         Problems {
             available: true, ..
@@ -94,6 +123,32 @@ pub fn next(step: Step) -> Action {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn every_problem_has_one_destination() {
+        use Action::*;
+        for (mask, expected) in [
+            OpenActivity,
+            OpenConsole,
+            OpenPage,
+            OpenConsole,
+            StartProblem,
+            StartProblem,
+            StartProblem,
+            StartProblem,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(
+                next(Step::Problem {
+                    console: mask & 1 != 0,
+                    page: mask & 2 != 0,
+                    stopped: mask & 4 != 0
+                }),
+                expected
+            );
+        }
+    }
     #[test]
     fn one_primary_action_per_state() {
         use Action::*;

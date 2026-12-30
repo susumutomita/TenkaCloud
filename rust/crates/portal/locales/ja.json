@@ -6,7 +6,7 @@
     "title_local": "TenkaCloud ローカル大会"
   },
   "nav": {
-    "open_simulator_console": "AWS Console を開く",
+    "open_simulator_console": "Simulator Console を開く",
     "problems": "問題一覧",
     "notifications": "お知らせ",
     "event_section": "イベント",
@@ -235,7 +235,7 @@
     "info_diagram_open": "図を別のタブで開く"
   },
   "sso_credentials": {
-    "open_simulator_console_button": "AWS Console を開く",
+    "open_simulator_console_button": "Simulator Console を開く",
     "simulator_console_absent": "この問題は Simulator のコンソールでは開けません。CLI 用の認証情報を使ってください。",
     "console_popup_blocked": "Console を開けませんでした。このサイトのポップアップを許可してから、もう一度お試しください。",
     "aws_access_unavailable": "この問題環境の AWS アクセスはまだ利用できません。現在の状態を確認するか、主催者へ問い合わせてください。",
@@ -576,5 +576,16 @@
     "late_body": "答えの提出を忘れずに。終了後の答えは採点されません。AWS の画面も開けなくなります。",
     "over_header": "競技が終了しました",
     "over_body": "チームの得点は {score} pt です。これ以降の答えは採点されません。"
+  },
+  "play": {
+    "activity": "問題に取り組む",
+    "failed": "問題のページを起動できませんでした。",
+    "preparing": "問題を準備しています…",
+    "timeout": "準備に時間がかかっています。",
+    "retry": "もう一度",
+    "clean": "片づける",
+    "aws": "AWS の画面を開く",
+    "page": "問題のページを開く",
+    "unavailable": "問題を開けませんでした。"
   }
 }

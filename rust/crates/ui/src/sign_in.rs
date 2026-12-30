@@ -34,26 +34,22 @@ pub fn is_invitation(text: &str) -> bool {
 /// The invitation or key that a link carries behind `#invite=`, where no server sees it. It is
 /// taken out of the address at once, so that the history does not keep it.
 pub fn take_invite() -> Option<String> {
-    take_fragment(read_invite)
+    take_fragment("invite")
 }
 
-pub fn take_startup() -> Option<String> {
-    take_fragment(|hash| hash.strip_prefix("#open=").map(str::to_owned))
-}
-
-fn take_fragment(read: impl FnOnce(&str) -> Option<String>) -> Option<String> {
+pub fn take_fragment(name: &str) -> Option<String> {
     let window = window()?;
     let hash = window.location().hash().ok()?;
-    let invite = read(&hash)?;
+    let invite = read_fragment(&hash, name)?;
     let place = window.location().pathname().ok()? + &window.location().search().ok()?;
     let history = window.history().ok()?;
     let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&place));
     Some(invite)
 }
 
-fn read_invite(hash: &str) -> Option<String> {
+fn read_fragment(hash: &str, name: &str) -> Option<String> {
     let mut pairs = hash.trim_start_matches('#').split('&');
-    let value = pairs.find_map(|pair| pair.strip_prefix("invite="))?;
+    let value = pairs.find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))?;
     let value = tenkacloud_core::js::decode_uri_component(&value.replace('+', " "))?;
     Some(value.trim().to_owned()).filter(|value| !value.is_empty())
 }
@@ -215,7 +211,7 @@ mod tests {
 
     #[test]
     fn finds_the_invitation_in_a_link() {
-        let read = |hash: &str| read_invite(hash);
+        let read = |hash: &str| read_fragment(hash, "invite");
         assert_eq!(
             read("#invite=tcin1.acme-x%2By"),
             Some("tcin1.acme-x+y".into())

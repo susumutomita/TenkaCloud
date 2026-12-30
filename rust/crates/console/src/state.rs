@@ -180,7 +180,7 @@ impl Console {
 
     /// Finds out whether this tab or this browser is signed in already.
     pub async fn resume(self) {
-        if let Some(code) = tenkacloud_ui::sign_in::take_startup()
+        if let Some(code) = tenkacloud_ui::sign_in::take_fragment("open")
             && self.config.with_value(|config| config.keys)
             && self.login(json!({"code":code})).await.is_err()
         {

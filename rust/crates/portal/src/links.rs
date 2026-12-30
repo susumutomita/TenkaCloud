@@ -8,6 +8,7 @@ use tenkacloud_core::cloud::is_console_page;
 use tenkacloud_ui::browser::{Tab, window};
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::use_t;
+use tenkacloud_ui::next::{Action, Step as Stage, next};
 use tenkacloud_ui::parts::{Button, External, Kind, Notice, Panel, Tone};
 use url::Url;
 
@@ -25,10 +26,59 @@ fn openable(address: &str) -> Option<Url> {
 }
 
 /// Whether the address lets somebody in only once, so that a new one is needed for each visit.
-pub(crate) fn lets_in_once(address: &str) -> bool {
+fn lets_in_once(address: &str) -> bool {
     openable(address).is_some_and(|address| {
         address.path() == "/__join" && address.query_pairs().any(|(name, _)| name == "ticket")
     })
+}
+
+#[component]
+pub fn Launch() -> impl IntoView {
+    let played = use_played();
+    let t = use_t();
+    let console = use_context::<Console>();
+    let target = played.part(|problem| {
+        let page = problem
+            .stack_outputs
+            .iter()
+            .find(|(_, url)| lets_in_once(url));
+        let action = next(Stage::Problem {
+            console: problem.allows("console") && problem.aws_account_id.is_some(),
+            page: page.is_some(),
+            stopped: problem
+                .container_session
+                .as_ref()
+                .is_some_and(|s| s.status != "running"),
+        });
+        (action, page.map(|(name, url)| (name.clone(), url.clone())))
+    });
+    move || match target.get() {
+        (Action::OpenConsole, _) if console.is_some() => {
+            let open = move |()| {
+                if let Some(console) = console {
+                    console.open(t, &played.job.get_value())
+                }
+            };
+            view! {<div><Button kind=Kind::Primary press=open>{t.at("play.aws")}</Button></div>}
+                .into_any()
+        }
+        (Action::OpenPage, Some((name, address))) => {
+            view! {<div><Access name=name address=address primary=true /></div>}.into_any()
+        }
+        (Action::OpenActivity, _) => {
+            let open = move |()| {
+                let activity = tenkacloud_ui::browser::window()
+                    .and_then(|w| w.document())
+                    .and_then(|d| d.get_element_by_id("activity"));
+                if let Some(activity) = activity {
+                    activity.scroll_into_view();
+                    tenkacloud_ui::browser::focus(&activity, "input, textarea, button");
+                }
+            };
+            view! {<div><Button kind=Kind::Primary press=open>{t.at("play.activity")}</Button></div>}.into_any()
+        }
+        _ => ().into_any(),
+    }
 }
 
 /// The address of a service. `name` is the output it comes from.
@@ -83,8 +133,8 @@ pub fn Access(name: String, address: String, #[prop(optional)] primary: bool) ->
         });
     };
     view! {
-        <Button kind=if primary {Kind::Primary} else {Kind::Normal} busy=opening press=open>
-            {t.at("problem_panel.access_open")}
+        <Button kind=if primary{Kind::Primary}else{Kind::Normal} busy=opening press=open>
+            {t.at(if primary{"play.page"}else{"problem_panel.access_open"})}
         </Button>
         {move || {
             failed
