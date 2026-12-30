@@ -873,17 +873,15 @@ pub async fn run(
                     fail!("This executable was compiled without the web interfaces.");
                 };
                 let compiled = Path::new(compiled);
-                page::build(&assets, home, named, compiled, &problems, &output)?;
-                if options.flag("preview") {
-                    // Add the explicit presentation mode to the page's generated catalog.
-                    // The worker then passes it to its host; no generated JavaScript is patched.
-                    let file = output.join("catalog.txt");
-                    let bytes = std::fs::read(&file).map_err(|error| io_fault(&file, &error))?;
-                    let mut catalog: Value = serde_json::from_slice(&bytes)?;
-                    catalog["preview"] = true.into();
-                    std::fs::write(&file, serde_json::to_vec(&catalog)?)
-                        .map_err(|error| io_fault(&file, &error))?;
-                }
+                page::build(
+                    &assets,
+                    home,
+                    named,
+                    compiled,
+                    &problems,
+                    &output,
+                    options.flag("preview"),
+                )?;
                 return Ok(true);
             }
             if options.flag("preview") {

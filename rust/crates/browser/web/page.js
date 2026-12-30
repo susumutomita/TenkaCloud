@@ -203,16 +203,14 @@ window.tenkacloud = (frame) => {
 
 async function begin() {
   for (const key of KEPT.language) localStorage.setItem(key, language);
-  ({ size } = await (await fetch("./size.json")).json());
+  ({ size, preview = false } = await (await fetch("./size.json")).json());
   worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
   worker.addEventListener("message", receive);
   worker.addEventListener("error", (error) => {
     for (const { reject } of waiting.values()) reject(error);
     waiting.clear();
   });
-  const opened = await send("open", { language });
-  const { organizer, participant } = opened;
-  preview = opened.preview === true;
+  const { organizer, participant } = await send("open", { language, preview });
   sessionStorage.setItem(KEPT.organizer, JSON.stringify(organizer));
   if (preview) {
     element("#note").classList.add("preview");

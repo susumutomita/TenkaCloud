@@ -35,15 +35,17 @@ pub struct Host(crate::Host);
 
 /// Opens a host with this catalog, which is JSON.
 #[wasm_bindgen(js_name = openHost)]
-pub async fn open(port: Port, catalog: String) -> std::result::Result<Host, JsValue> {
+pub async fn open(
+    port: Port,
+    catalog: String,
+    preview: bool,
+) -> std::result::Result<Host, JsValue> {
     report_faults();
     let port = Rc::new(port);
     let platform = Rc::new(WorkerPlatform(Rc::clone(&port)));
     let plugins = Rc::new(DeployedPlugins::new(port));
     let host = async {
-        let value: serde_json::Value = serde_json::from_str(&catalog)?;
-        let preview = value["preview"].as_bool().unwrap_or(false);
-        let catalog = serde_json::from_value(value)?;
+        let catalog = serde_json::from_str(&catalog)?;
         crate::Host::open_for_page(platform, plugins, Rc::new(NoServers), catalog, preview).await
     };
     host.await.map(Host).map_err(|fault| thrown(&fault))

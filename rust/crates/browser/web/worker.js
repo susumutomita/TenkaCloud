@@ -91,22 +91,22 @@ async function download() {
 }
 
 const acts = {
-  async open({ language }) {
+  async open({ language, preview = false }) {
     const [module, catalog] = await Promise.all([
       download(),
       fetch(new URL("./catalog.txt", import.meta.url)).then((answer) => answer.text()),
     ]);
     await load({ module_or_path: module });
-    host = await openHost(port, catalog);
+    host = await openHost(port, catalog, preview);
     key = await host.organizerKey();
     const organizer = await signIn();
-    const { stacks, battles, preview = false } = JSON.parse(catalog);
+    const { stacks, battles } = JSON.parse(catalog);
     const problems = [...stacks, ...battles];
     let participant = null;
     if (preview) await register(call, organizer);
     else participant = await prepare({ attend, call, language }, organizer, problems);
     setInterval(attend, PAUSE_MS);
-    return { organizer, participant, preview };
+    return { organizer, participant };
   },
   enter: signIn,
   ask,
