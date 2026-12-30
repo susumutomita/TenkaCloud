@@ -5,6 +5,9 @@ use serde::Deserialize;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub base: String,
+    /// The host offers the private local play presentation.
+    pub local_play: bool,
+    pub in_page: bool,
     pub has_aws: bool,
     /// People sign in with their organization, and maybe with keys too.
     pub organizations: bool,
@@ -21,6 +24,10 @@ struct Runtime {
     role: String,
     #[serde(default)]
     api_base_url: String,
+    #[serde(default)]
+    local_play: bool,
+    #[serde(default)]
+    in_page: bool,
     #[serde(default)]
     has_aws: bool,
     #[serde(default)]
@@ -43,6 +50,8 @@ impl Config {
         }
         Ok(Self {
             base,
+            local_play: runtime.local_play,
+            in_page: runtime.local_play && runtime.in_page,
             has_aws: runtime.has_aws,
             organizations: runtime.organizations,
             keys: !runtime.organizations || runtime.keys != Some(false),
@@ -74,6 +83,24 @@ mod tests {
         let changed = changed.as_object().expect("object").clone();
         runtime.as_object_mut().expect("object").extend(changed);
         Config::read(&runtime.to_string(), ORIGIN)
+    }
+
+    #[test]
+    fn local_play_is_declared_not_inferred_from_an_address() {
+        assert!(!read(serde_json::json!({})).expect("config").local_play);
+        assert!(
+            read(serde_json::json!({"localPlay": true}))
+                .expect("config")
+                .local_play
+        );
+    }
+
+    #[test]
+    fn in_page_only_applies_to_declared_local_play() {
+        let ordinary = read(serde_json::json!({"inPage": true})).expect("config");
+        assert!(!ordinary.in_page);
+        let preview = read(serde_json::json!({"inPage": true, "localPlay": true})).expect("config");
+        assert!(preview.in_page && preview.local_play);
     }
 
     #[test]

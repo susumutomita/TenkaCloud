@@ -80,7 +80,7 @@ const VALUES: [&str; 28] = [
     "page",
     "problems",
 ];
-const FLAGS: [&str; 9] = [
+const FLAGS: [&str; 10] = [
     "close",
     "moved",
     "take-over",
@@ -90,6 +90,7 @@ const FLAGS: [&str; 9] = [
     "drop-protection",
     "participants-with-keys",
     "other-clouds",
+    "preview",
 ];
 /// How long the first owner of an organization has got to sign in.
 const INVITATION_HOURS: i64 = 72;
@@ -873,7 +874,20 @@ pub async fn run(
                 };
                 let compiled = Path::new(compiled);
                 page::build(&assets, home, named, compiled, &problems, &output)?;
+                if options.flag("preview") {
+                    // Add the explicit presentation mode to the page's generated catalog.
+                    // The worker then passes it to its host; no generated JavaScript is patched.
+                    let file = output.join("catalog.txt");
+                    let bytes = std::fs::read(&file).map_err(|error| io_fault(&file, &error))?;
+                    let mut catalog: Value = serde_json::from_slice(&bytes)?;
+                    catalog["preview"] = true.into();
+                    std::fs::write(&file, serde_json::to_vec(&catalog)?)
+                        .map_err(|error| io_fault(&file, &error))?;
+                }
                 return Ok(true);
+            }
+            if options.flag("preview") {
+                fail!("--preview requires --page.");
             }
             build(home, named, &output, options.flag("other-clouds"))?;
         }
