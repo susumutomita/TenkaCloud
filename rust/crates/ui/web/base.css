@@ -897,8 +897,8 @@
   line-height: 1.25;
 }
 .play-list .play-hero h3 a {
-  font-size: inherit;
-  line-height: inherit;
+  font-size: inherit !important;
+  line-height: inherit !important;
 }
 .play-hero .catalog-tags {
   min-width: 0;
