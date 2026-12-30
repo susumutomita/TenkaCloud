@@ -235,12 +235,20 @@ fn in_english(duration: &str) -> Option<String> {
 #[serde(rename_all = "camelCase")]
 pub struct LeftOut {
     pub problem_id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub english_name: Option<String>,
     pub lacks: String,
     pub reason: String,
 }
 
 impl LeftOut {
-    fn says(&self, t: T) -> String {
+    pub fn name(&self, t: T) -> String {
+        let name = self.name.as_deref().unwrap_or(&self.problem_id);
+        either(t, name, self.english_name.as_ref()).to_owned()
+    }
+    pub(crate) fn says(&self, t: T) -> String {
         t.text(match &*self.lacks {
             "amazon" => "problems.left_out_amazon",
             "clouds" => "problems.left_out_clouds",

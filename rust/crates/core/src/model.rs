@@ -58,6 +58,10 @@ impl Runtime {
 #[serde(rename_all = "camelCase")]
 pub struct LeftOut {
     pub problem_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub english_name: Option<String>,
     /// What is missing here: `amazon`, `clouds`, `docker` or `machine`. For anything else, only the
     /// reason tells.
     pub lacks: String,
@@ -68,6 +72,8 @@ impl LeftOut {
     pub fn new(problem_id: &str, reason: &Fault) -> Self {
         Self {
             problem_id: problem_id.into(),
+            name: None,
+            english_name: None,
             lacks: reason.kind().into(),
             reason: reason.to_string(),
         }
@@ -167,6 +173,10 @@ pub struct HostedEvent {
     pub event_id: String,
     pub name: String,
     pub status: EventStatus,
+    /// Set by the server only for an exercise started through the local Play operation.
+    /// Omission keeps older records and explicitly created tournaments ordinary events.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub local_play: bool,
     pub created_at: String,
     pub updated_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -92,6 +92,8 @@ fn open(
         battles: vec![duel()],
         left_out: vec![LeftOut {
             problem_id: "escape".into(),
+            name: None,
+            english_name: None,
             lacks: "docker".into(),
             reason: "it needs Docker".into(),
         }],

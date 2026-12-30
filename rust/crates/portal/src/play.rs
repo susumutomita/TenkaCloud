@@ -41,7 +41,7 @@ async fn prepare(portal: Portal, t: T, back: &str) -> Result<String, Failure> {
 }
 
 #[component]
-pub fn Starting(ticket: String) -> impl IntoView {
+pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl IntoView {
     let portal = use_portal();
     let t = use_t();
     let error = RwSignal::new(None::<String>);
@@ -54,7 +54,11 @@ pub fn Starting(ticket: String) -> impl IntoView {
     if port.parse::<u16>().is_err() || !nonce.bytes().all(|c| c.is_ascii_hexdigit()) {
         return ().into_any();
     }
-    let back = StoredValue::new(format!("http://127.0.0.1:{port}/events#finish={nonce}"));
+    let back = StoredValue::new(if local_play {
+        format!("http://127.0.0.1:{port}/play")
+    } else {
+        format!("http://127.0.0.1:{port}/events#finish={nonce}")
+    });
     let key = StoredValue::new(Some(key.to_owned()));
     let run = move || {
         error.set(None);
@@ -83,6 +87,33 @@ pub fn Starting(ticket: String) -> impl IntoView {
     </Panel></main>}.into_any()
 }
 
+/// The earlier handoff binds the return address to this participant session. It is navigation
+/// only: neither an event ID nor a URL authorizes organizer operations.
+pub fn local_return(portal: Portal) -> Option<String> {
+    let link = Kept::Tab.get(RETURN)?;
+    let (event, address) = link.split_once(' ')?;
+    let current = portal.session.with(|session| {
+        session
+            .as_ref()
+            .is_some_and(|session| session.event_id == event)
+    });
+    let parsed = url::Url::parse(address).ok()?;
+    if current
+        && parsed.scheme() == "http"
+        && parsed.host_str() == Some("127.0.0.1")
+        && parsed.port().is_some()
+        && parsed.path() == "/play"
+        && parsed.query().is_none()
+        && parsed.fragment().is_none()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+    {
+        Some(address.to_owned())
+    } else {
+        None
+    }
+}
+
 #[component]
 pub fn Finish() -> impl IntoView {
     let portal = use_portal();
@@ -100,5 +131,10 @@ pub fn Finish() -> impl IntoView {
         return ().into_any();
     }
     let address = address.to_owned();
-    view!{<Button press=move |()|{portal.leave(); browser::open_here(&address);}>{t.at("play.clean")}</Button>}.into_any()
+    let label = if address.ends_with("/play") {
+        "play.all_challenges"
+    } else {
+        "play.clean"
+    };
+    view!{<Button press=move |()|{portal.leave(); browser::open_here(&address);}>{t.at(label)}</Button>}.into_any()
 }

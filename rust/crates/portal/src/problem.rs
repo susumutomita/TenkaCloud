@@ -194,9 +194,12 @@ fn Known(played: Played, children: Children) -> impl IntoView {
     let people = played.part(move |problem| entry.with(|entry| authors(problem, entry.as_ref())));
     let lock = Memo::new(move |_| Lock::of(played, t));
     let closed = Memo::new(move |_| lock.with(Lock::closes));
+    let local = portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     view! {
         <Title text=title about=Signal::derive(about)>
-            <crate::play::Finish /> {children()}
+            <crate::play::Finish /> {(!local).then(children)}
         </Title>
         {move || view! { <Authors people=people.get() /> }}
         {move || lock.get().notice(t)}
@@ -222,6 +225,24 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
     let panels = known
         .clone()
         .filter(|entry| writes && !entry.dashboard_slots.is_empty());
+    let local = played
+        .portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
+    if local {
+        let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
+        return view! {
+            {move ||instructions.get().map(|text|view!{<Markdown source=text />})}
+            <Panel title=t.at("play.step_lab")>
+                <crate::links::Launch />
+                {endpoints.map(|endpoints|view!{<Start endpoints=endpoints />})}
+            </Panel>
+            <div id="activity" class="stack"><Play /></div>
+            {endpoints.map(|endpoints|view!{<EndpointForm endpoints=endpoints />})}
+            {panels.map(|entry|view!{<Panels entry=entry endpoints=endpoints />})}
+        }
+        .into_any();
+    }
     view! {
         <crate::links::Launch />
         {endpoints.map(|endpoints| view! { <Start endpoints=endpoints /> })}
@@ -230,6 +251,7 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}
         {panels.map(|entry| view! { <Panels entry=entry endpoints=endpoints /> })}
     }
+    .into_any()
 }
 
 #[component]
@@ -732,10 +754,34 @@ fn Play() -> impl IntoView {
         (None, score) => format!("{score} pt"),
     };
     let status = played.part(|problem| problem.status);
+    let local = played
+        .portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     let running = played.part(|problem| {
         let session = problem.container_session.as_ref();
         session.is_none_or(|session| session.status == "running")
     });
+    if local {
+        let title = played.part(move |problem| {
+            t.text(if problem.can_be_finished() {
+                "play.step_answer"
+            } else {
+                "play.step_activity"
+            })
+        });
+        return view! {
+            <Panel title=title>
+                <div class="stack m">
+                    <Alerts now=now />
+                    <Container />
+                    <Show when=move || running.get()><Running /></Show>
+                    <More title=t.at("play.details")><Writeup /><Facts now=now /><Attacks /></More>
+                </div>
+            </Panel>
+        }
+        .into_any();
+    }
     view! {
         <Panel
             title=title
@@ -754,6 +800,7 @@ fn Play() -> impl IntoView {
             </div>
         </Panel>
     }
+    .into_any()
 }
 
 #[cfg(test)]

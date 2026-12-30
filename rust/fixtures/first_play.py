@@ -29,6 +29,9 @@ def start(executable, directory):
     for source in (HERE.parents[1] / "problems/challenges/hello-world",
                    HERE / "samples/challenges/sample-container"):
         shutil.copytree(source, exercises / source.name)
+    battles = directory / "catalog" / "battles"
+    battles.mkdir()
+    shutil.copytree(HERE.parents[1] / "problems/battles/crypto-battle", battles / "crypto-battle")
     link = directory / "opened"
     opener = directory / ("open" if sys.platform == "darwin" else "xdg-open")
     opener.write_text('#!/bin/sh\numask 077\nprintf "%s" "$1" > "$TEST_LINK"\n')
@@ -65,7 +68,7 @@ def check_copy(page):
         assert term not in text, term
 
 
-def play(page, title):
+def play(page, title, *, next_challenge=False):
     requests = []
 
     def observe(request):
@@ -73,11 +76,18 @@ def play(page, title):
             requests.append(request.url.split("?")[0])
 
     page.on("request", observe)
-    page.get_by_text("この問題で遊ぶ", exact=True).first.wait_for()
-    assert page.locator(PRIMARY).all_inner_texts() == ["この問題で遊ぶ"]
+    primary = page.locator(PRIMARY)
+    primary.first.wait_for()
+    assert primary.count() == 1
     assert "#" not in page.url
     check_copy(page)
-    page.locator("article").filter(has_text=title).get_by_role("button", name="この問題で遊ぶ").click()
+    if next_challenge:
+        assert title in primary.inner_text()
+        assert primary.inner_text().startswith("次を遊ぶ：")
+        primary.click()
+    else:
+        assert primary.inner_text() == "この問題で遊ぶ"
+        page.locator("article").filter(has_text=title).get_by_role("button", name="この問題で遊ぶ", exact=True).click()
     page.get_by_text("問題を準備しています…", exact=True).first.wait_for()
     check_copy(page)
     page.wait_for_url("**/problems/*", timeout=150_000)
@@ -85,8 +95,10 @@ def play(page, title):
     button.first.wait_for()
     assert button.count() == 1
     assert "#" not in page.url
-    for endpoint in ("/api/events", "/deploy", "/schedule", "/api/portal/session"):
+    for endpoint in ("/api/host/local-play", "/api/portal/session"):
         assert sum(url.endswith(endpoint) for url in requests) == 1, endpoint
+    for endpoint in ("/api/events", "/deploy", "/schedule"):
+        assert not any(url.endswith(endpoint) for url in requests), endpoint
     page.remove_listener("request", observe)
     with page.context.expect_page() as opportunity:
         button.click()
@@ -110,10 +122,26 @@ def play(page, title):
     with page.expect_response("**/portal/me/submit-flag") as receipt:
         field.press("Enter")
     assert receipt.value.ok and receipt.value.json()["kind"] == "ok"
-    page.get_by_text(re.compile(r"100\s*pt")).first.wait_for()
-    page.get_by_role("button", name="片づける", exact=True).click()
-    page.get_by_text("この問題で遊ぶ", exact=True).first.wait_for(timeout=90_000)
+    page.wait_for_url("**/play?result=*", timeout=90_000)
+    page.get_by_text(re.compile(r"100\s*点")).first.wait_for()
+    page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
     print(f"{title}  1 click, 100 points, cleaned up")
+
+
+def battle(page):
+    primary = page.locator(PRIMARY)
+    primary.first.wait_for()
+    assert primary.count() == 1
+    assert "暗号バトル" in primary.inner_text()
+    primary.click()
+    page.wait_for_url("**/problems/*", timeout=150_000)
+    page.get_by_text("のこり", exact=False).first.wait_for()
+    with page.expect_response("**/portal/me/local-play/end") as ended:
+        page.get_by_role("button", name="終わる", exact=True).click()
+    assert ended.value.ok
+    page.wait_for_url("**/play?result=*", timeout=90_000)
+    page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
+    print("Crypto Battle  1 click, ended, cleaned up")
 
 
 def main():
@@ -125,7 +153,8 @@ def main():
                 page.set_default_timeout(65_000)
                 page.goto(address)
                 play(page, "Hello World")
-                play(page, "見本のコンテナ")
+                play(page, "見本のコンテナ", next_challenge=True)
+                battle(page)
             finally:
                 browser.close()
 

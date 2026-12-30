@@ -480,6 +480,8 @@ mod tests {
             for (id, lacks) in [("p3", "docker"), ("p4", "internal_error"), ("p5", "docker")] {
                 known.left_out.push(crate::catalog::LeftOut {
                     problem_id: id.into(),
+                    name: None,
+                    english_name: None,
                     lacks: lacks.into(),
                     reason: "it has no name".into(),
                 });

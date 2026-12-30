@@ -187,6 +187,8 @@ fn catalog(catalogs: &Catalogs, other_clouds: bool) -> Result<Catalog> {
         ));
         left_out.extend(names.into_iter().map(|id| LeftOut {
             problem_id: id.into(),
+            name: None,
+            english_name: None,
             lacks: "docker".into(),
             reason: "it needs Docker, which this service does not run".into(),
         }));

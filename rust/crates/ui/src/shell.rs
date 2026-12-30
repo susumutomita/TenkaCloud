@@ -255,8 +255,16 @@ pub fn Shell(
         }
     };
     let part = move |(name, places): Section| {
-        let entries = places.into_iter().map(place).collect();
-        listed(t.text(name).into_any(), entries)
+        let entries: Vec<_> = places.into_iter().map(place).collect();
+        if name.is_empty() {
+            entries
+                .into_iter()
+                .map(|item| view! { <li class=cs::side_navigation::LIST_ITEM>{item}</li> })
+                .collect_view()
+                .into_any()
+        } else {
+            listed(t.text(name).into_any(), entries)
+        }
     };
     let opener = move |class: &'static str| {
         view! {

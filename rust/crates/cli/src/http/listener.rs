@@ -66,7 +66,11 @@ impl Listener {
         let connection = &self.domain.settings.account_connection;
         let region = connection.as_ref().map(|connection| connection.region());
         let has_aws = self.domain.engine.has_aws();
-        json_reply(200, &self.site.configuration(has_aws, region))
+        let mut config = self.site.configuration(has_aws, region);
+        if self.site.role == Role::Admin && self.domain.settings.local_play {
+            config["localPlay"] = serde_json::Value::Bool(true);
+        }
+        json_reply(200, &config)
     }
 
     async fn handle(self: Rc<Self>, mut request: Request) -> Result<Reply> {

@@ -107,6 +107,67 @@ pub fn Moments(
     #[prop(into)]
     also: ViewFn,
 ) -> impl IntoView {
+    let portal = use_portal();
+    move || {
+        if portal
+            .view
+            .with(|view| view.as_ref().is_some_and(|view| view.local_play))
+        {
+            view! {<LocalMoments also=also.clone() />}.into_any()
+        } else {
+            view! {<EventMoments also=also.clone() />}.into_any()
+        }
+    }
+}
+
+#[component]
+fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
+    use leptos::task::spawn_local;
+    use tenkacloud_ui::http::Call;
+    use tenkacloud_ui::parts::{Button, Kind};
+    let t = use_t();
+    let portal = use_portal();
+    let now = clock(1000);
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+    let left = Memo::new(move |_| {
+        portal.view.with(|view| {
+            let ends = view.as_ref()?.local_play_ends_at.as_deref()?;
+            Some(parse_date(ends)? - now.get())
+        })
+    });
+    let run = move |path: &'static str| {
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            match portal
+                .api()
+                .send::<serde_json::Value>(Call::post(path))
+                .await
+            {
+                Ok(_) => portal.refresh(),
+                Err(why) => {
+                    error.try_set(Some(why.to_string()));
+                }
+            }
+            busy.try_set(false);
+        });
+    };
+    view! {<div class="stack s">
+        <div class="row">
+            {move ||left.get().map(|left|view!{<Badge tone=if left <= LATE {Tone::Warning} else {Tone::Info}>{t.at("play.remaining")} " " {time::countdown(left.max(0))}</Badge>})}
+            <Button kind=Kind::Plain off=busy press=move |()|run("portal/me/local-play/end")>{t.at("play.end")}</Button>
+        </div>
+        {move ||left.get().filter(|left|*left > 0 && *left <= LATE).map(|_|view!{<Notice tone=Tone::Warning>
+            {t.at("play.ten_minutes")} <Button kind=Kind::Normal off=busy press=move |()|run("portal/me/local-play/extend")>{t.at("play.extend")}</Button>
+        </Notice>})}
+        {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
+        {also.run()}
+    </div>}
+}
+
+#[component]
+fn EventMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
     let t = use_t();
     let portal = use_portal();
     let now = clock(1000);

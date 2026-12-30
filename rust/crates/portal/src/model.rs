@@ -26,6 +26,12 @@ fn written(text: Option<&String>) -> Option<&String> {
 #[serde(rename_all = "camelCase")]
 pub struct TeamView {
     pub team: Team,
+    #[serde(default)]
+    pub local_play: bool,
+    #[serde(default)]
+    pub local_play_finished: bool,
+    #[serde(default)]
+    pub local_play_ends_at: Option<String>,
     pub problems: Vec<Problem>,
     #[serde(default)]
     pub problem_catalog: Vec<Entry>,

@@ -579,6 +579,18 @@
     "over_body": "Your team has {score} pt. Answers no longer count."
   },
   "play": {
+    "step_lab": "1. Open the lab",
+    "step_answer": "2. Enter the value you found",
+    "step_activity": "2. Play the challenge",
+    "open_lab": "Open the lab",
+    "details": "More about this challenge",
+    "remaining": "Time left",
+    "end": "End",
+    "extend": "Add 30 minutes",
+    "ten_minutes": "10 minutes left",
+    "nav": "Play",
+    "host": "Host an event",
+    "all_challenges": "All challenges",
     "activity": "Go to the exercise",
     "failed": "The exercise page could not start.",
     "preparing": "Preparing your problem…",

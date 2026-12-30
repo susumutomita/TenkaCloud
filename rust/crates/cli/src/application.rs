@@ -298,8 +298,44 @@ impl Application<'_> {
         let problems = if offers_docker {
             docker_catalog(editions)?
         } else {
+            if self.options.hostname == "127.0.0.1"
+                && self.options.public.is_none()
+                && self.options.console_appliance.is_none()
+                && self.options.vpn_peer_path.is_none()
+            {
+                left_out.extend(tenkacloud_docker::unavailable_docker(editions)?);
+            }
             Vec::new()
         };
+        // A local list shows the name, not just the identifier, even for unavailable challenges.
+        if self.options.hostname == "127.0.0.1" && self.options.public.is_none() {
+            for source in editions {
+                for directory in tenkacloud_catalog::problem_directories(&source.problem_root)? {
+                    let Some(id) = directory.file_name().and_then(|name| name.to_str()) else {
+                        continue;
+                    };
+                    let Some(omitted) =
+                        left_out.iter_mut().find(|omitted| omitted.problem_id == id)
+                    else {
+                        continue;
+                    };
+                    if !directory.join("metadata.json").exists() {
+                        continue;
+                    }
+                    let metadata = tenkacloud_catalog::read_metadata(&directory)?;
+                    omitted.name = metadata
+                        .get("name")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned);
+                    omitted.english_name = metadata
+                        .get("i18n")
+                        .and_then(|value| value.get("en"))
+                        .and_then(|value| value.get("name"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned);
+                }
+            }
+        }
         let judged = applications.clone().map(|own| Rc::new(own) as _);
         let docker = docker.engine(self.options, problems, judged, directory, &self.platform)?;
         let engine = CompetitionEngine::new(CompetitionParts {
@@ -462,8 +498,13 @@ fn display_organizer_key(host: &LocalHost, options: &Options) -> Result<()> {
         || host.admin_origin.clone(),
         |url| format!("{url} (signs in once within 10 minutes)"),
     );
+    let entry = if local {
+        "Play / Host an event"
+    } else {
+        "Organizer"
+    };
     display.write(&format!(
-        "Organizer      {organizer}\nParticipants   {}\n",
+        "{entry}      {organizer}\nParticipants   {}\n",
         host.participant_origin
     ))?;
     display.show(&key)?;
@@ -493,7 +534,7 @@ fn open_browser(url: String) {
             .status()
             .is_ok_and(|status| status.success())
         {
-            warn("Open the Organizer link above to sign in.");
+            warn("Open the private link above to sign in.");
         }
     });
 }

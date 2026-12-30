@@ -579,6 +579,18 @@
     "over_body": "チームの得点は {score} pt です。これ以降の答えは採点されません。"
   },
   "play": {
+    "step_lab": "1. 環境を開く",
+    "step_answer": "2. 見つけた値を入れる",
+    "step_activity": "2. 問題に取り組む",
+    "open_lab": "環境を開く",
+    "details": "問題の詳細",
+    "remaining": "のこり",
+    "end": "終わる",
+    "extend": "30 分延ばす",
+    "ten_minutes": "のこり 10 分です",
+    "nav": "遊ぶ",
+    "host": "大会を開く",
+    "all_challenges": "すべての問題",
     "activity": "問題に取り組む",
     "failed": "問題のページを起動できませんでした。",
     "preparing": "問題を準備しています…",

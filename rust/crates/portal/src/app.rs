@@ -1,6 +1,7 @@
 //! Which screen is shown, and the frame around it.
 
 use leptos::prelude::*;
+use tenkacloud_ui::browser;
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
 use tenkacloud_ui::parts::Menu;
@@ -88,6 +89,11 @@ fn step(portal: Portal, router: Router) -> Step {
 fn App() -> impl IntoView {
     let portal = use_portal();
     let router = use_router();
+    if let Some(ticket) = tenkacloud_ui::sign_in::take_fragment("local-play")
+        && portal.config().base.starts_with("http://127.0.0.1:")
+    {
+        return view! {<crate::play::Starting ticket=ticket local_play=true />}.into_any();
+    }
     if let Some(ticket) = tenkacloud_ui::sign_in::take_fragment("play")
         && portal.config().base.starts_with("http://127.0.0.1:")
     {
@@ -110,6 +116,12 @@ fn App() -> impl IntoView {
 }
 
 fn places(portal: Portal) -> Vec<Section> {
+    if portal
+        .view
+        .with(|view| view.as_ref().is_some_and(|view| view.local_play))
+    {
+        return Vec::new();
+    }
     let news = Place {
         waiting: portal.unread(),
         ..Place::new("/notifications", "nav.notifications")
@@ -140,6 +152,30 @@ fn places(portal: Portal) -> Vec<Section> {
 
 #[component]
 fn Tools() -> impl IntoView {
+    let t = use_t();
+    let portal = use_portal();
+    move || {
+        if portal
+            .view
+            .with(|view| view.as_ref().is_some_and(|view| view.local_play))
+        {
+            if let Some(address) = crate::play::local_return(portal) {
+                let host = address.trim_end_matches("/play").to_owned() + "/events";
+                return view! {
+                    <Tool text=t.at("play.nav") press=move |()|browser::open_here(&address) />
+                    <Tool text=t.at("play.host") press=move |()|browser::open_here(&host) />
+                    <LanguageMenu />
+                }
+                .into_any();
+            }
+            return view! {<LanguageMenu />}.into_any();
+        }
+        view! {<EventTools />}.into_any()
+    }
+}
+
+#[component]
+fn EventTools() -> impl IntoView {
     let t = use_t();
     let portal = use_portal();
     let router = use_router();
@@ -224,7 +260,7 @@ fn Tools() -> impl IntoView {
             press=move |()| router.go("/scoreboard")
         />
         <Menu icon=svg::USER_PROFILE text=team about=member items=items />
-    }
+    }.into_any()
 }
 
 /// The way into the console of AWS from every screen.
@@ -323,6 +359,21 @@ fn Inside() -> impl IntoView {
     provide_context(console);
     portal.follow();
     let shown = Memo::new(move |_| screen(&router.parts()));
+    Effect::new(move |_| {
+        let finished = portal.view.with(|view| {
+            view.as_ref()
+                .is_some_and(|view| view.local_play && view.local_play_finished)
+        });
+        if finished && let Some(address) = crate::play::local_return(portal) {
+            if let Some(event) = portal
+                .session
+                .with(|session| session.as_ref().map(|session| session.event_id.clone()))
+            {
+                let event = tenkacloud_core::js::encode_uri_component(&event);
+                browser::open_here(&format!("{address}?result={event}"));
+            }
+        }
+    });
     view! {
         <Shell
             title=t.at(portal.config().title())

@@ -118,7 +118,49 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "Authorize with the token from POST /portal/session. An expired session returns 401 with kind session_expired. There is no join mutation. Poll problems[].containerSession.status for on-demand Docker readiness: stopped, starting, running, stopping or error. Start a stopped environment through container/start and wait for running before submitting. Host session tokens are not team credentials. In an event with divisions, division tells who may operate this team, whether this credential only reads, and the host's recovery verdict. Read-only credentials receive no exercise links or stack outputs. In the ai division every operation of a person answers 403 division_read_only, and an operation of the agent outside play answers 409."
+        "description": "Authorize with the token from POST /portal/session. An expired session returns 401 with kind session_expired. There is no join mutation. Poll problems[].containerSession.status for on-demand Docker readiness: stopped, starting, running, stopping or error. Start a stopped environment through container/start and wait for running before submitting. Host session tokens are not team credentials. In an event with divisions, division tells who may operate this team, whether this credential only reads, and the host's recovery verdict. Read-only credentials receive no exercise links or stack outputs. For a server-marked local challenge, localPlay is true and localPlayFinished reports whether scoring is complete or time has ended. Omission identifies an ordinary event. In the ai division every operation of a person answers 403 division_read_only, and an operation of the agent outside play answers 409."
+      }
+    },
+    "/portal/me/local-play/extend": {
+      "post": {
+        "operationId": "extendMyLocalPlay",
+        "summary": "Add 30 minutes to your local challenge",
+        "description": "Only a writable authenticated participant session belonging to a server-marked local Play attempt can use this operation; no event identifier or organizer key is accepted.",
+        "responses": {
+          "200": {
+            "description": "The operation was accepted."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Not authorized for local Play."
+          },
+          "409": {
+            "description": "The attempt is not in a state that accepts this operation."
+          }
+        }
+      }
+    },
+    "/portal/me/local-play/end": {
+      "post": {
+        "operationId": "endMyLocalPlay",
+        "summary": "End your local challenge and remove its lab",
+        "description": "Only a writable authenticated participant session belonging to a server-marked local Play attempt can use this operation; no event identifier or organizer key is accepted.",
+        "responses": {
+          "202": {
+            "description": "The operation was accepted."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Not authorized for local Play."
+          },
+          "409": {
+            "description": "The attempt is not in a state that accepts this operation."
+          }
+        }
       }
     },
     "/portal/me/division": {

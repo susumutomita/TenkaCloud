@@ -846,3 +846,22 @@
     }
   }
 }
+
+/* Local Play: keep the recommended challenge prominent, with secondary cards below. */
+.play-list .play-hero {
+  background: #eaf2ff;
+  border-radius: 18px;
+  padding: 20px;
+}
+.play-list .play-hero h3 {
+  font-size: 1.6rem;
+}
+.play-list .play-card {
+  border-radius: 14px;
+  padding: 14px;
+}
+.play-list input[type="search"] {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 44px;
+}

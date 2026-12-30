@@ -14,6 +14,8 @@ pub struct Config {
     pub keys: bool,
     /// Teams can connect clouds other than AWS.
     pub other_clouds: bool,
+    /// Only the native computer's host enables durable local Play.
+    pub local_play: bool,
 }
 
 #[derive(Deserialize)]
@@ -33,6 +35,8 @@ struct Runtime {
     keys: Option<bool>,
     #[serde(default)]
     other_clouds: bool,
+    #[serde(default)]
+    local_play: bool,
 }
 
 /// `https://play.example`, with nothing behind it.
@@ -56,6 +60,12 @@ impl Config {
         if !expected {
             return Err("Invalid hosting configuration.".into());
         }
+        let local_play = runtime.local_play
+            && !runtime.organizations
+            && origin.starts_with("http://127.0.0.1:")
+            && runtime
+                .participant_portal_url
+                .starts_with("http://127.0.0.1:");
         Ok(Self {
             base,
             portal: runtime.participant_portal_url,
@@ -63,6 +73,7 @@ impl Config {
             organizations: runtime.organizations,
             keys: !runtime.organizations || runtime.keys != Some(false),
             other_clouds: runtime.other_clouds,
+            local_play,
         })
     }
 
@@ -113,6 +124,22 @@ mod tests {
             assert!(read(wrong).is_err());
         }
         assert!(Config::read("<html>", ORIGIN).is_err());
+    }
+
+    #[test]
+    fn only_the_native_loopback_host_offers_local_play() {
+        assert!(!read(json!({})).unwrap().local_play);
+        assert!(read(json!({"localPlay":true})).unwrap().local_play);
+        assert!(
+            !read(json!({"localPlay":true,"organizations":true}))
+                .unwrap()
+                .local_play
+        );
+        assert!(
+            !read(json!({"localPlay":true,"participantPortalUrl":"https://play.example"}))
+                .unwrap()
+                .local_play
+        );
     }
 
     #[test]
