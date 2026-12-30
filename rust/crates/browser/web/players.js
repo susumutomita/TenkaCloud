@@ -8,9 +8,8 @@ const TEXTS = {
   ja: { event: "天下クラウド杯", teamName: "あなたのチーム" },
 };
 
-/** Creates the visitor's event, with all of `problems`, through the same API as the screens. */
-export async function prepare({ attend, call, language }, organizer, problems) {
-  const { event, teamName } = TEXTS[language];
+/** Allows the in-page simulator account to be selected without creating a competition. */
+export async function register(call, organizer) {
   const admin = (...asked) => call("organizer", organizer.idToken, ...asked);
   await admin("POST", "admin/competitor-accounts", {
     awsAccountId: ACCOUNT,
@@ -18,6 +17,13 @@ export async function prepare({ attend, call, language }, organizer, problems) {
     region: "ap-northeast-1",
   });
   await admin("POST", `admin/competitor-accounts/${ACCOUNT}/verify`, {});
+}
+
+/** Creates the visitor's event through the same API as the screens. */
+export async function prepare({ attend, call, language }, organizer, problems) {
+  const { event, teamName } = TEXTS[language];
+  const admin = (...asked) => call("organizer", organizer.idToken, ...asked);
+  await register(call, organizer);
   const { eventId, teams } = await admin("POST", "events", {
     name: event,
     problems: problems.map(({ problemId }) => ({ problemId })),

@@ -90,7 +90,17 @@ pub fn fragment(name: &str) -> Option<String> {
 /// Leaves for another page.
 pub fn open_here(address: &str) {
     if let Some(window) = window() {
-        let _ = window.location().assign(address);
+        // A screen embedded in the in-page host can ask its trusted parent to navigate
+        // between its own screens. The ordinary host never installs this function.
+        let handled = js_sys::Reflect::get(window.as_ref(), &"tenkacloudOpenHere".into())
+            .ok()
+            .and_then(|value| value.dyn_into::<js_sys::Function>().ok())
+            .and_then(|open| open.call1(window.as_ref(), &address.into()).ok())
+            .and_then(|answer| answer.as_bool())
+            .unwrap_or(false);
+        if !handled {
+            let _ = window.location().assign(address);
+        }
     }
 }
 

@@ -101,6 +101,7 @@ pub fn build(
     compiled: &Path,
     wanted: &[&str],
     output: &Path,
+    preview: bool,
 ) -> Result<()> {
     let page = WebDirectory::open(compiled).map_err(|error| io_fault(compiled, &error))?;
     let catalogs = Catalogs::select(home, assets.catalog, named)?;
@@ -157,10 +158,11 @@ pub fn build(
         battle_module(definitions)?.as_bytes(),
     )?;
     write(&output.join("catalog.txt"), &serde_json::to_vec(&catalog)?)?;
-    write(
-        &output.join("size.json"),
-        json!({ "size": size }).to_string().as_bytes(),
-    )?;
+    let mut settings = json!({ "size": size });
+    if preview {
+        settings["preview"] = true.into();
+    }
+    write(&output.join("size.json"), settings.to_string().as_bytes())?;
     say(format_args!("Wrote the page to {}.", output.display()));
     Ok(())
 }
@@ -232,6 +234,9 @@ mod tests {
             fs::read_to_string(self.path("written").join(name)).unwrap()
         }
         fn build(&self, wanted: &[&str]) -> Result<()> {
+            self.write_page(wanted, false)
+        }
+        fn write_page(&self, wanted: &[&str], preview: bool) -> Result<()> {
             let assets = Assets {
                 web: Rc::new(WebDirectory::open(&self.path("web")).unwrap()),
                 catalog: Catalog {
@@ -247,8 +252,18 @@ mod tests {
                 &self.path("compiled"),
                 wanted,
                 &output,
+                preview,
             )
         }
+    }
+
+    #[test]
+    fn preview_changes_the_page_settings_and_keeps_the_catalog_contract() {
+        let trial = Trial::new();
+        trial.write_page(&[], true).unwrap();
+        let settings: Value = serde_json::from_str(&trial.read("size.json")).unwrap();
+        assert_eq!(settings, json!({"size":7, "preview":true}));
+        serde_json::from_str::<tenkacloud_worker::Catalog>(&trial.read("catalog.txt")).unwrap();
     }
 
     #[test]

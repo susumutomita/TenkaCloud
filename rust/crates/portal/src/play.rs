@@ -51,10 +51,17 @@ pub fn Starting(ticket: String) -> impl IntoView {
     let Some((nonce, key)) = rest.split_once('.') else {
         return ().into_any();
     };
-    if port.parse::<u16>().is_err() || !nonce.bytes().all(|c| c.is_ascii_hexdigit()) {
+    if !nonce.bytes().all(|c| c.is_ascii_hexdigit()) {
         return ().into_any();
     }
-    let back = StoredValue::new(format!("http://127.0.0.1:{port}/events#finish={nonce}"));
+    let back = if port == "page" && portal.config().in_page {
+        format!("https://organizer.example/events#finish={nonce}")
+    } else if port.parse::<u16>().is_ok() && !portal.config().in_page {
+        format!("http://127.0.0.1:{port}/events#finish={nonce}")
+    } else {
+        return ().into_any();
+    };
+    let back = StoredValue::new(back);
     let key = StoredValue::new(Some(key.to_owned()));
     let run = move || {
         error.set(None);
@@ -96,7 +103,12 @@ pub fn Finish() -> impl IntoView {
     let current = portal
         .session
         .with_untracked(|s| s.as_ref().is_some_and(|s| s.event_id == event));
-    if !current || !address.starts_with("http://127.0.0.1:") {
+    let own = if portal.config().in_page {
+        address.starts_with("https://organizer.example/events#finish=")
+    } else {
+        address.starts_with("http://127.0.0.1:")
+    };
+    if !portal.config().local_play || !current || !own {
         return ().into_any();
     }
     let address = address.to_owned();

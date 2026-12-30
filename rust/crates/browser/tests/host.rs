@@ -215,3 +215,64 @@ async fn a_visitor_holds_an_event() {
     let board = team.sees("portal/leaderboard").await;
     assert_eq!(board["entries"][0]["score"], 95, "{board}");
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn preview_declares_local_presentation_without_changing_authentication() {
+    for preview in [false, true] {
+        let host = Host::open_for_page(
+            Rc::new(Machine),
+            Rc::new(BundleLoader::new()),
+            Rc::new(Nobody),
+            catalog(),
+            preview,
+        )
+        .await
+        .unwrap();
+        for screen in [Screen::Organizer, Screen::Participant] {
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                "host",
+                screen
+                    .origin()
+                    .trim_start_matches("https://")
+                    .parse()
+                    .unwrap(),
+            );
+            let head = Head {
+                method: "GET".parse().unwrap(),
+                target: "/runtime-config.json".into(),
+                headers,
+            };
+            let response = host
+                .service(screen)
+                .answer(&head, "visitor", async |_| Ok(String::new()))
+                .await;
+            assert_eq!(response.status, 200);
+            let Body::Text(text) = response.body else {
+                panic!("configuration not JSON");
+            };
+            let config: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(config["localPlay"], preview);
+            assert_eq!(config["inPage"], preview);
+            assert_eq!(config["organizations"], !preview);
+        }
+        let mut organizer = Visitor {
+            host: &host,
+            screen: Screen::Organizer,
+            token: String::new(),
+        };
+        assert_eq!(
+            organizer.reply("GET", "events", Value::Null).await.status,
+            401
+        );
+        let session = organizer
+            .ask(
+                "POST",
+                "host/login",
+                json!({ "key": host.organizer_key().await.unwrap() }),
+            )
+            .await;
+        organizer.token = session["idToken"].as_str().unwrap().into();
+        assert_eq!(organizer.sees("events").await["items"], json!([]));
+    }
+}

@@ -1,0 +1,118 @@
+"""Open the built PR page at a project subpath using local Chromium.
+
+Run make page PREVIEW=1 OUTPUT=.cache/pr-1, then
+python3 rust/fixtures/browser_preview.py .cache/pr-1
+Requires Playwright for Python and Chromium. No network services are used.
+"""
+
+import json
+import re
+import shutil
+import sys
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+COMMIT = "1234abcd" * 5
+
+
+def check(browser, url, lang):
+    context = browser.new_context(
+        locale=lang, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+    )
+    page = context.new_page()
+    page.set_default_timeout(10000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def respond(route):
+        if route.request.url == url + "preview.json":
+            # Only the metadata normally added by the trusted publisher.
+            route.fulfill(json={"number": 1, "commit": COMMIT})
+        elif route.request.url.startswith(url):
+            route.continue_()
+        else:
+            errors.append("unexpected request outside the preview")
+            route.abort()
+
+    context.route("**/*", respond)
+    page.goto(f"{url}?lang={lang}")
+    organizer = page.frame_locator("iframe").nth(1)
+    participant = page.frame_locator("iframe").first
+    note = page.locator("#note")
+    expect(note).to_contain_text(f"#1 · {COMMIT[:12]}", timeout=30000)
+    expect(note).to_be_visible()
+    assert note.evaluate("e => e.scrollWidth <= e.clientWidth")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    solo = organizer.locator("article").filter(has_text="Hello World").get_by_role(
+        "button", name="この問題で遊ぶ" if lang == "ja" else "Play this problem",
+    )
+    solo.wait_for()
+    expect(page.get_by_role("tab").nth(1)).to_have_attribute("aria-selected", "true")
+    assert not organizer.get_by_text(re.compile(r"Show archived|アーカイブ済み")).count()
+    solo.click()
+    participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).first.click()
+    cloud = page.frame_locator("iframe").nth(2)
+    cloud.locator("a.service").click()
+    cloud.get_by_text(re.compile("/hello$")).first.click()
+    flag = re.search(r"TC\{[^}]*\}", cloud.locator("textarea#value").input_value()).group(0)
+    page.get_by_role("tab").first.click()
+    field = participant.get_by_placeholder("値を入力" if lang == "ja" else "Enter value").first
+    field.fill(flag)
+    field.press("Enter")
+    participant.get_by_text(re.compile("total score is 100 pt|合計スコアは 100 pt")).first.wait_for()
+    participant.get_by_role("button", name="片づける" if lang == "ja" else "Clean up").first.click()
+    solo.wait_for()
+    assert not page.evaluate("localStorage.getItem('TenkaCloud.practice.hello-world')")
+    print(lang, "Hello World, 100 points, cleaned up")
+    organizer.get_by_text(re.compile(r"Show archived \(1\)|アーカイブ済み \(1\)")).wait_for()
+
+    def press(en, ja):
+        organizer.get_by_role("button", name=ja if lang == "ja" else en, exact=True).click()
+
+    press("Create event", "イベントを作成")
+    organizer.locator("input[type=text]").first.fill("Practice Cup")
+    organizer.get_by_role("checkbox", name=re.compile("Hello World")).check()
+    press("Create Event", "イベントを作成")
+    press("Invite participants", "参加者を招待する")
+    press("Copy invitation link", "招待リンクをコピーする")
+    page.locator("#notice button").click()
+    participant.get_by_role(
+        "button", name="サインイン" if lang == "ja" else "Sign in", exact=True,
+    ).click()
+    participant.get_by_text(
+        "競技はまだ開始していません" if lang == "ja" else "Competition has not started yet", exact=True,
+    ).wait_for()
+    page.get_by_role("tab").nth(1).click()
+    press("Return to event", "大会に戻る")
+    press("Start event", "開始する")
+    organizer.get_by_text("競技中" if lang == "ja" else "Running", exact=True).first.wait_for()
+    press("End Event", "イベントを終了")
+    press("End", "終了")
+    organizer.get_by_text("終了" if lang == "ja" else "Ended", exact=True).first.wait_for()
+    assert not errors and len(context.pages) == 1, errors
+    print(lang, "created, invited, joined, started and ended")
+    page.evaluate("localStorage.setItem('TenkaCloud.practice.hello-world', 'old-event')")
+    page.reload()
+    solo.wait_for()
+    assert not page.evaluate("localStorage.getItem('TenkaCloud.practice.hello-world')")
+    expect(organizer.get_by_text("Practice Cup", exact=True)).to_have_count(0)
+    context.close()
+
+
+if __name__ == "__main__":
+    folder = Path(sys.argv[1]).resolve()
+    assert json.loads((folder / "size.json").read_text())["preview"] is True
+    handler = partial(SimpleHTTPRequestHandler, directory=folder.parent)
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as playwright:
+        Thread(target=server.serve_forever, daemon=True).start()
+        # Do not use a numeric loopback URL. The host must explicitly opt in.
+        url = f"http://localhost:{server.server_port}/{folder.name}/"
+        browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+        for lang in ("en", "ja"):
+            check(browser, url, lang)
+        browser.close()
+        server.shutdown()
