@@ -1196,6 +1196,36 @@ fn one_entrance_serves_multiple_company_accounts() {
             let admitted = world.ask(&signed, "POST", &entry, data).await;
             assert_eq!(admitted.status, 200);
             assert!(told(&admitted)["token"].is_string());
+            let bearer = format!(
+                "Bearer {}",
+                told(&admitted)["token"].as_str().expect("seat")
+            );
+            let address = format!("{PORTAL}/api/portal/me/public-web/logout");
+            let reply = world
+                .send(
+                    &signed.address,
+                    &[("authorization", &bearer)],
+                    "POST",
+                    &address,
+                    Value::Null,
+                )
+                .await;
+            assert_eq!(reply.status, 200);
+            let session = world
+                .ask(
+                    &signed,
+                    "GET",
+                    &format!("{PORTAL}/api/portal/session"),
+                    Value::Null,
+                )
+                .await;
+            let member = told(&session)["memberId"].clone();
+            assert!(member.is_string());
+            let history = world.organize(&owner, "GET", "/history", Value::Null).await;
+            assert!(history["items"].as_array().expect("history").iter().any(
+                |entry| entry["action"] == "POST /portal/me/public-web/logout"
+                    && entry["actor"] == member
+            ));
         }
         let state = world.organize(&owner, "GET", &path, Value::Null).await;
         assert_eq!(state["people"].as_array().expect("joined").len(), 2);

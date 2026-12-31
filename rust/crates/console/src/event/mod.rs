@@ -36,6 +36,7 @@ use notices::Notices;
 use overview::{Operations, Overview};
 use problems::EventProblems;
 use schedule::Schedule;
+pub(crate) use schedule::StartChoice;
 use scoreboard::Scoreboard;
 use teams::Teams;
 

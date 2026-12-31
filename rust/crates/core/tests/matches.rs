@@ -317,17 +317,40 @@ fn empty_teams_are_not_opponents_or_ranked() {
         let path = format!("/events/{event}/entrance");
         let open = json!({"action":"open","mode":"roster","roster":(0..40).map(|i|format!("Person {i}\tTeam {i}")).collect::<Vec<_>>().join("\n")});
         let door = h.admin("POST", &path, Some(open)).await?.body;
+        assert_eq!(door["shared"], true);
+        assert!(door["reservedEnd"].is_null());
         for i in 0..27 {
             let data = json!({"name":format!("Person {i}"),"ticket":door["link"],"clientId":format!("{i:032}")});
             let ask = support::request("POST", "/portal/entrance", "", Some(data));
             assert_eq!(h.host.participant(ask).await?.status, 200);
         }
+        assert!(
+            h.admin(
+                "POST",
+                &path,
+                Some(json!({"action":"start","confirmEmpty":true,"durationMinutes":4}))
+            )
+            .await
+            .is_err()
+        );
+        assert!(h.store.event(&event)?.starts().is_none());
+        assert!(
+            h.store
+                .teams(&event)?
+                .iter()
+                .all(|team| team.extra.get("absent").is_none())
+        );
         h.admin(
             "POST",
             &path,
-            Some(json!({"action":"start","confirmEmpty":true})),
+            Some(json!({"action":"start","confirmEmpty":true,"durationMinutes":10})),
         )
         .await?;
+        let scheduled = h.store.event(&event)?;
+        assert_eq!(
+            scheduled.ends(),
+            scheduled.starts().map(|start| start + 600_000)
+        );
         h.play(&teams[0], "GET", "/portal/me/coordination/projection", None)
             .await?;
         h.host.flush_matches()?;

@@ -224,11 +224,27 @@ impl Portal {
     }
 
     pub(crate) async fn enter_person(self, session: &Value) -> Result<(), Failure> {
+        // /join skips resume. Discover the company cookie without choosing a
+        // different team or replacing the personal session with that cookie.
+        let member = if self.config().organizations {
+            match self
+                .api_with(Token::Cookie)
+                .send::<Member>(Call::get("portal/session"))
+                .await
+            {
+                Ok(member) => Some(member),
+                Err(error) if error.status() == 401 => None,
+                Err(error) => return Err(error),
+            }
+        } else {
+            None
+        };
         self.enter(
             Token::Key(session["token"].as_str().unwrap_or_default().to_owned()),
             session["expiresAt"].as_i64().unwrap_or_default(),
         )
         .await?;
+        self.member.set(member);
         self.session.update(|s| {
             if let Some(s) = s {
                 s.named = true;

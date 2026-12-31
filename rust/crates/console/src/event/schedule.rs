@@ -212,7 +212,6 @@ fn minutes_of(chosen: &str, typed: &str) -> Result<Option<u32>, ()> {
 
 #[component]
 fn StartNow(open: RwSignal<bool>) -> impl IntoView {
-    let t = use_t();
     let watched = use_watched();
     let offers = use_offers();
     let reserved = watched
@@ -227,6 +226,37 @@ fn StartNow(open: RwSignal<bool>) -> impl IntoView {
             })
         })
     });
+    let submit = move |minutes: Option<u32>| {
+        let mut change = json!({ "startNow": true });
+        if let Some(minutes) = minutes {
+            change["durationMinutes"] = minutes.into();
+        }
+        let call = watched.call(Call::patch, "schedule").json(change);
+        watched.make("start", call, plainly, move || open.set(false));
+    };
+    let failed = move || {
+        watched
+            .failed
+            .get()
+            .map(|failed| view! { <Notice tone=Tone::Bad>{failed}</Notice> })
+    };
+    view! {
+        {failed}
+        <StartChoice open=open reserved=reserved is_shared=is_shared
+            off=watched.off() busy=watched.is_busy("start") submit=submit />
+    }
+}
+
+#[component]
+pub(crate) fn StartChoice(
+    open: RwSignal<bool>,
+    reserved: Option<String>,
+    is_shared: bool,
+    off: Signal<bool>,
+    busy: Signal<bool>,
+    #[prop(into)] submit: Callback<Option<u32>>,
+) -> impl IntoView {
+    let t = use_t();
     let first = match (&reserved, is_shared) {
         (Some(_), _) => "keep",
         // A battle of all teams wears out without an end in sight.
@@ -270,12 +300,7 @@ fn StartNow(open: RwSignal<bool>) -> impl IntoView {
         let Ok(minutes) = untrack(minutes) else {
             return;
         };
-        let mut change = json!({ "startNow": true });
-        if let Some(minutes) = minutes {
-            change["durationMinutes"] = minutes.into();
-        }
-        let call = watched.call(Call::patch, "schedule").json(change);
-        watched.make("start", call, plainly, move || open.set(false));
+        submit.run(minutes);
     };
     let custom = move || {
         (chosen.with(|chosen| chosen == "custom")).then(|| {
@@ -294,14 +319,7 @@ fn StartNow(open: RwSignal<bool>) -> impl IntoView {
             }
         })
     };
-    let failed = move || {
-        watched
-            .failed
-            .get()
-            .map(|failed| view! { <Notice tone=Tone::Bad>{failed}</Notice> })
-    };
     view! {
-        {failed}
         <p>{t.at("event_detail.start_now_body")}</p>
         <Field label=t.at("event_detail.start_now_length_label") group=true>
             <Radios
@@ -316,8 +334,8 @@ fn StartNow(open: RwSignal<bool>) -> impl IntoView {
             <Button press=move |()| open.set(false)>{t.at("event_detail.modal_cancel")}</Button>
             <Button
                 kind=Kind::Primary
-                off=Signal::derive(move || watched.off().get() || minutes().is_err())
-                busy=watched.is_busy("start")
+                off=Signal::derive(move || off.get() || minutes().is_err())
+                busy=busy
                 press=start
             >
                 {t.at("event_detail.start_now_confirm")}

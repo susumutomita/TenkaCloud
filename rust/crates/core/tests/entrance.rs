@@ -378,3 +378,96 @@ fn returning_to_a_seat_checks_revocation_after_twelve_hours() {
         Ok(())
     })
 }
+
+#[test]
+fn growing_roster_keeps_distinct_simulators_with_the_same_account() {
+    use std::rc::Rc;
+    use tenkacloud_core::{
+        domain::HostSettings,
+        engine::AccountConnection,
+        model::{SimulatorAuthority, authority_unavailable},
+    };
+    use tenkacloud_sqlite::LocalDatabase;
+    struct Connections;
+    #[async_trait::async_trait(?Send)]
+    impl AccountConnection for Connections {
+        fn selects_authority(&self) -> bool {
+            true
+        }
+        fn select_authority(
+            &self,
+            binding: &SimulatorAuthority,
+        ) -> Result<Rc<dyn AccountConnection>> {
+            if binding.generation != 1 {
+                return Err(authority_unavailable());
+            }
+            Ok(Rc::new(Self))
+        }
+        fn region(&self) -> &str {
+            "us-east-1"
+        }
+        fn operator_account_id(&self) -> &str {
+            "111111111111"
+        }
+        fn external_id(&self) -> &str {
+            "fixture"
+        }
+        async fn verify(&self, _: &str, _: &str) -> Result<()> {
+            panic!("no external verification")
+        }
+    }
+    run(async {
+        let engine = FakeEngine::with(&[]);
+        let problem = serde_json::from_value(
+            json!({"problemId":"sample","name":"Sample","runtime":"cloudformation",
+            "definition":json!({"kind":"cloudformation","metadata":{},"scoreFloor":0,"problem":{"scoring":{"kind":"verify"}}}).to_string()}),
+        )?;
+        engine.problems.replace(Rc::new(vec![problem]));
+        let settings = HostSettings {
+            account_connection: Some(Rc::new(Connections)),
+            ..HostSettings::new(support::MASTER_KEY)
+        };
+        let h = Host::serve_with_settings(
+            engine.clone(),
+            engine,
+            Rc::new(LocalDatabase::memory()?),
+            support::TestPlatform::start(),
+            settings,
+        )
+        .await?;
+        let authority = |id: &str| json!({"authorityId":id,"generation":if id=="old" {2}else{1}});
+        for name in ["one", "two", "three", "old"] {
+            h.store.put_account(&serde_json::from_value(json!({"awsAccountId":"000000000000","simulatorAuthority":authority(name),
+                "region":"us-east-1","competitorRoleName":"Practice","verified":true,"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}))?)?;
+        }
+        let teams=["one","two"].map(|name|json!({"internalSlug":name,"awsAccountId":"000000000000","simulatorAuthority":authority(name)}));
+        let event = host(
+            &h,
+            "/events",
+            json!({"name":"Practice","problems":[{"problemId":"sample"}],"teams":teams}),
+        )
+        .await?;
+        let id = event["eventId"].as_str().expect("event");
+        let path = format!("/events/{id}/entrance");
+        let mut open =
+            json!({"action":"open","mode":"roster","roster":"Alice,Red\nBob,Blue\nCharlie,Green"});
+        assert_eq!(
+            refusal(h.admin("POST", &path, Some(open.clone())).await).1,
+            "confirm_accounts"
+        );
+        open["confirmAccounts"] = json!(true);
+        host(&h, &path, open).await?;
+        let teams = h.store.teams(id)?;
+        assert_eq!(teams.len(), 3);
+        let added = teams
+            .iter()
+            .find(|t| t.internal_slug == "group-3")
+            .expect("added");
+        let target = added.aws.as_ref().expect("bound");
+        assert_eq!(
+            serde_json::to_value(&target.simulator_authority)?,
+            authority("three")
+        );
+        Ok(())
+    })
+}

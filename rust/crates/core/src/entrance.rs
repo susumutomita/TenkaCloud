@@ -177,6 +177,18 @@ impl Room {
             view["open"] = json!(self.open);
             view["capacity"] = json!(teams.len());
             view["ready"] = json!(event.status == EventStatus::Ready);
+            view["shared"] = json!(
+                event
+                    .problems
+                    .iter()
+                    .any(|p| p.runtime == Some(crate::model::Runtime::Coordination))
+            );
+            view["reservedEnd"] = json!(
+                event
+                    .ends_at
+                    .clone()
+                    .or_else(|| event.held_start.as_ref()?.end_from(Some(now)))
+            );
             view["prepare"] = json!(event.status == EventStatus::Draft);
             if self.open {
                 view["link"] = json!(self.door.link);
@@ -420,7 +432,11 @@ impl HostingDomain {
                             self.store.put_team(t)?;
                         }
                     }
-                    self.apply_schedule(event, object(Some(&json!({"startNow":true})))?)?;
+                    let mut schedule = json!({"startNow":true});
+                    if let Some(minutes) = body.get("durationMinutes") {
+                        schedule["durationMinutes"] = minutes.clone();
+                    }
+                    self.apply_schedule(event, object(Some(&schedule))?)?;
                 }
                 _ => bail!(409, "This action is unavailable now."),
             }
@@ -477,11 +493,24 @@ impl HostingDomain {
             .filter(|a| {
                 a.verified
                     && !a.hosting_account
-                    && a.simulator_authority.is_none()
+                    && self
+                        .settings
+                        .account_connection
+                        .as_ref()
+                        .is_some_and(|host| {
+                            match (host.selects_authority(), &a.simulator_authority) {
+                                (true, Some(binding)) => host
+                                    .select_authority(binding)
+                                    .is_ok_and(|selected| selected.region() == a.region),
+                                (false, None) => host.region() == a.region,
+                                _ => false,
+                            }
+                        })
                     && !teams.iter().any(|t| {
-                        t.aws
-                            .as_ref()
-                            .is_some_and(|target| target.account_id == a.aws_account_id)
+                        t.aws.as_ref().is_some_and(|target| {
+                            target.account_id == a.aws_account_id
+                                && target.simulator_authority == a.simulator_authority
+                        })
                     })
             })
             .collect::<Vec<_>>();
@@ -496,7 +525,11 @@ impl HostingDomain {
         for i in teams.len()..count {
             let mut row = json!({"internalSlug":format!("group-{}",i+1)});
             if needs {
-                row["awsAccountId"] = json!(accounts.pop().expect("checked count").aws_account_id);
+                let account = accounts.pop().expect("checked count");
+                row["awsAccountId"] = json!(account.aws_account_id);
+                if let Some(binding) = account.simulator_authority {
+                    row["simulatorAuthority"] = json!(binding);
+                }
             }
             rows.push(row);
         }
@@ -548,7 +581,10 @@ impl HostingDomain {
         Ok((room, index))
     }
 
-    pub(crate) fn seat_team(&self, token: &str) -> Result<Team> {
+    pub(crate) fn seat_team(
+        &self,
+        token: &str,
+    ) -> Result<(Team, Option<crate::members::MemberId>)> {
         let (room, index) = self.seat(token)?;
         let id = room.people[index]
             .team
@@ -558,7 +594,14 @@ impl HostingDomain {
         if team.event_id != room.event || absent(&team) {
             bail!(403, "This team is unavailable.");
         }
-        Ok(team)
+        let member = room.people[index]
+            .member
+            .as_deref()
+            .map(|id| {
+                crate::members::MemberId::parse(id).ok_or_else(|| refuse(401, "Sign in again."))
+            })
+            .transpose()?;
+        Ok((team, member))
     }
 
     pub(crate) fn person_action(&self, request: &ApiRequest) -> Result<ApiResponse> {

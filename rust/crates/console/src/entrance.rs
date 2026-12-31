@@ -9,7 +9,7 @@ use tenkacloud_ui::{
     entrance::{address, short},
     http::Call,
     i18n::use_t,
-    parts::{Button, Kind, Loading, More, Panel},
+    parts::{Button, Dialog, Kind, Loading, More, Panel},
     router::use_router,
 };
 
@@ -34,6 +34,11 @@ struct Desk {
     busy: RwSignal<bool>,
     error: RwSignal<String>,
     pass: RwSignal<Option<Value>>,
+    targets: StoredValue<std::collections::BTreeMap<String, String>>,
+    count: RwSignal<String>,
+    size: RwSignal<bool>,
+    confirm: RwSignal<bool>,
+    starting: RwSignal<bool>,
 }
 impl Desk {
     fn request(self, body: Option<Value>) {
@@ -41,6 +46,10 @@ impl Desk {
         if self.busy.get_untracked() {
             return;
         }
+        let moved = body
+            .as_ref()
+            .filter(|data| data["action"] == "move")
+            .map(|data| (label(data, "person"), label(data, "team")));
         let id = self.id.get_value();
         let path = format!("events/{id}/entrance");
         let call = match body {
@@ -68,6 +77,21 @@ impl Desk {
                     }
                     if !room["transfer"].is_null() {
                         self.pass.set(Some(room["transfer"].take()));
+                    }
+                    if let Some((id, team)) = moved {
+                        self.targets.update_value(|targets| {
+                            if targets.get(&id) == Some(&team) {
+                                targets.remove(&id);
+                            }
+                        });
+                    }
+                    if room["live"] == true {
+                        self.starting.set(false);
+                    }
+                    if self.room.with_untracked(|old| {
+                        old.as_ref().is_none_or(|old| old.get("mode").is_none())
+                    }) {
+                        self.count.set(list(&room, "teams").len().to_string());
                     }
                     if self.room.with_untracked(|old| old.as_ref() != Some(&room)) {
                         self.room.set(Some(room));
@@ -136,7 +160,13 @@ fn Guests(desk: Desk, room: Value, resolve: bool) -> impl IntoView {
   let id=StoredValue::new(label(&p,"id"));
   let chosen=label(&p,"team");
   let reason=match p["waiting"].as_str(){Some("claimed")=>"room.claimed",Some("unknown")=>"room.unknown",Some("late")=>"room.late",_=>"room.waiting"};
-  let target=RwSignal::new(if chosen.is_empty(){teams.with_value(|teams|teams.first().map(|v|label(v,"id")).unwrap_or_default())}else{chosen});
+  let saved = desk.targets.with_value(|targets| targets.get(&id.get_value()).cloned());
+  let target = RwSignal::new(teams.with_value(|teams| {
+      saved.filter(|value| teams.iter().any(|team| team["id"] == *value))
+          .or_else(|| (!chosen.is_empty()).then_some(chosen))
+          .or_else(|| teams.first().map(|team| label(team, "id")))
+          .unwrap_or_default()
+  }));
   let opts=teams.get_value().into_iter().map(move|team|{
     let value=label(&team,"id");
     view!{<option selected=value==target.get_untracked() value=value>{label(&team,"name")}</option>}
@@ -144,7 +174,11 @@ fn Guests(desk: Desk, room: Value, resolve: bool) -> impl IntoView {
   view!{<div class="row">
    <strong>{label(&p,"name")}</strong>
    {p["team"].is_null().then(||view!{<span>{t.at(reason)}</span>})}
-   <select aria-label=t.at("room.team") on:change=move|e|target.set(event_target_value(&e))>{opts}</select>
+   <select aria-label=t.at("room.team") on:change=move|e|{
+    let value=event_target_value(&e);
+    desk.targets.update_value(|targets|{targets.insert(id.get_value(),value.clone());});
+    target.set(value);
+   }>{opts}</select>
    <Button kind=if resolve && index==0{Kind::Primary}else{Kind::Normal} press=move|()|desk.send(json!({"action":"move","person":id.get_value(),"team":target.get_untracked()}))>{t.at("room.assign")}</Button>
    <Button press=move|()|desk.send(json!({"action":"transfer","person":id.get_value()}))>{t.at("room.transfer")}</Button>
    <Button press=move|()|desk.send(json!({"action":"remove","person":id.get_value()}))>{t.at("room.remove")}</Button>
@@ -173,8 +207,7 @@ fn Gathering(desk: Desk, room: Value, present: bool, copied: RwSignal<bool>) -> 
     let total = room["total"].as_u64().map_or(people.len(), |n| n as usize);
     let assigned = people.iter().filter(|p| p["team"].is_string()).count();
     let teams = list(&room, "teams");
-    let empty = room["capacity"].as_u64().unwrap_or_default() as usize
-        - teams.iter().filter(|t| t["count"] != 0).count();
+    let empty = empty_teams(&room);
     let counts=teams.iter().map(|team|view!{<span class="room-count">{label(team,"name")}" · "{team["count"].to_string()}</span>}).collect_view();
     let can_draw = room["canDraw"] == true;
     let draw_needed = can_draw && assigned == 0 && room["prepare"] != true;
@@ -191,9 +224,7 @@ fn Gathering(desk: Desk, room: Value, present: bool, copied: RwSignal<bool>) -> 
             }
         })
     };
-    let count = RwSignal::new(teams.len().to_string());
-    let size = RwSignal::new(false);
-    let confirm = RwSignal::new(false);
+    let (count, size, confirm) = (desk.count, desk.size, desk.confirm);
     let redraw = move |()| {
         let input = count.get_untracked().parse::<usize>().unwrap_or_default();
         let key = if size.get_untracked() {
@@ -204,17 +235,8 @@ fn Gathering(desk: Desk, room: Value, present: bool, copied: RwSignal<bool>) -> 
         desk.send(json!({"action":"draw",key:input,"confirmAccounts":confirm.get_untracked()}))
     };
     let start = move |()| {
-        if empty > 0
-            && !browser::window()
-                .and_then(|w| {
-                    w.confirm_with_message(&format!("{} ({empty})", t.text("room.exclude")))
-                        .ok()
-                })
-                .unwrap_or(false)
-        {
-            return;
-        }
-        desk.send(json!({"action":"start","confirmEmpty":empty>0}));
+        desk.error.set(String::new());
+        desk.starting.set(true);
     };
     let invite = move || open && total == 0 && !live && !prepare;
     let show = move |()| {
@@ -283,10 +305,10 @@ fn Gathering(desk: Desk, room: Value, present: bool, copied: RwSignal<bool>) -> 
    </div>
    {move||manual.get().then(||view!{<label class="stack">{t.at("event_create.copy_failed")}<input class="room-link" readonly value=link.get_value()/></label>})}
    {can_draw.then(||view!{<div class="row">
-     <select on:change=move|e|size.set(event_target_value(&e)=="size")><option value="count">{t.at("room.count")}</option><option value="size">{t.at("room.size")}</option></select>
+     <select on:change=move|e|size.set(event_target_value(&e)=="size")><option selected=!size.get_untracked() value="count">{t.at("room.count")}</option><option selected=size.get_untracked() value="size">{t.at("room.size")}</option></select>
      <input aria-label=t.at("room.count") type="number" min="1" max="40" prop:value=count on:input=move|e|count.set(event_target_value(&e))/>
      {move||view!{<Button kind=if draw_needed && !invite() && total!=0{Kind::Primary}else{Kind::Normal} off=Signal::stored(total==0) press=redraw>{t.at(if assigned==0{"room.lottery"}else{"room.again"})}</Button>}}
-     {aws.then(||view!{<More title=t.at("event_create.more_settings")><label><input type="checkbox" on:change=move|e|confirm.set(event_target_checked(&e))/>{t.at("room.aws")}</label></More>})}
+     {aws.then(||view!{<More title=t.at("event_create.more_settings")><label><input type="checkbox" prop:checked=confirm on:change=move|e|confirm.set(event_target_checked(&e))/>{t.at("room.aws")}</label></More>})}
    </div>})}
    <div class="row">
    {if live{view!{<Button kind=if resolve{Kind::Normal}else{Kind::Primary} press=move|()|router.go(&format!("/events/{}",desk.id.get_value()))>{t.at("event_create.continue_event")}</Button>}.into_any()}
@@ -300,6 +322,48 @@ fn Gathering(desk: Desk, room: Value, present: bool, copied: RwSignal<bool>) -> 
  </div>}.into_any()
 }
 
+fn empty_teams(room: &Value) -> usize {
+    let total = room["capacity"].as_u64().unwrap_or_default() as usize;
+    total.saturating_sub(
+        list(room, "teams")
+            .iter()
+            .filter(|t| t["count"] != 0)
+            .count(),
+    )
+}
+
+#[component]
+fn StartEntrance(desk: Desk) -> impl IntoView {
+    let t = use_t();
+    let room = desk.room.get_untracked().unwrap_or_default();
+    let reserved = room["reservedEnd"].as_str().map(str::to_owned);
+    let submit = move |minutes: Option<u32>| {
+        let empty = desk
+            .room
+            .with_untracked(|room| room.as_ref().map_or(0, empty_teams));
+        if empty > 0
+            && !browser::window()
+                .and_then(|w| {
+                    w.confirm_with_message(&format!("{} ({empty})", t.text("room.exclude")))
+                        .ok()
+                })
+                .unwrap_or(false)
+        {
+            return;
+        }
+        let mut data = json!({"action":"start","confirmEmpty":empty>0});
+        if let Some(minutes) = minutes {
+            data["durationMinutes"] = minutes.into();
+        }
+        desk.send(data);
+    };
+    view! {
+        <p role="alert">{desk.error}</p>
+        <crate::event::StartChoice open=desk.starting reserved=reserved is_shared={room["shared"]==true}
+          off=Signal::derive(move||desk.busy.get()||!desk.console.may_change()) busy=desk.busy.into() submit=submit/>
+    }
+}
+
 #[component]
 pub fn Entrance(id: String, #[prop(optional)] present: bool) -> impl IntoView {
     let t = use_t();
@@ -311,6 +375,11 @@ pub fn Entrance(id: String, #[prop(optional)] present: bool) -> impl IntoView {
         busy: RwSignal::new(false),
         error: RwSignal::new(String::new()),
         pass: RwSignal::new(None),
+        targets: StoredValue::new(Default::default()),
+        count: RwSignal::new(String::new()),
+        size: RwSignal::new(false),
+        confirm: RwSignal::new(false),
+        starting: RwSignal::new(false),
     };
 
     let copied = RwSignal::new(false);
@@ -341,5 +410,8 @@ pub fn Entrance(id: String, #[prop(optional)] present: bool) -> impl IntoView {
         <Button press=move|()|desk.pass.set(None)>{t.at("room.hide")}</Button></Panel>}
       })}})}
      {body}
+     <Dialog title=t.at("event_detail.start_now_header") open=desk.starting close=move|()|desk.starting.set(false)>
+         <StartEntrance desk=desk/>
+     </Dialog>
     </div>}
 }

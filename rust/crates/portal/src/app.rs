@@ -128,9 +128,11 @@ fn App() -> impl IntoView {
     {
         router.replace("/join");
     }
-    if tenkacloud_ui::browser::Kept::Tab
-        .get(crate::entrance::PENDING)
-        .is_some()
+    // A refused callback must stay on the sign-in page until the person retries.
+    if tenkacloud_ui::browser::query("sign-in").is_none()
+        && tenkacloud_ui::browser::Kept::Tab
+            .get(crate::entrance::PENDING)
+            .is_some()
     {
         router.replace("/join");
     }

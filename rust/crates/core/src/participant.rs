@@ -70,10 +70,13 @@ impl HostingDomain {
             return self.take_seat(practice).await;
         }
         if is_member_session(&request.token) {
-            return self.member(request).await;
+            let session = self.participating_member(&request.token)?;
+            if let Some(response) = self.member_session_route(&request, &session)? {
+                return Ok(response);
+            }
         }
-        let identity = self.authenticate_participant(&request)?;
-        if exchanges_session(&request) {
+        let (identity, member) = self.participant_and_member(&request)?;
+        if member.is_none() && exchanges_session(&request) {
             // Sealing the key that signed in keeps the team's two credentials apart afterwards.
             let (token, expires_at) =
                 self.portal_sessions
@@ -82,30 +85,19 @@ impl HostingDomain {
                 json!({ "token": token, "expiresAt": expires_at }),
             ));
         }
-        let request = ApiRequest {
+        // A company member plays under either a company session or a personal seat.
+        let original = member.map(|id| (id, request.clone()));
+        let inside = ApiRequest {
             token: identity.team.login_key.clone(),
             ..request
         };
-        self.participant_as(&identity, &request).await
-    }
-
-    /// Somebody who signed in with their organization's identity provider plays for their team.
-    async fn member(&self, request: ApiRequest) -> Result<ApiResponse> {
-        let session = self.participating_member(&request.token)?;
-        if let Some(response) = self.member_session_route(&request, &session)? {
-            return Ok(response);
-        }
-        let identity = self.authenticate_participant(&request)?;
-        let team = identity.team.clone();
-        let inside = ApiRequest {
-            token: team.login_key.clone(),
-            ..request.clone()
-        };
         let response = self.participant_as(&identity, &inside).await?;
-        // They may have been shown out while a cloud was asked.
-        self.authenticate_participant(&request)?;
-        if response.status < 400 {
-            self.audit_member(session.id, &request, &team.team_id)?;
+        if let Some((id, request)) = original {
+            // They may have been shown out while a cloud was asked.
+            self.authenticate_participant(&request)?;
+            if response.status < 400 {
+                self.audit_member(id, &request, &identity.team.team_id)?;
+            }
         }
         Ok(response)
     }
@@ -118,23 +110,37 @@ impl HostingDomain {
     /// Issue #3591: which key was sealed says whether a person or the team's AI agent is calling,
     /// and the division's rules are applied here too, so every caller gets both checks.
     pub fn authenticate_participant(&self, request: &ApiRequest) -> Result<ParticipantIdentity> {
+        self.participant_and_member(request)
+            .map(|(identity, _)| identity)
+    }
+
+    fn participant_and_member(
+        &self,
+        request: &ApiRequest,
+    ) -> Result<(ParticipantIdentity, Option<crate::members::MemberId>)> {
         if is_member_session(&request.token) {
             let session = self.participating_member(&request.token)?;
             let Some(team_id) = session.team_id else {
                 bail!(409, "team_not_chosen" => "Choose the team to play for.");
             };
             let team = self.store.team(&team_id)?;
-            return self.admit(team, DivisionActor::Human, request);
+            return Ok((
+                self.admit(team, DivisionActor::Human, request)?,
+                Some(session.id),
+            ));
         }
         if exchanges_session(request) {
             let (team, actor) = self.store.authenticate_actor(&request.token)?;
             self.assert_key_accepted(actor)?;
             self.assert_division_sign_in(&team, actor, request.body.as_ref())?;
-            return Ok(ParticipantIdentity {
-                team,
-                actor,
-                read_only: true,
-            });
+            return Ok((
+                ParticipantIdentity {
+                    team,
+                    actor,
+                    read_only: true,
+                },
+                None,
+            ));
         }
         let login_key = match self.portal_sessions.open(&request.token, self.now()) {
             PortalSession::Active { login_key } => login_key,
@@ -149,15 +155,12 @@ impl HostingDomain {
             }
         };
         if login_key.starts_with("seat_") {
-            return self.admit(
-                self.seat_team(&request.token)?,
-                DivisionActor::Human,
-                request,
-            );
+            let (team, member) = self.seat_team(&request.token)?;
+            return Ok((self.admit(team, DivisionActor::Human, request)?, member));
         }
         let (team, actor) = self.store.authenticate_actor(&login_key)?;
         self.assert_key_accepted(actor)?;
-        self.admit(team, actor, request)
+        Ok((self.admit(team, actor, request)?, None))
     }
 
     /// An AI agent has a key of its own, which nobody signs in with as a person.
