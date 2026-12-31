@@ -11,22 +11,13 @@ use super::{MANIFEST_NAME, PLATFORM_VERSION};
 use crate::io_fault;
 
 const ID: &str = "com.example.starter";
-const PROBLEM: &str = "problems/challenges/hello-world";
-pub(super) const FIRST_PROBLEM: &str = "hello-world";
+pub(super) const FIRST_PROBLEM: &str = "first-secret";
 
-/// Where a new pack's problem can run: provider and engine, the artifact, and its first content.
-const STARTERS: [(&str, &str, &str); 4] = [
+const STARTERS: [(&str, &str, &str); 5] = [
     (
         "aws/cloudformation",
         "template.yaml",
-        "AWSTemplateFormatVersion: '2010-09-09'\n\
-         Description: Starter deploy body. Replace the resources with your problem.\n\
-         # An event gives these to every stack. Keep them, and use NamePrefix in the names of resources.\n\
-         Parameters:\n\
-         \x20 NamePrefix: { Type: String }\n\
-         \x20 TenkaCloudAccountId: { Type: String }\n\
-         \x20 ExternalId: { Type: String, NoEcho: true }\n\
-         Resources: {}\n",
+        include_str!("example/template.yaml"),
     ),
     (
         "gcp/infra-manager",
@@ -48,14 +39,25 @@ const STARTERS: [(&str, &str, &str); 4] = [
          name: hello-world\n\
          components: []\n",
     ),
+    (
+        "docker/compose",
+        "local/docker-compose.yml",
+        include_str!("coffee/compose.yaml"),
+    ),
 ];
 
 /// What [`create_pack`] can start from. The first is the usual one.
-pub const RUNTIMES: [&str; 4] = [STARTERS[0].0, STARTERS[1].0, STARTERS[2].0, STARTERS[3].0];
+pub const RUNTIMES: [&str; 5] = [
+    STARTERS[0].0,
+    STARTERS[1].0,
+    STARTERS[2].0,
+    STARTERS[3].0,
+    STARTERS[4].0,
+];
 
 /// A problem whose flag its stack puts into an output, with tests of its scoring.
 pub(super) const EXAMPLE_METADATA: &str = include_str!("example/metadata.json");
-pub(super) const EXAMPLE_FLAG: &str = "TENKA{golden-reference-flag}";
+pub(super) const EXAMPLE_FLAG: &str = "TC{${FlagSeed}}";
 const EXAMPLE: [(&str, &str); 3] = [
     ("metadata.json", EXAMPLE_METADATA),
     ("template.yaml", include_str!("example/template.yaml")),
@@ -85,7 +87,7 @@ pub fn create_pack(directory: &Path, runtime: &str) -> Result<Vec<String>> {
         "requiredRuntimes": [{ "provider": provider, "engine": engine }],
     });
     let metadata = json!({
-        "id": FIRST_PROBLEM,
+        "id": "hello-world",
         "title": "Hello World",
         "category": "challenges",
         "description": "A starter problem. Replace this with your own challenge.",
@@ -95,23 +97,53 @@ pub fn create_pack(directory: &Path, runtime: &str) -> Result<Vec<String>> {
         .replace("{id}", ID)
         .replace("{runtime}", runtime)
         .replace("{artifact}", artifact);
-    let [manifest, metadata] = [text(&manifest)?, text(&metadata)?];
-    let files = [
-        (MANIFEST_NAME, manifest.as_str()),
-        ("README.md", &readme),
-        (&format!("{PROBLEM}/metadata.json"), &metadata),
-        (&format!("{PROBLEM}/{artifact}"), body),
+    let manifest = text(&manifest)?;
+    let mut files = vec![
+        (MANIFEST_NAME.to_owned(), manifest.as_str()),
+        ("README.md".into(), &readme),
+        ("AGENTS.md".into(), include_str!("author.md")),
+        ("CLAUDE.md".into(), "@AGENTS.md\n"),
     ];
+    let metadata = text(&metadata)?;
+    let other = [("metadata.json", metadata.as_str()), (*artifact, *body)];
+    let (id, problem): (_, &[(&str, &str)]) = match *runtime {
+        "aws/cloudformation" => (FIRST_PROBLEM, &EXAMPLE),
+        "docker/compose" => (
+            "free-coffee",
+            &[
+                ("metadata.json", include_str!("coffee/metadata.json")),
+                (*artifact, *body),
+                ("local/Dockerfile", include_str!("coffee/Dockerfile")),
+                ("local/app/server.mjs", include_str!("coffee/server.mjs")),
+                ("tests/verify.json", include_str!("coffee/verify.json")),
+            ],
+        ),
+        _ => ("hello-world", &other),
+    };
+    for (file, contents) in problem {
+        files.push((format!("problems/challenges/{id}/{file}"), contents));
+    }
     write_new(directory, &files)
 }
 
-/// Writes a problem that is scored by a flag into a new or empty directory, for its author to
-/// make their own, and returns its files.
 pub fn create_example(directory: &Path) -> Result<Vec<String>> {
-    write_new(directory, &EXAMPLE)
+    let id = directory
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    if !(3..=32).contains(&id.len()) || !tenkacloud_core::ports::valid_problem_id(id) {
+        fail!(
+            "Use a directory name of 3 to 32 lowercase letters, digits or hyphens starting with a letter or digit."
+        );
+    }
+    let example = EXAMPLE.map(|(name, data)| (name, data.replace(FIRST_PROBLEM, id)));
+    let files = example
+        .each_ref()
+        .map(|(name, data)| (name.to_string(), data.as_str()));
+    write_new(directory, &files)
 }
 
-fn write_new(directory: &Path, files: &[(&str, &str)]) -> Result<Vec<String>> {
+fn write_new(directory: &Path, files: &[(String, &str)]) -> Result<Vec<String>> {
     fs::create_dir_all(directory).map_err(io_fault("create", directory))?;
     let mut entries = fs::read_dir(directory).map_err(io_fault("list", directory))?;
     if entries.next().is_some() {

@@ -593,7 +593,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             });
             view!{<article class="card stack play-hero"><h2>{t.at(result_title)}</h2><strong>{score}</strong>
                 {if result.active {view!{<p>{t.at("solo.cleaning")}</p>}.into_any()}
-                    else{view!{<div class="stack s"><p>{t.at("solo.cleaned")}</p>{next}{again}</div>}.into_any()}}
+                    else{view!{<div class="stack s"><p>{t.at("solo.cleaned")}</p><div class="row">{next}{again}{result.solved.then(||view!{<crate::author::CreateLink />})}</div></div>}.into_any()}}
             </article>}.into_any()
         } else {
             featured.clone().map(|p| card(p, true)).into_any()
@@ -624,6 +624,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
         view!{<div class="stack">
             {has_hero.then(||view!{<h2>{t.at(label)}</h2>})}{active_missing}{hero}
             {active.map(|_|view!{<div><Button kind=Kind::Plain off=busy press=end_current>{t.at("solo.end")}</Button></div>})}
+            {(!showing_result).then(||view!{<crate::author::Invitation />})}
             {has_more.then(||view!{<h2>{t.at("solo.all")}</h2><div class="cards">{rest}{left}</div>})}
             {(!has_hero && !has_more).then(||view!{<p>{t.at("solo.empty")}</p>})}
         </div>}.into_any()

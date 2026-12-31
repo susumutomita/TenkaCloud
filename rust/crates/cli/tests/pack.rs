@@ -93,7 +93,7 @@ fn an_author_tests_the_scoring_of_a_problem_of_their_own() {
     assert_eq!((code, printed.contains("tests/flag.json")), (0, true));
     assert_eq!(pack(home, &["example", own]).0, 2);
     let (code, printed, _) = pack(home, &["test", "my-pack"]);
-    assert_eq!((code, printed.contains("Passed: 2. Failed: 0.")), (0, true));
+    assert_eq!((code, printed.contains("Passed: 4. Failed: 0.")), (0, true));
     let (code, printed, _) = pack(home, &["verify-tutorial", "my-pack"]);
     assert_eq!(
         (code, printed.contains("mine/metadata.json:title")),
@@ -114,19 +114,18 @@ fn an_author_tests_the_scoring_of_a_problem_of_their_own() {
     let found: Value = serde_json::from_str(&printed).unwrap();
     assert_eq!(
         (code, &found["passed"], &found["failed"]),
-        (1, &json!(1), &json!(1))
+        (1, &json!(3), &json!(1))
     );
     assert_eq!(found["results"][0]["score"], "success");
     change(
         "metadata.json",
         &[
-            ("golden-basic-find-the-flag", "mine"),
-            ("Find the flag", "Mine"),
-            ("Flag-scored golden problem", "Mine"),
-            ("Inspect the stack", "Look at the"),
+            ("はじめての問題", "Mine"),
+            ("SSM パラメータ", "Mine"),
+            ("Systems Manager", "Look at the"),
         ],
     );
-    change("template.yaml", &[("golden-reference-flag", "mine")]);
+    change("template.yaml", &[("TC{${FlagSeed}}", "MINE{${FlagSeed}}")]);
     let (code, printed, _) = pack(home, &["verify-tutorial", "my-pack"]);
     assert_eq!(
         (
@@ -174,7 +173,7 @@ fn a_trial_begins_only_with_a_problem_and_an_account() {
     let home = tempfile::tempdir().unwrap();
     let home = home.path();
     assert_eq!(pack(home, &["init", "my-pack"]).0, 0);
-    let problem = "my-pack/problems/challenges/hello-world";
+    let problem = "my-pack/problems/challenges/first-secret";
     for command in ["deploy", "destroy"] {
         let refused = |arguments: &[&str]| {
             let (code, printed, reason) = pack(home, &[&[command], arguments].concat());
@@ -230,7 +229,7 @@ fn the_manual_lists_the_commands_the_codes_and_the_fields_as_they_are() {
 
     assert_eq!(pack(home, &["init", "my-pack"]).0, 0);
     let manifest = home.join("my-pack/tenkacloud-pack.json");
-    let problem = home.join("my-pack/problems/challenges/hello-world/metadata.json");
+    let problem = home.join("my-pack/problems/challenges/first-secret/metadata.json");
     let mut metadata: Value = serde_json::from_slice(&fs::read(&problem).unwrap()).unwrap();
     metadata["instructions"] = "Read the output and submit the flag.".into();
     metadata["scoring"] = json!({"kind":"flag","flagOutputKey":"Flag","points":100});
@@ -324,4 +323,30 @@ fn validates_plain_catalogs_and_collects_docker_failures() {
     ] {
         assert!(codes.iter().any(|code| **code == expected), "{result}");
     }
+}
+
+#[test]
+fn playable_starters_pass_both_checks_before_any_edits() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    for (dir, runtime) in [
+        ("first", "aws/cloudformation"),
+        ("coffee", "docker/compose"),
+    ] {
+        assert_eq!(pack(home, &["init", dir, "--runtime", runtime]).0, 0);
+        for check in ["validate", "test"] {
+            let (status, out, err) = pack(home, &[check, dir]);
+            assert_eq!(status, 0, "{out} {err}");
+        }
+        assert_eq!(
+            fs::read_to_string(home.join(dir).join("CLAUDE.md")).unwrap(),
+            "@AGENTS.md\n"
+        );
+    }
+    assert_eq!(
+        pack(home, &["schema"]).1,
+        tenkacloud_catalog::METADATA_SCHEMA
+    );
+    assert_eq!(pack(home, &["example", "Bad_ID"]).0, 2);
+    assert!(!home.join("Bad_ID").exists());
 }

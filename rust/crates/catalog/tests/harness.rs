@@ -20,6 +20,15 @@ fn pack() -> (TempDir, PathBuf) {
     create_pack(root.path(), RUNTIMES[0]).unwrap();
     let own = root.path().join(OWN);
     create_example(&own).unwrap();
+    // Keep the harness focused on the added problem, including the no-tests case.
+    fs::remove_dir_all(root.path().join("problems/challenges/first-secret/tests")).unwrap();
+    edit_json(
+        root.path()
+            .join("problems/challenges/first-secret/metadata.json"),
+        |metadata| {
+            metadata.as_object_mut().unwrap().remove("scoring");
+        },
+    );
     (root, own)
 }
 
@@ -254,7 +263,7 @@ fn finish(own: &Path) {
         metadata["scoring"]["hints"][0]["content"] = json!("Look at the outputs.");
     });
     let template = fs::read_to_string(own.join("template.yaml")).unwrap();
-    let template = template.replace("golden-reference-flag", "my-own-flag");
+    let template = template.replace("TC{${FlagSeed}}", "MY{${FlagSeed}}");
     fs::write(own.join("template.yaml"), template).unwrap();
 }
 
@@ -266,13 +275,10 @@ fn the_tutorial_ends_with_a_problem_of_ones_own() {
 
     let (root, own) = pack();
     let metadata = format!("{OWN}/metadata.json");
-    let places = [
-        "id",
-        "id",
-        "title",
-        "description",
-        "scoring.hints[0].content",
-    ];
+    edit_json(own.join("metadata.json"), |m| {
+        m["id"] = json!("first-secret-copy")
+    });
+    let places = ["id", "title", "description", "scoring.hints[0].content"];
     let mut copied: Vec<String> = places.map(|path| format!("{metadata}:{path}")).to_vec();
     copied.push(format!("{OWN}/template.yaml"));
     assert_eq!(verify(root.path()), Err(copied));
@@ -301,7 +307,7 @@ fn the_tutorial_ends_with_a_problem_of_ones_own() {
         &|metadata| metadata["scoring"]["flagOutputKey"] = json!("Other"),
         &format!("{OWN}/template.yaml:Outputs"),
     );
-    fs::remove_dir_all(root.path().join("problems/challenges/hello-world")).unwrap();
+    fs::remove_dir_all(root.path().join("problems/challenges/first-secret")).unwrap();
     assert_eq!(verify(root.path()), Err(vec!["problems".to_owned(); 2]));
     fs::write(root.path().join("tenkacloud-pack.json"), "{}").unwrap();
     assert!(verify(root.path()).unwrap_err()[0].starts_with("tenkacloud-pack.json"));

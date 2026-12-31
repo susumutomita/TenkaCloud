@@ -1,0 +1,61 @@
+[
+  {
+    "name": "Accept the local verifier contract",
+    "metadata": {
+      "id": "free-coffee",
+      "title": "コーヒー引換券",
+      "category": "challenges",
+      "difficulty": 1,
+      "estimatedDuration": "5 分",
+      "shortDescription": "コーヒーを受け取り、レシートを確認しよう。",
+      "description": "カフェの引換券を使ってレシートを確認します。",
+      "instructions": "カフェから引換券が届きました。環境を開き、Web で「コーヒーを受け取る」を押してください。レシートの TC{…} をそのまま提出してください。",
+      "i18n": {
+        "en": {
+          "name": "Coffee voucher",
+          "shortDescription": "Redeem a coffee and check the receipt.",
+          "description": "Try the café voucher.",
+          "instructions": "You received a voucher. Open the lab and choose Redeem a coffee on the Web page. Submit the full TC{…} value from the receipt."
+        }
+      },
+      "runtime": {
+        "provider": "docker",
+        "engine": "compose",
+        "entry": "local/docker-compose.yml",
+        "challengeEndpoints": {
+          "Web": "http://127.0.0.1:18080"
+        },
+        "verifyUrl": "http://127.0.0.1:18081/verify",
+        "secretEnv": ["FLAG_SEED"]
+      },
+      "scoring": {
+        "kind": "verify",
+        "points": 100,
+        "wrongAnswerPenalty": 5
+      },
+      "exposedPorts": [
+        {
+          "port": 18080,
+          "name": "Web"
+        },
+        {
+          "port": 18081,
+          "name": "/verify"
+        }
+      ]
+    },
+    "runtime": {
+      "provider": "docker",
+      "engine": "compose",
+      "entry": "local/docker-compose.yml",
+      "challengeEndpoints": {
+        "Web": "http://127.0.0.1:18080"
+      },
+      "verifyUrl": "http://127.0.0.1:18081/verify",
+      "secretEnv": ["FLAG_SEED"]
+    },
+    "expected": {
+      "valid": true
+    }
+  }
+]

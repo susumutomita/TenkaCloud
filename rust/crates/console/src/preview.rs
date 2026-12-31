@@ -345,7 +345,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
         let rows = rows.map(card).collect_view();
         view! {
             {(hero.is_none() && excluded.is_empty()).then(||view!{<p>{t.at("solo.empty")}</p>})}
-            {hero}<div class="cards">{rows}{excluded}</div>
+            {hero}<crate::author::Invitation /><div class="cards">{rows}{excluded}</div>
         }
         .into_any()
     };

@@ -192,7 +192,7 @@ fn a_misspelled_pack_category_is_neither_counted_nor_silently_ignored() {
     let pack = directory();
     tenkacloud_catalog::create_pack(pack.path(), tenkacloud_catalog::RUNTIMES[0]).unwrap();
     let problems = pack.path().join("problems");
-    let normal = problems.join("challenges/hello-world");
+    let normal = problems.join("challenges/first-secret");
     support::edit_json(normal.join("metadata.json"), |m| {
         m["instructions"] = "Submit the flag.".into()
     });
@@ -200,7 +200,7 @@ fn a_misspelled_pack_category_is_neither_counted_nor_silently_ignored() {
     support::copy(&normal, &other);
     support::edit_json(other.join("metadata.json"), |m| m["id"] = "other".into());
     let report = tenkacloud_catalog::inspect_catalog(pack.path(), |_, _| Ok(vec![])).unwrap();
-    assert_eq!(report.problem_ids, ["hello-world"]);
+    assert_eq!(report.problem_ids, ["first-secret"]);
     assert_eq!(report.findings.len(), 1);
     let finding = &report.findings[0];
     assert_eq!(finding.code, "PACK_PROBLEM_CATEGORY_INVALID");

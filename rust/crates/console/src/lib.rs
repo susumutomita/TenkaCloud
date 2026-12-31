@@ -17,6 +17,7 @@ mod login;
 mod members;
 mod model;
 use tenkacloud_ui::next;
+mod author;
 mod preview;
 mod problems;
 mod purpose;
