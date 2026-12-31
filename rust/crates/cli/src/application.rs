@@ -63,12 +63,19 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
         .try_for_each(SimulatorSettings::preflight)?;
     let named = options.catalog.as_deref();
     let catalogs = Catalogs::select(&installation.home, assets.catalog, named)?;
+    let updates = options.public.is_none()
+        && options.console_appliance.is_none()
+        && std::env::var_os("TENKACLOUD_NO_UPDATE_CHECK").is_none();
+    if updates {
+        let _ = crate::updates::upgrade::offer(&options.data_directory, crate::command::RELEASE);
+    }
     manage(&options.data_directory, async |lifecycle| {
         let application = Application {
             options,
             assets,
             catalogs: &catalogs,
             lifecycle,
+            updates,
             platform: Rc::new(LocalPlatform),
         };
         application.run(&connections).await
@@ -81,6 +88,7 @@ struct Application<'a> {
     assets: &'a Assets,
     catalogs: &'a Catalogs,
     lifecycle: &'a Lifecycle,
+    updates: bool,
     platform: Rc<dyn Platform>,
 }
 
@@ -234,11 +242,8 @@ impl Application<'_> {
             })
         });
         let host = Rc::new(host.await?);
-        if options.public.is_none()
-            && options.console_appliance.is_none()
-            && std::env::var_os("TENKACLOUD_NO_UPDATE_CHECK").is_none()
-        {
-            host.check_update(crate::command::RELEASE);
+        if self.updates {
+            host.check_update(crate::command::RELEASE, self.lifecycle.directory());
         }
         let served = self.serve(&host, connections, stop).await;
         let stopped = host.stop(true).await;

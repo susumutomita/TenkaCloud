@@ -476,9 +476,9 @@ impl LocalHost {
         Ok(())
     }
 
-    pub(crate) fn check_update(&self, release: &'static str) {
+    pub(crate) fn check_update(&self, release: &'static str, data: &std::path::Path) {
         if let Some(admin) = &self.running.borrow().admin {
-            admin.check_update(release);
+            admin.check_update(release, data);
         }
     }
 
