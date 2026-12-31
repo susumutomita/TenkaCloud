@@ -13,7 +13,7 @@ title: "問題を作る"
 | 問題で使うもの | 作るもの | 確かめる方法 |
 | --- | --- | --- |
 | AWS、Google Cloud、Azure、さくらのクラウド | [問題パック](#scaffold) | `tenkacloud pack validate` |
-| Docker | [カタログの中のディレクトリ](#docker-problem)。問題パックでは Docker を使えない | `make catalog-download` |
+| Docker | [カタログの中のディレクトリ](#docker-problem)。問題パックでは Docker を使えない | `tenkacloud pack validate` |
 | すでにあるアプリケーション | [アプリケーションをそのまま使う](#own-application) | 自分の PC で起動する |
 
 `tenkacloud` は、`make local-build` の後にできる `rust/target/local/tenkacloud` か、[単一の実行ファイル](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#単一の実行ファイル)です。
@@ -26,6 +26,10 @@ tenkacloud pack example ./my-pack/problems/challenges/my-problem
 ```
 
 1 つ目のコマンドは、空の AWS の問題が 1 つ入ったパックを作ります。2 つ目は、flag で解く問題と、その得点のテストを加えます。問題に `id` を付け、ディレクトリも同じ名前にしてください。
+
+各問題の `metadata.json` に、目標、最初の手順、提出するものを `instructions` として必ず書きます。見本の `id` を `my-problem` に合わせます。空の `hello-world` を使わない場合はそのフォルダーをパックの外に移します。使う場合は手順と採点方法を加えてください。
+
+起動と `pack validate` は同じ検査を行います。表示された相対パスと項目を直して再確認してください。複数の取得元で ID が重なる場合は、表示された番号を取得元の順番と照合します。Docker など実行環境の有無は別に確認してください。
 
 | ファイル | 内容 |
 | --- | --- |
@@ -55,7 +59,7 @@ URL で採点する Battle は、チームが始めるまで得点が入らな�
 | `local/docker-compose.yml` | 環境 |
 | `README.md` と `README.ja.md` | 英語と日本語の説明。両方が必要 |
 
-`runtime` の `verifyUrl` は、答えが正しいかを決める、環境の中のページです。`challenges` の上のディレクトリを[取得元](/docs/operate/use-existing-pack/#catalog-source-schema)に書くと、`make catalog-download` で確かめられます。
+`runtime` の `verifyUrl` は、答えが正しいかを決める、環境の中のページです。 `challenges` または `battles` の親フォルダーを指定して `tenkacloud pack validate ./catalog` を実行します。各問題に `README.md` と `README.ja.md` を用意してください。マニフェストは不要です。
 
 <h2 id="write-the-text">問題文を書く</h2>
 

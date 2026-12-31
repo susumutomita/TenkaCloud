@@ -125,3 +125,64 @@ fn a_lock_left_by_an_interrupted_run_is_named_with_its_remedy() {
     assert!(remote.fetched.borrow().is_empty());
     assert!(lock.exists());
 }
+
+#[test]
+fn reports_all_relative_locations_without_metadata_values() {
+    let remote = Remote::writing(|root| {
+        let path = problem(root, "alpha");
+        fs::remove_file(path.join("README.ja.md")).unwrap();
+        support::edit_json(path.join("metadata.json"), |m| {
+            m["id"] = "different".into();
+            m["difficulty"] = "synthetic-private-value".into();
+        });
+    });
+    let (_, result) = import(&Fixture::new(), &git(&["catalog", "second"]), &remote);
+    let message = result.unwrap_err().to_string();
+    for expected in [
+        "PROBLEM_ID_MISMATCH",
+        "PROBLEM_README_MISSING",
+        "PROBLEM_METADATA_INVALID",
+        "challenges/alpha/metadata.json:difficulty",
+        "Source 2 cannot be used",
+        "tenkacloud pack validate",
+    ] {
+        assert!(message.contains(expected), "{message}");
+    }
+    assert!(!message.contains("synthetic-private-value"));
+    assert!(!message.contains(".incoming-"));
+}
+
+#[test]
+fn conflicts_identify_both_sources() {
+    let remote = Remote::writing(|root| {
+        problem(root, "repeated");
+    });
+    let (_, result) = import(&Fixture::new(), &git(&["one", "two"]), &remote);
+    let message = result.unwrap_err().to_string();
+    assert!(
+        message.contains("PROBLEM_ID_TAKEN") && message.contains("Sources 1 and 2"),
+        "{message}"
+    );
+}
+
+#[test]
+fn author_checks_report_missing_instructions_and_offer_rejections() {
+    let root = directory();
+    let path = problem(root.path(), "alpha");
+    let inspect = || {
+        tenkacloud_catalog::inspect_catalog(root.path(), |_| {
+            Ok(vec![tenkacloud_catalog::Finding {
+                code: "PROBLEM_NOT_OFFERED",
+                file: "challenges/alpha/metadata.json".into(),
+                path: "scoring".into(),
+                message: "check scoring".into(),
+            }])
+        })
+        .unwrap()
+    };
+    assert_eq!(inspect().findings[0].code, "PROBLEM_INSTRUCTIONS_MISSING");
+    support::edit_json(path.join("metadata.json"), |m| {
+        m["instructions"] = "Submit the flag.".into()
+    });
+    assert_eq!(inspect().findings[0].code, "PROBLEM_NOT_OFFERED");
+}

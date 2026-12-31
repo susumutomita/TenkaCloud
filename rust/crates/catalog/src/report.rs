@@ -22,6 +22,12 @@ pub fn import_catalog(
                 let identity = Value::Object(source_identity(&source));
                 format!("Source {number} (selected catalog): {identity}. {advice}")
             }
+            AcquisitionError::Problems(mut groups) => {
+                for (_, findings) in &mut groups {
+                    crate::schema::for_display(findings);
+                }
+                AcquisitionError::Problems(groups).to_string()
+            }
             AcquisitionError::Other(_) => advice.to_owned(),
         };
         Fault::Internal(format!(

@@ -45,7 +45,7 @@ impl Catalogs {
                 } else {
                     Selection::read(path)?
                 };
-                import_catalog(|| store.download(&selection), log)?;
+                import_catalog(|| store.download_for_host(&selection, check_offers), log)?;
             }
         }
         let retained = match provided {
@@ -103,4 +103,88 @@ impl WebFiles for WithProblems {
     fn packed(&self, path: &str) -> Option<&'static [u8]> {
         self.pages.packed(path)
     }
+}
+
+/// Validate definitions offline. Never forward parser output, template data or tool stderr.
+pub(crate) fn check_offers(snapshot: &Snapshot) -> Result<Vec<tenkacloud_catalog::Finding>> {
+    use tenkacloud_catalog::{Finding, read_metadata};
+    use tenkacloud_cloud::{Features, stack_offer};
+    let sources = std::slice::from_ref(snapshot);
+    let features = Features {
+        amazon: true,
+        other_clouds: true,
+        ..Features::default()
+    };
+    let cloud = stack_offer(sources, &features)?;
+    let (docker, mut omitted) = tenkacloud_docker::docker_offer(sources)?;
+    let (battles, others) = tenkacloud_battle::coordination_catalog(sources)?;
+    omitted.extend(cloud.left_out);
+    omitted.extend(others);
+    let offered = cloud.problems.iter().chain(&docker).chain(&battles);
+    let ids: std::collections::HashSet<_> = offered.map(|p| p.problem_id.as_str()).collect();
+    let mut findings = Vec::new();
+    for directory in problem_directories(&snapshot.problem_root)? {
+        let id = directory.file_name().unwrap_or_default().to_string_lossy();
+        if ids.contains(id.as_ref()) {
+            continue;
+        }
+        let metadata = read_metadata(&directory)?;
+        let reason = omitted
+            .iter()
+            .find(|p| p.problem_id == id)
+            .map_or("", |p| p.reason.as_str());
+        let (path, message) =
+            if reason.starts_with("its Azure template is written in Bicep, and there is no ") {
+                continue;
+            } else if reason.starts_with("its catalog may not run code here") {
+                // Execution permission belongs to the host. Validation never grants it.
+                if directory.join("coordination/plugin.js").is_file() {
+                    continue;
+                }
+                (
+                    "interTeamCoordination.plugin",
+                    "build coordination/plugin.js for the battle",
+                )
+            } else if reason == "it declares no scoring" {
+                (
+                    "scoring",
+                    "declare a supported scoring kind and its required fields",
+                )
+            } else if reason.starts_with("scoring") || reason.starts_with("its scoring") {
+                (
+                    "scoring",
+                    "check scoring kind, points, outputs and hints against the runtime",
+                )
+            } else if metadata
+                .get("runtime")
+                .and_then(|r| r.get("provider"))
+                .and_then(|v| v.as_str())
+                == Some("docker")
+            {
+                (
+                    "runtime",
+                    "check the Compose file, loopback endpoints and verify or multi-verify scoring",
+                )
+            } else if reason.is_empty() {
+                (
+                    "runtime",
+                    "choose a supported runtime and matching scoring kind",
+                )
+            } else {
+                (
+                    "runtime.entry",
+                    "check the deployment template, required parameters and runtime settings",
+                )
+            };
+        let file = directory
+            .strip_prefix(&snapshot.directory)
+            .map_err(|_| tenkacloud_core::error::Fault::internal("Invalid catalog path"))?;
+        findings.push(Finding {
+            file: file.join("metadata.json").display().to_string(),
+            code: "PROBLEM_NOT_OFFERED",
+            path: path.into(),
+            message: message.into(),
+        });
+    }
+    Ok(findings)
 }

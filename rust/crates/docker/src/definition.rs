@@ -152,13 +152,25 @@ fn catalog_problem(directory: &Path, source: Option<&Snapshot>) -> Result<Option
 }
 
 /// Every container exercise below `roots`.
-fn catalog(roots: &[(&Path, Option<&Snapshot>)]) -> Result<Vec<Problem>> {
+fn catalog(
+    roots: &[(&Path, Option<&Snapshot>)],
+    mut rejected: Option<&mut Vec<LeftOut>>,
+) -> Result<Vec<Problem>> {
     let mut problems: Vec<Problem> = Vec::new();
     let mut ids = HashSet::new();
     for (root, source) in roots {
         for directory in problem_directories(root)? {
-            let Some(problem) = catalog_problem(&directory, *source)? else {
-                continue;
+            let problem = match catalog_problem(&directory, *source) {
+                Ok(Some(problem)) => problem,
+                Ok(None) => continue,
+                Err(error) => {
+                    let Some(left_out) = rejected.as_deref_mut() else {
+                        return Err(error);
+                    };
+                    let id = directory.file_name().unwrap_or_default().to_string_lossy();
+                    left_out.push(LeftOut::new(&id, &error));
+                    continue;
+                }
             };
             if !ids.insert(problem.problem_id.clone()) {
                 fail!("Duplicate local problem ID: {}", problem.problem_id);
@@ -207,13 +219,26 @@ pub fn unavailable_docker(snapshots: &[Snapshot]) -> Result<Vec<LeftOut>> {
 pub fn docker_catalog(snapshots: &[Snapshot]) -> Result<Vec<Problem>> {
     let snapshots = snapshots.iter();
     let roots = snapshots.map(|source| (&*source.problem_root, Some(source)));
-    catalog(&roots.collect::<Vec<_>>())
+    catalog(&roots.collect::<Vec<_>>(), None)
+}
+
+/// Keep each broken Compose exercise separate from the exercises that can run.
+pub fn docker_offer(snapshots: &[Snapshot]) -> Result<(Vec<Problem>, Vec<LeftOut>)> {
+    let roots = snapshots
+        .iter()
+        .map(|source| (&*source.problem_root, Some(source)));
+    let mut rejected = Vec::new();
+    let problems = catalog(&roots.collect::<Vec<_>>(), Some(&mut rejected))?;
+    Ok((problems, rejected))
 }
 
 /// The exercises of plain catalog directories, which no digest pins.
 #[cfg(test)]
 pub(crate) fn docker_catalog_at(roots: &[PathBuf]) -> Result<Vec<Problem>> {
-    catalog(&roots.iter().map(|root| (&**root, None)).collect::<Vec<_>>())
+    catalog(
+        &roots.iter().map(|root| (&**root, None)).collect::<Vec<_>>(),
+        None,
+    )
 }
 
 impl DockerDefinition {

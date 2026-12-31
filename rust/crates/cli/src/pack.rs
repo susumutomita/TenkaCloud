@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use tenkacloud_catalog::{
-    Finding, RUNTIMES, create_example, create_pack, inspect_pack, published_digest, test_pack,
+    Finding, RUNTIMES, create_example, create_pack, inspect_catalog, published_digest, test_pack,
     verify_tutorial,
 };
 use tenkacloud_cloud::{Trial, TrialAccount};
@@ -260,7 +260,11 @@ fn trials(
 
 fn validate(directory: &Path, options: &[String]) -> Result<ExitCode> {
     let json = Arguments::parse(options, &[], &["json"])?.flag("json");
-    let inspection = inspect_pack(directory)?;
+    let inspection = inspect_catalog(directory, crate::catalogs::check_offers).map_err(|_| {
+        tenkacloud_core::error::Fault::internal(
+            "Cannot inspect this directory. Check access and catalog files.",
+        )
+    })?;
     let (findings, problem_ids) = (&inspection.findings, &inspection.problem_ids);
     if json {
         let (id, version) = inspection.edition().unzip();
@@ -269,7 +273,7 @@ fn validate(directory: &Path, options: &[String]) -> Result<ExitCode> {
             "ok": findings.is_empty(),
             "packId": id,
             "packVersion": version,
-            "contentDigest": digest.transpose()?,
+            "contentDigest": digest.transpose().map_err(|_| tenkacloud_core::error::Fault::internal("Cannot compute the catalog digest. Check file access."))?,
             "problemIds": problem_ids,
             "diagnostics": diagnostics(findings),
         });

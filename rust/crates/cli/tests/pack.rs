@@ -37,8 +37,23 @@ fn an_author_creates_a_pack_and_finds_what_they_broke() {
     let created = fs::read_to_string(&manifest).unwrap();
     assert!(created.contains("infra-manager"));
 
+    let (code, invalid) = report(home);
+    assert_eq!(code, 1);
+    assert_eq!(
+        invalid["diagnostics"][0]["code"],
+        "PROBLEM_INSTRUCTIONS_MISSING"
+    );
+    let file = home.join("my-pack/problems/challenges/hello-world/metadata.json");
+    let mut metadata: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    metadata["instructions"] = "Read the output and submit the flag.".into();
+    metadata["scoring"] = json!({"kind":"flag","flagOutputKey":"Flag","points":100});
+    fs::write(file, metadata.to_string()).unwrap();
     let (code, printed, _) = pack(home, &["validate", "my-pack"]);
-    assert_eq!((code, printed.contains("hello-world")), (0, true));
+    assert_eq!(
+        (code, printed.contains("hello-world")),
+        (0, true),
+        "{printed}"
+    );
     let (code, mut valid) = report(home);
     let digest = valid["contentDigest"].take();
     assert_eq!(digest.as_str().unwrap().len(), 64);
@@ -197,7 +212,12 @@ fn the_manual_lists_the_commands_the_codes_and_the_fields_as_they_are() {
         assert_eq!(usage.split(' ').nth(2), Some(name.as_str()));
     }
 
-    let validator = include_str!("../../catalog/src/pack/mod.rs");
+    let validator = concat!(
+        include_str!("../../catalog/src/pack/mod.rs"),
+        include_str!("../../catalog/src/schema.rs"),
+        include_str!("../../catalog/src/acquire.rs"),
+        include_str!("../src/catalogs.rs"),
+    );
     let codes = Regex::new(r#""((?:PACK|PROBLEM|RUNTIME)_[A-Z_]+)""#).unwrap();
     let codes: BTreeSet<_> = codes
         .captures_iter(validator)
@@ -210,6 +230,11 @@ fn the_manual_lists_the_commands_the_codes_and_the_fields_as_they_are() {
 
     assert_eq!(pack(home, &["init", "my-pack"]).0, 0);
     let manifest = home.join("my-pack/tenkacloud-pack.json");
+    let problem = home.join("my-pack/problems/challenges/hello-world/metadata.json");
+    let mut metadata: Value = serde_json::from_slice(&fs::read(&problem).unwrap()).unwrap();
+    metadata["instructions"] = "Read the output and submit the flag.".into();
+    metadata["scoring"] = json!({"kind":"flag","flagOutputKey":"Flag","points":100});
+    fs::write(problem, metadata.to_string()).unwrap();
     let created: Value = serde_json::from_str(&fs::read_to_string(&manifest).unwrap()).unwrap();
     let found = |changed: &Value| {
         fs::write(&manifest, changed.to_string()).unwrap();
@@ -234,4 +259,41 @@ fn the_manual_lists_the_commands_the_codes_and_the_fields_as_they_are() {
     }
     // Nothing that a new pack has is left out of the manual.
     assert_eq!(unknown, json!({}));
+}
+
+#[test]
+fn validates_plain_catalogs_and_collects_docker_failures() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/samples");
+    let folder = root.join("my-pack/challenges/sample-container");
+    fs::create_dir_all(&folder).unwrap();
+    let source = samples.join("challenges/sample-container");
+    for file in ["metadata.json", "README.md", "README.ja.md"] {
+        fs::copy(source.join(file), folder.join(file)).unwrap();
+    }
+    let (code, result) = report(root);
+    assert_eq!(code, 1);
+    assert_eq!(result["diagnostics"][0]["code"], "PROBLEM_NOT_OFFERED");
+    assert_eq!(
+        result["diagnostics"][0]["file"],
+        "challenges/sample-container/metadata.json"
+    );
+    assert!(result["packId"].is_null());
+    let file = folder.join("metadata.json");
+    let mut metadata: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    metadata["id"] = "wrong".into();
+    metadata["instructions"] = " ".into();
+    fs::write(file, metadata.to_string()).unwrap();
+    let (code, result) = report(root);
+    assert_eq!(code, 1);
+    let codes: Vec<_> = result["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| &item["code"])
+        .collect();
+    for expected in ["PROBLEM_ID_MISMATCH", "PROBLEM_INSTRUCTIONS_MISSING"] {
+        assert!(codes.iter().any(|code| **code == expected), "{result}");
+    }
 }

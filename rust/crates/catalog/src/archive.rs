@@ -61,7 +61,7 @@ impl CatalogStore {
                 }
                 self.keep(&tree, revision.digest())?;
             }
-            Ok(self.select(lock.sources)?)
+            self.select(lock.sources)
         })
     }
 }
