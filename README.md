@@ -28,9 +28,25 @@ People learn by doing, and the results show up as scores.
 
 TenkaCloud is an open-source platform for hands-on cloud competitions, from GameDay-style team battles to CTF-style challenges. It is written in Rust and runs as one executable, on your own PC or in the cloud.
 
-**Invited to an event?** You only need the URL and the team key from your organizer.
+## Where to host an event
 
-## Quickstart
+| Where | What is good about it | You need | Cost of a month without events | Tried so far |
+| --- | --- | --- | --- | --- |
+| **Your PC** | You can start without any account | A PC with macOS or Linux | 0 | A whole event |
+| **[AWS](./docs/site/operate/deploy-paths/page.mdx#aws-lambda)** (Lambda) | No server, so it costs next to nothing while nobody uses it | Accounts at AWS and [Turso](https://docs.turso.tech/cli/installation) | Nearly 0 | An event of one team on real AWS |
+| **[Cloudflare](./docs/site/operate/deploy-paths/page.mdx#cloudflare-workers)** (Workers) | One account is enough, also for the database | A Cloudflare account | 0 ([free plan](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)) | A whole event in local tests. Not yet on real Cloudflare |
+| **[Google Cloud](./docs/site/operate/deploy-paths/page.mdx#shared-service-platforms)** (Cloud Run) | It comes with addresses, so you need no domain | Accounts at Google Cloud and Turso, Terraform, Docker | About 47 US dollars | A whole event in a local container. Not yet on real Google Cloud |
+| **[Azure](./docs/site/operate/deploy-paths/page.mdx#shared-service-platforms)** (Container Apps) | You can limit from which IP addresses organizers get in | Accounts at Azure and Turso, the Azure CLI, Docker | About 27 to 79 US dollars | A whole event in a local container. Not yet on real Azure |
+| **[Sakura Cloud](./docs/site/operate/deploy-paths/page.mdx#shared-service-platforms)** (server) | It runs at a provider in Japan | Accounts at Sakura Cloud and Turso, a domain | One server | A whole event in a local container. Not yet on real Sakura Cloud |
+| **[Your own server](./docs/site/operate/deploy-paths/page.mdx#shared-service-platforms)** (Linux) | You can use a server that you have | A Linux server, a Turso account, a domain | One server | A whole event in a local container. Not yet on a real server |
+
+Turso is a database service with a free plan to begin with. The costs are calculated from the list prices of December 2026.
+
+For problems that use AWS, you also [connect an AWS account for each team](./DEPLOYMENT_GUIDE.md), in which the problem's environment is created. Problems that use Docker run only in events on your PC.
+
+## Host on your PC
+
+![Start Hello World on your PC](./docs/assets/readme/local.en.gif)
 
 With [Homebrew](https://brew.sh), on macOS or Linux:
 
@@ -39,34 +55,35 @@ brew install susumutomita/tap/tenkacloud
 tenkacloud
 ```
 
-Your browser opens the organizer screen signed in. If it stays closed, open the private Organizer link in the terminal once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
-
-If it says `Cannot listen on 127.0.0.1:5175`, another program uses that port: start it with `tenkacloud start --participant-port 5176`.
-
-No AWS account is needed. [How to run the first event, and how to build it from the source](https://tenkacloud.com/docs/getting-started/)
+[How to run the first event](https://tenkacloud.com/docs/getting-started/)
 
 ## Host in the cloud
 
-Install what `make local` needs and the [command of Turso](https://docs.turso.tech/cli/installation), and sign in with the AWS CLI. On macOS start Docker too; on Linux install `musl-tools`. Then:
+![Review costs and open the organizer screen on simulated AWS](./docs/assets/readme/deploy.en.gif)
 
 ```bash
-git clone https://github.com/susumutomita/TenkaCloud.git
-cd TenkaCloud
-make deploy
+brew install susumutomita/tap/tenkacloud
+tenkacloud deploy aws
 ```
 
-The first time you sign in to Turso in the browser. It shows the AWS account and what it creates, asks once, and prints the two addresses and the organizer key. After you change problems or this checkout, `make deploy` again brings them there. `make destroy` deletes the service. With `make deploy TO=cloudflare` the same service runs on Cloudflare Workers, with its data in Cloudflare's own database D1. It then needs no Turso and is made to fit the [free plan](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan).
+For Cloudflare, use `tenkacloud deploy cloudflare`. Nothing is created in the cloud until you answer `y`.
 
-- **Back up the key file** that the first deployment names.
-- This is a **preview**. It has been set up and deleted in a real AWS account with Turso, and a small event of one team ran there. Cloudflare has not been tried.
-- The cloud services charge you for what you use.
+[Update, delete, and the steps for the other places](./docs/site/operate/deploy-paths/page.mdx)
 
-[Deployment guide](./DEPLOYMENT_GUIDE.md): AWS problems, sign-in, other clouds, backups and removal
+## Let an AI agent do it
+
+Paste this into Claude Code or Codex. To host on your PC, say "run TenkaCloud on my PC" instead.
+
+```text
+Read https://github.com/susumutomita/TenkaCloud/blob/main/docs/agent-setup.md and deploy TenkaCloud to my AWS account.
+```
 
 ## More
 
-- [Run an event](./docs/site/operate/run-an-event/page.mdx) · [Choose the problems](./docs/site/operate/use-existing-pack/page.mdx) · [Make your own](./docs/site/manual/problem-author/page.mdx)
-- [The single executable and the AWS Simulator](./docs/local-host.md) · [MCP server for AI agents](./docs/mcp.md) · [CTFd plugin](./integrations/ctfd/README.md)
-- [Architecture](./docs/architecture/README.md) · [Contributing](./CONTRIBUTING.md) · [Discussions](https://github.com/susumutomita/TenkaCloud/discussions)
+| You want to | Read |
+| --- | --- |
+| Host an event | [Run an event](./docs/site/operate/run-an-event/page.mdx) · [Choose the problems](./docs/site/operate/use-existing-pack/page.mdx) · [CTFd plugin](./integrations/ctfd/README.md) · [The single executable and the AWS Simulator](./docs/local-host.md) · [MCP server for AI agents](./docs/mcp.md) |
+| Make your own problem | [Make your own](./docs/site/manual/problem-author/page.mdx) |
+| Ask, or contribute | [Architecture](./docs/architecture/README.md) · [Contributing](./CONTRIBUTING.md) · [Discussions](https://github.com/susumutomita/TenkaCloud/discussions) |
 
 [Apache License 2.0](./LICENSE). TenkaCloud is an independent project and is not affiliated with, endorsed by or sponsored by Amazon Web Services, Inc.

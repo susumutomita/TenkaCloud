@@ -3,7 +3,7 @@
 Use `make local` to host on your computer. To host for one or many organizations, run the shared
 service on AWS Lambda or Cloudflare Workers with `make deploy`, or on Google Cloud, Azure, ECS or a
 machine of your own with `tenkacloud cloud serve`.
-The [README quickstart](./README.md#quickstart) covers installation and a first event.
+The [README installation guide](./README.md#host-on-your-pc) covers installation and a first event.
 
 ## Local hosting
 
