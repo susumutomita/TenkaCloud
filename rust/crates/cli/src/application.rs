@@ -68,17 +68,19 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
         let _ = crate::updates::upgrade::offer(&options.data_directory, crate::command::RELEASE);
     }
     manage(&options.data_directory, async |lifecycle| {
-        let plan = if matches!(
-            options.simulator,
-            SimulatorChoice::Managed { binary: None, .. }
-        ) {
-            Some(crate::routing::Plan::new(
+        let plan = match &options.simulator {
+            SimulatorChoice::Managed { binary: None, .. } => Some(crate::routing::Plan::new(
                 lifecycle.directory(),
                 &catalogs.editions,
                 assets::rust_simulator().is_some(),
-            )?)
-        } else {
-            None
+            )?),
+            SimulatorChoice::Managed {
+                binary: Some(_), ..
+            } => {
+                crate::routing::Plan::check_override(lifecycle.directory())?;
+                None
+            }
+            _ => None,
         };
         let application = Application {
             plan,

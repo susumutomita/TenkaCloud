@@ -32,7 +32,7 @@ fn assign(verified: &BTreeMap<String, String>, id: &str, digest: &str) -> Backen
 impl Plan {
     pub fn new(data: &Path, editions: &[Snapshot], dual: bool) -> Result<Self> {
         let verified: BTreeMap<String, String> = serde_json::from_str(VERIFIED)?;
-        let mut plan = Self::default();
+        let mut plan = Self::saved(data)?;
         for directory in stack_directories(editions)? {
             let id = directory
                 .file_name()
@@ -48,13 +48,6 @@ impl Plan {
             }
             plan.require(owner);
         }
-        let database = data.join("hosting.sqlite");
-        if has_database_state(&database)? {
-            let db = LocalDatabase::open_read_only(&database)?;
-            let retained = plan.retained(&db);
-            db.close()?;
-            retained?;
-        }
         if !dual && plan.owners.contains(&Backend::Rust) {
             fail!(
                 "Saved events need the Rust Simulator. Use a build carrying it. No simulator was started."
@@ -63,6 +56,27 @@ impl Plan {
         // The first connection also handles machine operations (Go only).
         plan.owners.sort_by_key(|owner| *owner == Backend::Rust);
         Ok(plan)
+    }
+
+    fn saved(data: &Path) -> Result<Self> {
+        let mut plan = Self::default();
+        let database = data.join("hosting.sqlite");
+        if has_database_state(&database)? {
+            let db = LocalDatabase::open_read_only(&database)?;
+            let retained = plan.retained(&db);
+            db.close()?;
+            retained?;
+        }
+        Ok(plan)
+    }
+
+    pub fn check_override(data: &Path) -> Result<()> {
+        if Self::saved(data)?.owners.contains(&Backend::Rust) {
+            fail!(
+                "Saved events need the Rust Simulator in simulator-rust. Restart without --simulator-binary or use a separate --data directory. No simulator was started."
+            );
+        }
+        Ok(())
     }
 
     fn require(&mut self, owner: Backend) {
@@ -134,9 +148,11 @@ mod tests {
     use super::*;
     #[test]
     fn restart_keeps_both_owners_even_with_no_new_problems() -> Result<()> {
-        let db = LocalDatabase::memory()?;
+        let directory = tempfile::tempdir().expect("data directory");
+        let root = directory.path();
+        Plan::check_override(root)?;
+        let db = LocalDatabase::open(&root.join("hosting.sqlite"))?;
         db.exec("CREATE TABLE host_jobs(body TEXT)")?;
-        let mut plan = Plan::default();
         for owner in [Backend::Go, Backend::Rust] {
             let mut definition = serde_json::json!({"kind":"cloudformation"});
             if owner == Backend::Rust {
@@ -151,10 +167,16 @@ mod tests {
                 "INSERT INTO host_jobs VALUES (?)",
                 tenkacloud_core::params![job.to_string()],
             )?;
+            if owner == Backend::Go {
+                Plan::check_override(root)?;
+            }
         }
-        plan.retained(&db)?;
+        db.close()?;
+        let error = Plan::check_override(root).expect_err("single binary cannot open both states");
+        assert!(error.to_string().contains("--simulator-binary"));
+        let plan = Plan::new(root, &[], true)?;
         assert_eq!(plan.owners, [Backend::Go, Backend::Rust]);
-        db.close()
+        Ok(())
     }
 
     #[test]
