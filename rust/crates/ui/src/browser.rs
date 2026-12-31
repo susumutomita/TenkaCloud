@@ -37,6 +37,11 @@ pub enum Kept {
 }
 
 impl Kept {
+    /// Each in-page preview has its own host. Its records must not outlive or cross tabs.
+    pub fn for_host(in_page: bool) -> Self {
+        if in_page { Self::Tab } else { Self::Always }
+    }
+
     fn storage(self) -> Option<web_sys::Storage> {
         match self {
             Self::Always => window()?.local_storage(),

@@ -58,6 +58,7 @@ const asked = new URLSearchParams(window.location.search);
 const spoken = asked.get("lang") ?? localStorage.getItem(LANGUAGE) ?? navigator.language;
 let language = spoken.startsWith("ja") ? "ja" : "en";
 let preview = false;
+const participantStorage = () => (preview ? sessionStorage : localStorage);
 let previewInfo = null;
 
 const words = () => TEXTS[language];
@@ -151,7 +152,7 @@ function open(address) {
   }
   if (hostname === "participant.example") {
     if (hash) {
-      localStorage.removeItem(KEPT.participant);
+      participantStorage().removeItem(KEPT.participant);
       load("participant", `#/login${hash}`);
     }
     show("participant");
@@ -195,7 +196,7 @@ window.tenkacloud = (frame) => {
       if (!preview) return false;
       const route = previewRoute(address, screen, window.location.origin);
       if (!route) return false;
-      if (route.clearParticipant) localStorage.removeItem(KEPT.participant);
+      if (route.clearParticipant) participantStorage().removeItem(KEPT.participant);
       load(route.screen, route.place);
       show(route.screen);
       return true;
@@ -222,8 +223,8 @@ async function begin() {
   sessionStorage.setItem(KEPT.organizer, JSON.stringify(organizer));
   if (preview) {
     element("#note").classList.add("preview");
-    clearOldPlays(localStorage);
-    localStorage.removeItem(KEPT.participant);
+    clearOldPlays();
+    participantStorage().removeItem(KEPT.participant);
     sessionStorage.removeItem("TenkaCloud.solo.return");
     // The publisher supplies the exact PR number and commit. A local build has neither.
     const metadata = await fetch("./preview.json").catch(() => null);
@@ -232,7 +233,7 @@ async function begin() {
   }
   if (participant) {
     const { token: sessionToken, ...session } = participant;
-    localStorage.setItem(KEPT.participant, JSON.stringify({ sessionToken, ...session }));
+    participantStorage().setItem(KEPT.participant, JSON.stringify({ sessionToken, ...session }));
   }
   tab("participant");
   load("participant", participant ? place : "#/login");
