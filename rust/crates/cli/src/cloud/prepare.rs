@@ -24,10 +24,10 @@ impl Need {
             Self::Turso => {
                 "The Turso CLI creates the database if you need a new one. Install it with: brew install tursodatabase/tap/turso"
             }
-            Self::Login => "Sign in to AWS with: aws login",
+            Self::Login => "Sign in to AWS with the AWS CLI.",
             Self::Region => "Choose an AWS region with --region or AWS_REGION.",
             Self::Credentials => {
-                "The AWS credentials in the environment are incomplete. Clear them before using aws login."
+                "The AWS credentials in the environment are incomplete. Clear them before signing in."
             }
             Self::Token => "Set TURSO_AUTH_TOKEN for TURSO_DATABASE_URL.",
         }
@@ -57,7 +57,7 @@ fn missing(found: &Found) -> Vec<Need> {
             needs.push(Need::Login);
         }
     }
-    if !found.region && (found.key || found.cli) {
+    if !found.region && found.key {
         needs.push(Need::Region);
     }
     if found.database && !found.token {
@@ -88,7 +88,11 @@ fn install(formula: &str) -> Result<()> {
     if !crate::clear::confirm(&format!("Run brew install {formula}? [y/N] "))? {
         fail!("Installation declined. No deployment started.");
     }
-    if !works("brew", &["install", formula]) {
+    if !Command::new("brew")
+        .args(["install", formula])
+        .status()
+        .is_ok_and(|s| s.success())
+    {
         fail!("Homebrew could not install {formula}.");
     }
     Ok(())
@@ -99,25 +103,67 @@ pub(super) fn install_turso() -> Result<()> {
     install("tursodatabase/tap/turso")
 }
 
+fn login() -> Result<()> {
+    // Let the CLI select the same profile and config file as export-credentials.
+    let sso = ["sso_session", "sso_start_url"].iter().any(|key| {
+        Command::new("aws")
+            .args(["configure", "get", key])
+            .output()
+            .is_ok_and(|out| out.status.success() && !out.stdout.trim_ascii().is_empty())
+    });
+    let (args, instruction): (&[&str], _) = if sso {
+        (&["sso", "login"], "aws sso login")
+    } else {
+        let Ok(version) = Command::new("aws").arg("--version").output() else {
+            fail!("Cannot start the AWS CLI. Check the installation.");
+        };
+        let old = [&version.stdout, &version.stderr].iter().any(|bytes| {
+            String::from_utf8_lossy(bytes)
+                .split_whitespace()
+                .filter_map(|part| part.strip_prefix("aws-cli/"))
+                .filter_map(|v| crate::updates::version(&format!("v{v}")))
+                .any(|v| v < [2, 32, 0])
+        });
+        if old {
+            fail!("Update the AWS CLI to 2.32.0 or later to use aws login.");
+        }
+        (&["login"], "aws login")
+    };
+    if !interactive() {
+        fail!("Sign in with {instruction} in your own terminal, then try again.");
+    }
+    say(format_args!(
+        "Running {instruction}. Sign in to AWS in your own browser."
+    ));
+    if !Command::new("aws")
+        .args(args)
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        fail!("Sign in with {instruction} in your own terminal, then try again.");
+    }
+    Ok(())
+}
+
 pub(super) fn aws(region: Option<&str>, env: impl Fn(&str) -> Option<String>) -> Result<()> {
     let has = |name| set(&env, name).is_some();
     let key = has("AWS_ACCESS_KEY_ID");
     let secret = has("AWS_SECRET_ACCESS_KEY");
     let cli = !key && !secret && works("aws", &["--version"]);
     let database = has("TURSO_DATABASE_URL");
-    let (configured, signed_in) = if cli {
-        crate::amazon::cli_status(region, &env)
-    } else {
-        (false, false)
-    };
+    let status = || crate::amazon::cli_status(region, &env);
+    let mut session = if cli { status() } else { None };
     let found = Found {
         key,
         secret,
         cli,
         database,
         token: has("TURSO_AUTH_TOKEN"),
-        region: region.is_some() || has("AWS_REGION") || has("AWS_DEFAULT_REGION") || configured,
-        signed_in,
+        region: region.is_some()
+            || has("AWS_REGION")
+            || has("AWS_DEFAULT_REGION")
+            || session.is_some(),
+        signed_in: matches!(session, Some(Ok(()))),
         turso: database || Turso::program(&env).is_some(),
     };
     let needs = missing(&found);
@@ -132,21 +178,17 @@ pub(super) fn aws(region: Option<&str>, env: impl Fn(&str) -> Option<String>) ->
     }
     if needs.contains(&Need::Aws) {
         install("awscli")?;
+        session = status();
     }
-    if needs.contains(&Need::Login)
-        || (needs.contains(&Need::Aws) && !crate::amazon::cli_status(region, &env).1)
-    {
-        if !interactive() {
-            fail!("Sign in with aws login in your own terminal, then try again.");
+    if !key && !matches!(session, Some(Ok(()))) {
+        if let Some(Err(reason)) = session {
+            say(reason);
         }
-        say("Sign in to AWS in your own browser.");
-        if !Command::new("aws")
-            .arg("login")
-            .status()
-            .is_ok_and(|status| status.success())
-        {
-            fail!("Sign in with aws login in your own terminal, then try again.");
-        }
+        login()?;
+        let Some(signed_in) = status() else {
+            fail!("{}", Need::Region.explain());
+        };
+        signed_in?;
     }
     Ok(())
 }
@@ -168,13 +210,12 @@ mod tests {
         found.secret = true;
         found.token = true;
         assert!(missing(&found).is_empty());
+        found.region = false;
+        assert_eq!(missing(&found), [Need::Region]);
         let without_region = Found {
             cli: true,
             ..Default::default()
         };
-        assert_eq!(
-            missing(&without_region),
-            [Need::Login, Need::Region, Need::Turso]
-        );
+        assert_eq!(missing(&without_region), [Need::Login, Need::Turso]);
     }
 }

@@ -433,6 +433,9 @@ impl Deployed {
         }
         say(format_args!("Organizers: {}", origin(&admin)));
         say(format_args!("Participants: {}", origin(&participant)));
+        say(
+            "Cloudflare may take a few minutes to serve these addresses. If a page does not open, wait a few minutes and reload it.",
+        );
         say(format_args!(
             "Identity providers of organizations send people back to: {}{CALLBACK} and {}{CALLBACK}",
             origin(&admin),

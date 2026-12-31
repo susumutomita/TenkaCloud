@@ -5,6 +5,8 @@ service on AWS Lambda or Cloudflare Workers with `tenkacloud deploy aws`, or on 
 machine of your own with `tenkacloud cloud serve`.
 The [README quickstart](./README.md#quickstart) covers installation and a first event.
 
+The `tenkacloud deploy` command is available starting with the release after v3.2.0.
+
 ## Local hosting
 
 ```bash

@@ -29,8 +29,25 @@ fn cpu(previous: Option<&str>, local: &str) -> Result<(&'static str, &'static st
 }
 
 fn fetch(url: &str, limit: u64) -> Result<Vec<u8>> {
-    let agent: ureq::Agent = tenkacloud_https::config()?
-        .timeout_global(Some(Duration::from_secs(120)))
+    download(
+        tenkacloud_https::config()?,
+        url,
+        limit,
+        Duration::from_secs(60),
+    )
+}
+
+fn download(
+    config: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>,
+    url: &str,
+    limit: u64,
+    idle: Duration,
+) -> Result<Vec<u8>> {
+    let agent: ureq::Agent = config
+        .timeout_resolve(Some(idle))
+        .timeout_connect(Some(idle))
+        .timeout_per_read(Some(idle))
+        .timeout_per_write(Some(idle))
         .max_redirects(5)
         .build()
         .into();
@@ -46,6 +63,17 @@ fn fetch(url: &str, limit: u64) -> Result<Vec<u8>> {
         .map_err(failed)?;
     if response.status() != 200 {
         fail!("The release download was incomplete.");
+    }
+    if limit == LIMIT {
+        let size = response
+            .headers()
+            .get("content-length")
+            .and_then(|value| value.to_str().ok()?.parse::<u64>().ok())
+            .map_or_else(
+                || "about 73 MB".to_owned(),
+                |bytes| format!("{bytes} bytes"),
+            );
+        crate::output::say(format_args!("Downloading the Linux archive ({size})."));
     }
     response
         .body_mut()
@@ -132,6 +160,39 @@ fn obtain(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn progress_resets_the_timeout_but_stalls_and_interruptions_fail() {
+        use std::net::TcpListener;
+        use std::thread;
+        let receive = |size: usize, pauses: Vec<u64>| {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/archive", listener.local_addr().unwrap());
+            let server = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0; 2048];
+                assert!(stream.read(&mut request).unwrap() > 0);
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\n\r\n").unwrap();
+                for pause in pauses {
+                    thread::sleep(Duration::from_millis(pause));
+                    if stream.write_all(b"x").is_err() {
+                        break;
+                    }
+                }
+            });
+            let result = download(
+                ureq::Agent::config_builder().proxy(None),
+                &url,
+                LIMIT,
+                Duration::from_millis(500),
+            );
+            server.join().unwrap();
+            result
+        };
+        assert_eq!(receive(8, vec![100; 8]).unwrap(), b"xxxxxxxx");
+        assert!(receive(2, vec![0, 800]).is_err());
+        assert!(receive(2, vec![0]).is_err());
+    }
+
     #[test]
     fn only_released_macs_without_an_override_fetch_linux() {
         assert!(automatic("macos", "v3.2.0", false));

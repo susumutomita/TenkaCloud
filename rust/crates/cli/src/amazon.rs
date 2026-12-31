@@ -44,10 +44,22 @@ fn told_by_cli(arguments: &[&str]) -> Result<String> {
         return Ok(String::new());
     };
     if !told.status.success() {
-        if String::from_utf8_lossy(&told.stderr).contains("signin:") {
+        // CLI diagnostics may include account details, URLs and credentials.
+        let reason = String::from_utf8_lossy(&told.stderr).to_ascii_lowercase();
+        if reason.contains("signin:") {
             fail!("The AWS CLI could not renew the session (signin: permission denied).");
         }
-        fail!("The AWS CLI has no key for this. Sign in with aws login or aws sso login.");
+        if reason.contains("expired") || reason.contains("expiration") {
+            fail!("The AWS CLI session expired. Sign in again.");
+        }
+        if reason.contains("unable to locate credentials")
+            || reason.contains("not configured")
+            || reason.contains("could not be found")
+            || reason.contains("no credentials")
+        {
+            fail!("AWS credentials or the selected profile are not configured.");
+        }
+        fail!("The AWS CLI could not export credentials. Check your profile and sign in again.");
     }
     Ok(String::from_utf8_lossy(&told.stdout).into_owned())
 }
@@ -106,16 +118,13 @@ fn region_of(named: Option<&str>, environment: impl Fn(&str) -> Option<String>) 
 pub(super) fn cli_status(
     named: Option<&str>,
     env: impl Fn(&str) -> Option<String>,
-) -> (bool, bool) {
+) -> Option<Result<()>> {
     let region = region_of(named, env).or_else(|| told_by_cli(&["get", "region"]).ok());
-    let Some(region) = region
+    let region = region
         .as_deref()
         .map(str::trim)
-        .filter(|name| !name.is_empty())
-    else {
-        return (false, false);
-    };
-    (true, session(region).is_ok())
+        .filter(|name| !name.is_empty())?;
+    Some(session(region).map(drop))
 }
 
 /// The key and the region that the names lead to which every tool for AWS reads.
