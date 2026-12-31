@@ -46,6 +46,8 @@ Run `tenkacloud pack validate ./catalog` for AWS or Docker problems. Pass a pack
 
 Like `start --catalog`, validation reports the relative file, field and suggested fix. With `--json`, read `diagnostics`. Without a manifest, `packId` and `packVersion` are `null`. Startup also checks for duplicate IDs across selected sources. Check host capabilities such as Docker availability separately.
 
+If a Docker definition fails, `pack validate` reports `PROBLEM_NOT_OFFERED` and exits with code 1. Local startup keeps the other problems and lists the affected exercise as unavailable with a reason. Fix catalog errors such as mismatched IDs and missing required fields before startup.
+
 `pack verify-tutorial` checks a pack that you made from `pack init` and `pack example`: it has to have a problem of your own.
 
 Only `pack deploy` and `pack destroy` use AWS. The others end with one of these codes:

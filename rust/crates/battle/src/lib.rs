@@ -5,6 +5,6 @@ mod definition;
 mod engine;
 mod plugin;
 
-pub use definition::{coordination_catalog, keep_playable};
+pub use definition::{coordination_catalog, coordination_catalog_where, keep_playable};
 pub use engine::Limits;
 pub use plugin::BundleLoader;

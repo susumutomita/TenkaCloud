@@ -170,7 +170,7 @@ fn author_checks_report_missing_instructions_and_offer_rejections() {
     let root = directory();
     let path = problem(root.path(), "alpha");
     let inspect = || {
-        tenkacloud_catalog::inspect_catalog(root.path(), |_| {
+        tenkacloud_catalog::inspect_catalog(root.path(), |_, _| {
             Ok(vec![tenkacloud_catalog::Finding {
                 code: "PROBLEM_NOT_OFFERED",
                 file: "challenges/alpha/metadata.json".into(),

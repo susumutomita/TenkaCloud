@@ -2,7 +2,7 @@
 //! organizer names.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -45,7 +45,7 @@ impl Catalogs {
                 } else {
                     Selection::read(path)?
                 };
-                import_catalog(|| store.download_for_host(&selection, check_offers), log)?;
+                import_catalog(|| store.download_for_host(&selection, startup_offers), log)?;
             }
         }
         let retained = match provided {
@@ -106,29 +106,53 @@ impl WebFiles for WithProblems {
 }
 
 /// Validate definitions offline. Never forward parser output, template data or tool stderr.
-pub(crate) fn check_offers(snapshot: &Snapshot) -> Result<Vec<tenkacloud_catalog::Finding>> {
-    use tenkacloud_catalog::{Finding, read_metadata};
-    use tenkacloud_cloud::{Features, stack_offer};
+pub(crate) fn check_offers(
+    snapshot: &Snapshot,
+    candidates: &HashSet<PathBuf>,
+) -> Result<Vec<tenkacloud_catalog::Finding>> {
+    inspect_offers(snapshot, candidates, true)
+}
+
+/// Docker definition failures go into the local host's unavailable list. The CLI validator
+/// instead returns them alongside the other findings, without needing a Docker daemon.
+fn startup_offers(
+    snapshot: &Snapshot,
+    candidates: &HashSet<PathBuf>,
+) -> Result<Vec<tenkacloud_catalog::Finding>> {
+    inspect_offers(snapshot, candidates, false)
+}
+
+fn inspect_offers(
+    snapshot: &Snapshot,
+    candidates: &HashSet<PathBuf>,
+    validating: bool,
+) -> Result<Vec<tenkacloud_catalog::Finding>> {
+    use tenkacloud_catalog::Finding;
+    use tenkacloud_cloud::{Features, stack_offer_where};
     let sources = std::slice::from_ref(snapshot);
     let features = Features {
         amazon: true,
         other_clouds: true,
         ..Features::default()
     };
-    let cloud = stack_offer(sources, &features)?;
-    let (docker, mut omitted) = tenkacloud_docker::docker_offer(sources)?;
-    let (battles, others) = tenkacloud_battle::coordination_catalog(sources)?;
-    omitted.extend(cloud.left_out);
+    let include = |path: &Path| candidates.contains(path);
+    let cloud = stack_offer_where(sources, &features, include)?;
+    let (docker, rejected) = tenkacloud_docker::docker_offer_where(sources, include)?;
+    let (battles, others) = tenkacloud_battle::coordination_catalog_where(sources, include)?;
+    let mut omitted = cloud.left_out;
     omitted.extend(others);
     let offered = cloud.problems.iter().chain(&docker).chain(&battles);
-    let ids: std::collections::HashSet<_> = offered.map(|p| p.problem_id.as_str()).collect();
+    let ids: std::collections::HashSet<_> = offered
+        .map(|p| p.problem_id.as_str())
+        .chain(rejected.iter().map(|issue| issue.problem_id.as_str()))
+        .collect();
     let mut findings = Vec::new();
-    for directory in problem_directories(&snapshot.problem_root)? {
+    for directory in candidates {
         let id = directory.file_name().unwrap_or_default().to_string_lossy();
         if ids.contains(id.as_ref()) {
             continue;
         }
-        let metadata = read_metadata(&directory)?;
+
         let reason = omitted
             .iter()
             .find(|p| p.problem_id == id)
@@ -155,16 +179,6 @@ pub(crate) fn check_offers(snapshot: &Snapshot) -> Result<Vec<tenkacloud_catalog
                     "scoring",
                     "check scoring kind, points, outputs and hints against the runtime",
                 )
-            } else if metadata
-                .get("runtime")
-                .and_then(|r| r.get("provider"))
-                .and_then(|v| v.as_str())
-                == Some("docker")
-            {
-                (
-                    "runtime",
-                    "check the Compose file, loopback endpoints and verify or multi-verify scoring",
-                )
             } else if reason.is_empty() {
                 (
                     "runtime",
@@ -185,6 +199,9 @@ pub(crate) fn check_offers(snapshot: &Snapshot) -> Result<Vec<tenkacloud_catalog
             path: path.into(),
             message: message.into(),
         });
+    }
+    if validating {
+        findings.extend(rejected.into_iter().map(|issue| issue.finding));
     }
     Ok(findings)
 }

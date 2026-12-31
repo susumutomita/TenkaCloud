@@ -61,6 +61,8 @@ URL で採点する Battle は、チームが始めるまで得点が入らな�
 
 `runtime` の `verifyUrl` は、答えが正しいかを決める、環境の中のページです。 `challenges` または `battles` の親フォルダーを指定して `tenkacloud pack validate ./catalog` を実行します。各問題に `README.md` と `README.ja.md` を用意してください。マニフェストは不要です。
 
+Compose ファイルがないときは、`runtime.entry` を問題のフォルダーからの相対パスに直すか、その場所にファイルを置いて再確認します。主催者画面には、その問題を選べない理由が表示されます。
+
 <h2 id="write-the-text">問題文を書く</h2>
 
 問題文だけを読んだ人が、技術の細かい話より先に、次のことが分かるようにします。

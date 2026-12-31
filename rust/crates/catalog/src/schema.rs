@@ -8,14 +8,15 @@ use crate::{
 };
 use jsonschema::{Validator, error::ValidationErrorKind};
 use serde_json::Value;
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use tenkacloud_core::error::Result;
 use url::Url;
 
 pub(crate) const METADATA_SCHEMA: &str = include_str!("metadata-schema.json");
 
 /// The CLI supplies the runtime checks so catalog acquisition need not depend on engines.
-pub type OfferCheck = fn(&Snapshot) -> Result<Vec<Finding>>;
+pub type OfferCheck = fn(&Snapshot, &HashSet<PathBuf>) -> Result<Vec<Finding>>;
 
 /// Examine the same local files, including exclusions, as an explicit startup import.
 pub fn inspect_catalog(directory: &Path, check: OfferCheck) -> Result<Inspection> {
@@ -99,7 +100,7 @@ pub(crate) fn inspect_tree(
         report.find("PROBLEM_METADATA_INVALID", ".", "", message);
     }
     let validator = (!sdk).then(metadata_validator).transpose()?;
-    let mut readable = true;
+    let mut candidates = HashSet::new();
     for problem in &problems {
         let relative = problem
             .strip_prefix(directory)
@@ -126,7 +127,6 @@ pub(crate) fn inspect_tree(
             report.problem_ids.push(id.into());
         }
         let Ok(metadata) = read_raw_metadata(problem) else {
-            readable = false;
             if !sdk || !problem.join("metadata.json").exists() {
                 let message = "Cannot read metadata.json. Invalid JSON or missing file. Supply a JSON object.";
                 report.find("PROBLEM_METADATA_INVALID", &file, "", message);
@@ -172,20 +172,17 @@ pub(crate) fn inspect_tree(
                 "Explain the goal, first step and what participants should submit.",
             );
         }
+        // Do not let a broken sibling hide an independent runtime error.
+        if !report
+            .findings
+            .iter()
+            .any(|finding| finding.file.trim_start_matches("./") == file)
+        {
+            candidates.insert(problem.clone());
+        }
     }
     if let Some(check) = check
-        && readable
-        && !problems.is_empty()
-        && !report.findings.iter().any(|f| {
-            matches!(
-                f.code,
-                "PACK_ARTIFACT_TRAVERSAL"
-                    | "PACK_PROBLEMS_ROOT_TRAVERSAL"
-                    | "PROBLEM_METADATA_INVALID"
-                    | "PROBLEM_ID_TAKEN"
-                    | "PACK_DUPLICATE_PROBLEM_ID"
-            )
-        })
+        && !candidates.is_empty()
     {
         let digest = published_digest(directory)?;
         let source = Source::Local(LocalSource {
@@ -197,17 +194,7 @@ pub(crate) fn inspect_tree(
             directory: directory.to_owned(),
             problem_root: base,
         };
-        for failure in check(&snapshot)? {
-            if !report.findings.iter().any(|existing| {
-                existing.file == failure.file
-                    && matches!(
-                        existing.code,
-                        "PROBLEM_ID_MISMATCH" | "PROBLEM_INSTRUCTIONS_MISSING"
-                    )
-            }) {
-                report.findings.push(failure);
-            }
-        }
+        report.findings.extend(check(&snapshot, &candidates)?);
     }
     report.findings.sort();
     report.findings.dedup();

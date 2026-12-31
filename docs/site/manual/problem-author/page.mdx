@@ -61,6 +61,8 @@ Make a directory `challenges/<id>/` with these files. [sqli-demo](https://github
 
 The `verifyUrl` of the `runtime` is a page of your environment that decides whether an answer is right. Run `tenkacloud pack validate ./catalog` on the parent of `challenges` or `battles`. Include both `README.md` and `README.ja.md` in each problem. No manifest is needed.
 
+If the Compose file is missing, correct `runtime.entry` relative to the problem directory or add the file at that path. Validate again. The organizer screen explains why the exercise is unavailable.
+
 <h2 id="write-the-text">Write the text</h2>
 
 Somebody who reads only the text has to know these things, before any technical detail:

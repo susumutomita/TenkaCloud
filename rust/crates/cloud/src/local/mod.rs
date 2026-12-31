@@ -18,7 +18,7 @@ mod trial;
 pub use hosting::{HostedStack, OwnAccount};
 pub use installation::external_id;
 pub use managed::{Exit, Launch, ManagedSimulator};
-pub use offer::{StackOffer, stack_offer};
+pub use offer::{StackOffer, stack_offer, stack_offer_where};
 pub use private_input::load_connections;
 pub use probe::{PublicProbe, PublicTransport};
 pub use role::PlatformRole;

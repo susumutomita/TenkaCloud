@@ -8,8 +8,8 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tenkacloud_catalog::{
-    Snapshot, compute_content_digest, problem_directories, public_catalog_entry, public_metadata,
-    read_metadata, restore_source_permissions, skill_catalog,
+    Finding, Snapshot, compute_content_digest, problem_directories, public_catalog_entry,
+    public_metadata, read_metadata, restore_source_permissions, skill_catalog,
 };
 use tenkacloud_core::error::Result;
 use tenkacloud_core::model::{LeftOut, Problem, Runtime, organizer_problem_content};
@@ -100,12 +100,21 @@ fn eligible(metadata: &Map<String, Value>) -> bool {
         && matches!(field("scoring", "kind"), Some("verify" | "multi-verify"))
 }
 
-fn catalog_problem(directory: &Path, source: Option<&Snapshot>) -> Result<Option<Problem>> {
+fn catalog_problem(
+    directory: &Path,
+    source: Option<&Snapshot>,
+    inspect_all: bool,
+) -> Result<Option<Problem>> {
     if !directory.join("metadata.json").exists() {
         return Ok(None);
     }
     let metadata = read_metadata(directory)?;
-    if !eligible(&metadata) {
+    let docker = metadata
+        .get("runtime")
+        .and_then(|r| r.get("provider"))
+        .and_then(Value::as_str)
+        == Some("docker");
+    if !(eligible(&metadata) || inspect_all && docker) {
         return Ok(None);
     }
     let problem = container_problem(directory, &metadata)?;
@@ -151,24 +160,103 @@ fn catalog_problem(directory: &Path, source: Option<&Snapshot>) -> Result<Option
     }))
 }
 
+/// A definition failure safe to show in both the terminal and the organizer catalog.
+pub struct DockerIssue {
+    pub problem_id: String,
+    pub finding: Finding,
+}
+
+impl DockerIssue {
+    fn new(root: &Path, directory: &Path, error: &tenkacloud_core::error::Fault) -> Result<Self> {
+        // Only map known rules to fixed messages. Never pass through Compose or parser output.
+        let reason = error.to_string();
+        let (path, message) = if reason.starts_with("compose file was not found:") {
+            (
+                "runtime.entry",
+                "add the Compose file or correct its relative path",
+            )
+        } else if reason.starts_with("scoring")
+            || reason.contains("expected \"verify\" or \"multi-verify\"")
+        {
+            (
+                "scoring",
+                "use verify or multi-verify with positive points and valid checks",
+            )
+        } else if reason.starts_with("runtime.verifyUrl") {
+            (
+                "runtime.verifyUrl",
+                "provide a valid loopback verification URL",
+            )
+        } else if reason.starts_with("runtime.challengeEndpoints")
+            || reason.contains("multiple isolated gateway origins")
+        {
+            (
+                "runtime.challengeEndpoints",
+                "declare loopback endpoints with one gateway origin",
+            )
+        } else {
+            (
+                "runtime",
+                "check the Compose engine, file, service definitions and endpoints",
+            )
+        };
+        let relative = directory
+            .strip_prefix(root)
+            .map_err(|_| tenkacloud_core::error::Fault::internal("Invalid Docker problem path"))?;
+        Ok(Self {
+            problem_id: directory
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            finding: Finding {
+                code: "PROBLEM_NOT_OFFERED",
+                file: relative.join("metadata.json").display().to_string(),
+                path: path.into(),
+                message: message.into(),
+            },
+        })
+    }
+
+    pub fn unavailable(self) -> LeftOut {
+        let finding = self.finding;
+        LeftOut {
+            problem_id: self.problem_id,
+            name: None,
+            english_name: None,
+            lacks: "docker_definition".into(),
+            reason: format!(
+                "[{}] {} — {}",
+                finding.code,
+                finding.place(),
+                finding.message
+            ),
+        }
+    }
+}
+
 /// Every container exercise below `roots`.
 fn catalog(
     roots: &[(&Path, Option<&Snapshot>)],
-    mut rejected: Option<&mut Vec<LeftOut>>,
+    mut rejected: Option<&mut Vec<DockerIssue>>,
+    include: impl Fn(&Path) -> bool,
 ) -> Result<Vec<Problem>> {
     let mut problems: Vec<Problem> = Vec::new();
     let mut ids = HashSet::new();
     for (root, source) in roots {
         for directory in problem_directories(root)? {
-            let problem = match catalog_problem(&directory, *source) {
+            if !include(&directory) {
+                continue;
+            }
+            let problem = match catalog_problem(&directory, *source, rejected.is_some()) {
                 Ok(Some(problem)) => problem,
                 Ok(None) => continue,
                 Err(error) => {
                     let Some(left_out) = rejected.as_deref_mut() else {
                         return Err(error);
                     };
-                    let id = directory.file_name().unwrap_or_default().to_string_lossy();
-                    left_out.push(LeftOut::new(&id, &error));
+                    let base = source.map_or(*root, |snapshot| snapshot.directory.as_path());
+                    left_out.push(DockerIssue::new(base, &directory, &error)?);
                     continue;
                 }
             };
@@ -219,16 +307,24 @@ pub fn unavailable_docker(snapshots: &[Snapshot]) -> Result<Vec<LeftOut>> {
 pub fn docker_catalog(snapshots: &[Snapshot]) -> Result<Vec<Problem>> {
     let snapshots = snapshots.iter();
     let roots = snapshots.map(|source| (&*source.problem_root, Some(source)));
-    catalog(&roots.collect::<Vec<_>>(), None)
+    catalog(&roots.collect::<Vec<_>>(), None, |_| true)
 }
 
 /// Keep each broken Compose exercise separate from the exercises that can run.
-pub fn docker_offer(snapshots: &[Snapshot]) -> Result<(Vec<Problem>, Vec<LeftOut>)> {
+pub fn docker_offer(snapshots: &[Snapshot]) -> Result<(Vec<Problem>, Vec<DockerIssue>)> {
+    docker_offer_where(snapshots, |_| true)
+}
+
+/// During inspection, skip only directories that failed the structural checks.
+pub fn docker_offer_where(
+    snapshots: &[Snapshot],
+    include: impl Fn(&Path) -> bool,
+) -> Result<(Vec<Problem>, Vec<DockerIssue>)> {
     let roots = snapshots
         .iter()
         .map(|source| (&*source.problem_root, Some(source)));
     let mut rejected = Vec::new();
-    let problems = catalog(&roots.collect::<Vec<_>>(), Some(&mut rejected))?;
+    let problems = catalog(&roots.collect::<Vec<_>>(), Some(&mut rejected), include)?;
     Ok((problems, rejected))
 }
 
@@ -238,6 +334,7 @@ pub(crate) fn docker_catalog_at(roots: &[PathBuf]) -> Result<Vec<Problem>> {
     catalog(
         &roots.iter().map(|root| (&**root, None)).collect::<Vec<_>>(),
         None,
+        |_| true,
     )
 }
 

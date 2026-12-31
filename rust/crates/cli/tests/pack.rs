@@ -280,8 +280,31 @@ fn validates_plain_catalogs_and_collects_docker_failures() {
         "challenges/sample-container/metadata.json"
     );
     assert!(result["packId"].is_null());
+    assert_eq!(result["diagnostics"][0]["path"], "runtime.entry");
+    let sibling = root.join("my-pack/challenges/other-container");
+    fs::create_dir_all(sibling.join("local")).unwrap();
+    let original = fs::read_to_string(source.join("metadata.json")).unwrap();
+    fs::write(
+        sibling.join("metadata.json"),
+        original.replace("sample-container", "other-container"),
+    )
+    .unwrap();
+    for file in ["README.md", "README.ja.md"] {
+        fs::copy(source.join(file), sibling.join(file)).unwrap();
+    }
+    fs::write(
+        sibling.join("local/docker-compose.yml"),
+        "synthetic-private-value: [",
+    )
+    .unwrap();
+    let (code, bad) = report(root);
+    assert_eq!(code, 1);
+    assert_eq!(bad["diagnostics"].as_array().unwrap().len(), 2);
+    assert!(!bad.to_string().contains("synthetic-private-value"));
+    assert!(!bad.to_string().contains(".incoming-"));
     let file = folder.join("metadata.json");
     let mut metadata: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    metadata["difficulty"] = "invalid".into();
     metadata["id"] = "wrong".into();
     metadata["instructions"] = " ".into();
     fs::write(file, metadata.to_string()).unwrap();
@@ -293,7 +316,12 @@ fn validates_plain_catalogs_and_collects_docker_failures() {
         .iter()
         .map(|item| &item["code"])
         .collect();
-    for expected in ["PROBLEM_ID_MISMATCH", "PROBLEM_INSTRUCTIONS_MISSING"] {
+    for expected in [
+        "PROBLEM_ID_MISMATCH",
+        "PROBLEM_INSTRUCTIONS_MISSING",
+        "PROBLEM_METADATA_INVALID",
+        "PROBLEM_NOT_OFFERED",
+    ] {
         assert!(codes.iter().any(|code| **code == expected), "{result}");
     }
 }
