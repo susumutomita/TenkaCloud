@@ -51,7 +51,7 @@ fn write_problem(path: &Path, problem: &str) -> Result<()> {
     let metadata = json!({
         "$schema": "../../SCHEMA.json", "id": problem, "name": problem, "category": "Challenge",
         "status": "ready", "difficulty": 1, "estimatedDuration": "10 min",
-        "shortDescription": "Fixture", "description": "Fixture", "exposedPorts": [{ "port": 80, "name": "web" }], "learningGoals": ["Learn"], "tags": ["fixture"],
+        "instructions": "Inspect the output and submit the flag.", "shortDescription": "Fixture", "description": "Fixture", "exposedPorts": [{ "port": 80, "name": "web" }], "learningGoals": ["Learn"], "tags": ["fixture"],
         "cfnTemplate": "template.yaml",
         "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 10 },
     });
@@ -266,4 +266,59 @@ fn browsers_get_the_finished_files_of_every_edition_that_an_event_may_use() -> R
     assert!(web.read(&address(&catalogs, ".js")).is_none());
     assert!(web.read(&address(&catalogs, ".svg")).is_some());
     Ok(())
+}
+
+#[test]
+fn a_broken_compose_exercise_does_not_stop_its_neighbors() {
+    block_on(async {
+        let machine = Machine::new()?;
+        let root = machine.root.join("mixed");
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/samples/challenges/sample-container");
+        let original = fs::read_to_string(sample.join("metadata.json")).map_err(io)?;
+        for id in ["good-container", "missing-compose", "bad-compose"] {
+            let directory = root.join("challenges").join(id);
+            let metadata = original.replace("sample-container", id);
+            write(&directory.join("metadata.json"), &metadata)?;
+            write(&directory.join("README.md"), "English")?;
+            write(&directory.join("README.ja.md"), "日本語")?;
+            match id {
+                "good-container" => write(
+                    &directory.join("local/docker-compose.yml"),
+                    "services: { app: { image: example } }",
+                )?,
+                "bad-compose" => write(
+                    &directory.join("local/docker-compose.yml"),
+                    "synthetic-private-value: [",
+                )?,
+                _ => {}
+            }
+        }
+
+        let own = machine
+            .installation
+            .assets
+            .as_ref()
+            .expect("fixture assets")
+            .catalog;
+        let catalogs = Catalogs::select(&machine.installation.home, own, Some(&root))?;
+        let (offered, issues) = tenkacloud_docker::docker_offer(&catalogs.editions)?;
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].problem_id, "good-container");
+        assert_eq!(issues.len(), 2);
+        for issue in issues {
+            let unavailable = issue.unavailable();
+            assert_eq!(unavailable.lacks, "docker_definition");
+            let expected = format!(
+                "challenges/{}/metadata.json:runtime",
+                unavailable.problem_id
+            );
+            assert!(unavailable.reason.contains(&expected));
+            assert!(!unavailable.reason.contains("synthetic-private-value"));
+            assert!(!unavailable.reason.contains(".incoming-"));
+        }
+        let line = format!("--catalog {}", root.display());
+        assert_eq!(machine.run(&line).await?, "application-admin-console");
+        Ok(())
+    });
 }

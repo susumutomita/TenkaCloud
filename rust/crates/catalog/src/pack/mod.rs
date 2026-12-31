@@ -14,10 +14,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 use tenkacloud_core::error::Result;
-use tenkacloud_core::fail;
 
 use crate::json;
-use crate::problems::directory_names;
+use crate::problems::{CATEGORIES, directory_names};
 pub use harness::{Tested, test_pack};
 use manifest::Manifest;
 pub use runtime::{Target as RuntimeTarget, targets as runtime_targets};
@@ -27,11 +26,6 @@ pub use tutorial::verify_tutorial;
 pub(crate) const MANIFEST_NAME: &str = "tenkacloud-pack.json";
 /// The platform version packs declare compatibility with.
 pub const PLATFORM_VERSION: &str = "1.11.0";
-
-pub(crate) struct Pack {
-    /// Relative path holding `<category>/<id>/metadata.json`.
-    pub problems_root: String,
-}
 
 /// One thing that is wrong with a pack.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -81,31 +75,28 @@ pub fn inspect_pack(directory: &Path) -> Result<Inspection> {
     Ok(inspection)
 }
 
-/// Refuses a pack with any problem in its manifest, metadata, artifacts or core requirement.
-pub(crate) fn validate(directory: &Path) -> Result<Pack> {
-    let Inspection {
-        findings, manifest, ..
-    } = inspect_pack(directory)?;
-    let findings: Vec<String> = findings
-        .into_iter()
-        .map(|finding| format!("{}: {}", finding.place(), finding.message))
-        .collect();
-    let Some(manifest) = manifest.filter(|_| findings.is_empty()) else {
-        fail!("Invalid problem pack: {}", findings.join("; "));
-    };
-    if !semver::satisfies(PLATFORM_VERSION, &manifest.core) {
-        fail!(
-            "Catalog requires core {}; this platform is {PLATFORM_VERSION}",
-            manifest.core
-        );
-    }
-    Ok(Pack {
-        problems_root: manifest.problems_root,
-    })
-}
-
 impl Inspection {
-    fn find(&mut self, code: &'static str, file: &str, path: &str, message: impl Into<String>) {
+    pub(crate) fn root(&mut self) -> Option<String> {
+        let manifest = self.manifest.as_ref()?;
+        let root = manifest.problems_root.clone();
+        if !semver::satisfies(PLATFORM_VERSION, &manifest.core) {
+            self.find(
+                "PACK_MANIFEST_INVALID",
+                MANIFEST_NAME,
+                "core",
+                format!("Catalog requires core compatible with {PLATFORM_VERSION}"),
+            );
+        }
+        Some(root)
+    }
+
+    pub(crate) fn find(
+        &mut self,
+        code: &'static str,
+        file: &str,
+        path: &str,
+        message: impl Into<String>,
+    ) {
         self.findings.push(Finding {
             file: file.to_owned(),
             path: path.to_owned(),
@@ -196,6 +187,15 @@ impl Inspection {
                     continue;
                 }
                 let label = format!("{root}/{category}/{name}/metadata.json");
+                if !CATEGORIES.contains(&category.as_str()) {
+                    self.find(
+                        "PACK_PROBLEM_CATEGORY_INVALID",
+                        &label,
+                        "",
+                        "Move the problem directory into challenges/ or battles/ under problemsRoot.",
+                    );
+                    continue;
+                }
                 let text = fs::read_to_string(&path);
                 let value = text
                     .map_err(|error| format!("cannot be read: {error}"))

@@ -42,6 +42,12 @@ title: "コマンドと設定"
 
 <CliCommandTable />
 
+`tenkacloud pack validate ./catalog` は、`tenkacloud-pack.json` のあるパックも、`challenges/<id>/` や `battles/<id>/` が直下にあるフォルダーも調べます。後者には問題ごとに `README.md` と `README.ja.md` が必要です。AWS と Docker の問題で同じコマンドを使います。
+
+`start --catalog` と同じく、問題の相対パス、項目、直し方を表示します。`--json` では `diagnostics` を確認してください。マニフェストがないとき、`packId` と `packVersion` は `null` です。複数の取得元の ID の重複は起動時に分かります。この PC で Docker が使えるかどうかは別に確認します。
+
+Docker の問題の定義が読めないと、`pack validate` は `PROBLEM_NOT_OFFERED` を表示して終了コード 1 を返します。ローカル起動では、その問題だけを理由付きで「ここでは選べない問題」に表示します。ID の不一致や必須項目の不足など、カタログ自体の誤りは起動前に直してください。
+
 `pack verify-tutorial` は、`pack init` と `pack example` で作ったパックを確かめます。自分の問題が入っている必要があります。
 
 AWS を使うのは `pack deploy` と `pack destroy` だけです。ほかのコマンドは、次の終了コードを返します。
@@ -107,13 +113,15 @@ tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region us-eas
 
 <h2 id="metadata">metadata.json</h2>
 
-`pack validate` が確かめる項目です。ほかの項目は、そこでは無視されます。
+`id` はディレクトリ名と合わせます。必須の `instructions` には、参加者が最初にすることと、何を提出するかを書きます。
 
 <MetadataFieldTable />
 
 ```json
 {
   "id": "my-problem",
+  "title": "Find the flag",
+  "instructions": "スタックの出力を開き、Flag の値を提出してください。",
   "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
   "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
 }

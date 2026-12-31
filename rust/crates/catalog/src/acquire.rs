@@ -1,6 +1,6 @@
 //! Acquisition: every source is fetched, validated and stored before the selection changes.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::Path;
@@ -15,9 +15,9 @@ use crate::io_fault;
 use crate::local::{Copied, copy_local_catalog};
 use crate::permissions::{restore_source_permissions, seal_source_permissions};
 use crate::problems::{directory_name, problem_directories};
-use crate::schema::validated_problems_root;
 use crate::source::{CatalogLock, GitRequest, LocalSource, Revision, Selection, Source, from_json};
 use crate::store::{CatalogStore, Snapshot, resolve, verify_directory};
+use crate::{Finding, OfferCheck, schema::inspect_tree};
 
 /// One selected edition and how many problems it offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +40,8 @@ pub enum AcquisitionError {
         number: usize,
         cause: Fault,
     },
+    /// All rejected sources, numbered in selection order.
+    Problems(Vec<(usize, Vec<Finding>)>),
     Other(Fault),
 }
 
@@ -48,6 +50,31 @@ impl fmt::Display for AcquisitionError {
         match self {
             Self::Active(message) => formatter.write_str(message),
             Self::Source { cause, .. } => cause.fmt(formatter),
+            Self::Problems(groups) => {
+                for (index, (number, findings)) in groups.iter().enumerate() {
+                    if index > 0 {
+                        writeln!(formatter)?;
+                    }
+                    write!(
+                        formatter,
+                        "Source {number} cannot be used. Findings: {}.",
+                        findings.len()
+                    )?;
+                    for finding in findings {
+                        write!(
+                            formatter,
+                            "\n  [{}] {}\n      {}",
+                            finding.code,
+                            finding.place(),
+                            finding.message
+                        )?;
+                    }
+                }
+                write!(
+                    formatter,
+                    "\nCheck again with: tenkacloud pack validate <directory>"
+                )
+            }
             Self::Other(fault) => fault.fmt(formatter),
         }
     }
@@ -71,6 +98,41 @@ impl From<AcquisitionError> for Fault {
 }
 
 type Acquired = std::result::Result<Vec<Imported>, AcquisitionError>;
+
+/// Track the first source of each directory ID, including in rejected sources.
+#[derive(Default)]
+struct ProblemIds(BTreeMap<String, usize>);
+
+impl ProblemIds {
+    fn check(
+        &mut self,
+        number: usize,
+        root: &str,
+        directories: &[std::path::PathBuf],
+        findings: &mut Vec<Finding>,
+    ) {
+        for directory in directories {
+            let id = directory_name(directory);
+            let owner = *self.0.entry(id.to_owned()).or_insert(number);
+            if owner != number {
+                let category = directory.parent().map(directory_name).unwrap_or_default();
+                let file = Path::new(root)
+                    .join(category)
+                    .join(id)
+                    .join("metadata.json");
+                let message = format!(
+                    "Duplicate catalog problem ID: {id}. Sources {owner} and {number} both use it. Rename one directory and its id."
+                );
+                findings.push(Finding {
+                    file: file.display().to_string(),
+                    path: "id".into(),
+                    code: "PROBLEM_ID_TAKEN",
+                    message,
+                });
+            }
+        }
+    }
+}
 
 impl Selection {
     /// Reads acquisition settings; relative local paths are relative to the file itself.
@@ -101,58 +163,88 @@ impl CatalogStore {
     }
 
     pub fn download_with(&self, selection: &Selection, git: &dyn GitRemote) -> Acquired {
+        self.download_checked(selection, git, None)
+    }
+
+    pub fn download_for_host(&self, selection: &Selection, check: OfferCheck) -> Acquired {
+        self.download_checked(selection, &HttpsGit, Some(check))
+    }
+
+    fn download_checked(
+        &self,
+        selection: &Selection,
+        git: &dyn GitRemote,
+        check: Option<OfferCheck>,
+    ) -> Acquired {
         self.mutate(|| {
-            let mut revisions = Vec::new();
-            let mut withheld = Vec::new();
+            let mut imported = Vec::new();
+            let mut ids = ProblemIds::default();
+            let mut rejected = Vec::new();
             for (index, source) in selection.sources.iter().enumerate() {
-                let acquired = match source {
-                    Source::Git(_) => self
-                        .git_revision(source, git)
-                        .map(|revision| (revision, Vec::new())),
-                    Source::Local(local) => self.local_revision(local),
-                };
-                let (revision, names) = acquired.map_err(|cause| AcquisitionError::Source {
+                let number = index + 1;
+                let failure = |cause| AcquisitionError::Source {
                     source: Box::new(source.clone()),
-                    number: index + 1,
+                    number,
                     cause,
-                })?;
-                revisions.push(revision);
-                withheld.push(names);
+                };
+                let staging = self.staging().map_err(failure)?;
+                let (source, commit, copied) = self
+                    .fetch_source(source, git, staging.path())
+                    .map_err(failure)?;
+                let (mut report, root, directories) =
+                    inspect_tree(staging.path(), check).map_err(failure)?;
+                // A broken sibling must not hide a duplicate in another source.
+                ids.check(number, &root, &directories, &mut report.findings);
+                if !report.findings.is_empty() {
+                    rejected.push((number, report.findings));
+                    continue;
+                }
+                let digest = self.accept(staging, copied.executables).map_err(failure)?;
+                let commit = commit.unwrap_or_else(|| digest[..40].to_owned());
+                let revision = Revision::new(&source, commit, digest, &root).map_err(failure)?;
+                imported.push(Imported {
+                    revision,
+                    problem_count: directories.len(),
+                    withheld: copied.withheld,
+                });
             }
-            let mut imported = self.select(revisions)?;
-            for (item, names) in imported.iter_mut().zip(withheld) {
-                item.withheld = names;
+            if !rejected.is_empty() {
+                return Err(AcquisitionError::Problems(rejected));
             }
-            Ok(imported)
+            self.activate(imported)
         })
     }
 
-    fn git_revision(&self, source: &Source, git: &dyn GitRemote) -> Result<Revision> {
-        let Source::Git(selected) = source else {
-            fail!("Expected a Git catalog source");
-        };
-        let commit = git.resolve(&selected.url, &selected.reference)?;
-        let request = GitRequest::new(&selected.url, &commit, selected.subdir.as_deref())?;
-        let staging = self.staging()?;
-        let executables = git.fetch(&request, staging.path())?;
-        let (digest, root) = self.accept(staging, executables)?;
-        Revision::new(source, request.commit, digest, &root)
-    }
-
-    fn local_revision(&self, source: &LocalSource) -> Result<(Revision, Vec<String>)> {
-        let path = resolve(Path::new("."), Path::new(&source.path))?;
-        let staging = self.staging()?;
-        let Copied {
-            executables,
-            withheld,
-        } = copy_local_catalog(&path, staging.path(), self.directory())?;
-        let (digest, root) = self.accept(staging, executables)?;
-        let source = Source::Local(LocalSource {
-            path: path_text(&path)?,
-            code: source.code,
-        });
-        let revision = Revision::new(&source, digest[..40].to_owned(), digest, &root)?;
-        Ok((revision, withheld))
+    fn fetch_source(
+        &self,
+        source: &Source,
+        git: &dyn GitRemote,
+        stage: &Path,
+    ) -> Result<(Source, Option<String>, Copied)> {
+        match source {
+            Source::Git(selected) => {
+                let commit = git.resolve(&selected.url, &selected.reference)?;
+                let request = GitRequest::new(&selected.url, &commit, selected.subdir.as_deref())?;
+                let executables = git.fetch(&request, stage)?;
+                Ok((
+                    source.clone(),
+                    Some(request.commit),
+                    Copied {
+                        executables,
+                        withheld: Vec::new(),
+                    },
+                ))
+            }
+            Source::Local(local) => {
+                let path = resolve(Path::new("."), Path::new(&local.path))?;
+                let copied = copy_local_catalog(&path, stage, self.directory())?;
+                let source = Source::Local(LocalSource {
+                    path: path_text(&path)?,
+                    code: local.code,
+                });
+                Ok((source, None, copied))
+            }
+        }
     }
 
     /// A private directory on the store's own file system, so accepting it is one rename.
@@ -166,12 +258,11 @@ impl CatalogStore {
     }
 
     /// Validates acquired bytes, seals their modes and stores them under their digest.
-    fn accept(&self, staging: TempDir, executables: Vec<String>) -> Result<(String, String)> {
-        let root = validated_problems_root(staging.path())?;
+    fn accept(&self, staging: TempDir, executables: Vec<String>) -> Result<String> {
         seal_source_permissions(staging.path(), executables)?;
         let digest = compute_content_digest(staging.path())?;
         self.keep(staging.path(), &digest)?;
-        Ok((digest, root))
+        Ok(digest)
     }
 
     /// Moves a verified tree into place, or verifies the identical edition already there.
@@ -185,30 +276,48 @@ impl CatalogStore {
     }
 
     /// Refuses conflicting problem IDs, then replaces the selection atomically.
-    pub(crate) fn select(&self, revisions: Vec<Revision>) -> Result<Vec<Imported>> {
-        let mut ids = BTreeSet::new();
+    pub(crate) fn select(&self, revisions: Vec<Revision>) -> Acquired {
+        let mut ids = ProblemIds::default();
+        let mut conflicts = Vec::new();
         let mut imported = Vec::new();
-        for revision in &revisions {
+        for (index, revision) in revisions.into_iter().enumerate() {
             let Snapshot { problem_root, .. } = self.locate(revision.clone())?;
             let directories = problem_directories(&problem_root)?;
-            for directory in &directories {
-                let id = directory_name(directory);
-                if !ids.insert(id.to_owned()) {
-                    fail!("Duplicate catalog problem ID: {id}");
-                }
+            let number = index + 1;
+            let mut findings = Vec::new();
+            ids.check(
+                number,
+                revision.problems_root(),
+                &directories,
+                &mut findings,
+            );
+            if !findings.is_empty() {
+                conflicts.push((number, findings));
             }
             imported.push(Imported {
-                revision: revision.clone(),
+                revision,
                 problem_count: directories.len(),
                 withheld: Vec::new(),
             });
         }
+        if !conflicts.is_empty() {
+            return Err(AcquisitionError::Problems(conflicts));
+        }
+        self.activate(imported)
+    }
+
+    /// Replace the selection only after checking all sources together.
+    fn activate(&self, imported: Vec<Imported>) -> Acquired {
+        let revisions = imported.iter().map(|item| item.revision.clone()).collect();
         let previous = match self.is_selected() {
             true => Some(self.selection()?),
             false => None,
         };
         let lock = CatalogLock::succeeding(previous, revisions);
-        let text = format!("{}\n", serde_json::to_string_pretty(&lock)?);
+        let text = format!(
+            "{}\n",
+            serde_json::to_string_pretty(&lock).map_err(Fault::from)?
+        );
         let transaction = tempfile::Builder::new()
             .prefix(".selection-")
             .tempdir_in(self.directory())

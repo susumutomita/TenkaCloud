@@ -42,6 +42,12 @@ Environments on an external Simulator (`--simulator-endpoint` or `--simulator-co
 
 <CliCommandTable />
 
+Run `tenkacloud pack validate ./catalog` for AWS or Docker problems. Pass a pack containing `tenkacloud-pack.json` or the parent of `challenges/<id>/` or `battles/<id>/`. Outside a pack, each problem needs both `README.md` and `README.ja.md`.
+
+Like `start --catalog`, validation reports the relative file, field and suggested fix. With `--json`, read `diagnostics`. Without a manifest, `packId` and `packVersion` are `null`. Startup also checks for duplicate IDs across selected sources. Check host capabilities such as Docker availability separately.
+
+If a Docker definition fails, `pack validate` reports `PROBLEM_NOT_OFFERED` and exits with code 1. Local startup keeps the other problems and lists the affected exercise as unavailable with a reason. Fix catalog errors such as mismatched IDs and missing required fields before startup.
+
 `pack verify-tutorial` checks a pack that you made from `pack init` and `pack example`: it has to have a problem of your own.
 
 Only `pack deploy` and `pack destroy` use AWS. The others end with one of these codes:
@@ -107,13 +113,15 @@ No other field is allowed, and Docker is not a provider here.
 
 <h2 id="metadata">metadata.json</h2>
 
-These are the fields that `pack validate` checks. Others are ignored there.
+Match `id` to the directory name. Include `instructions` that tell participants what to do first and what to submit.
 
 <MetadataFieldTable />
 
 ```json
 {
   "id": "my-problem",
+  "title": "Find the flag",
+  "instructions": "Open the stack outputs and submit the value of Flag.",
   "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
   "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
 }

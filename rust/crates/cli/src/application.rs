@@ -18,9 +18,7 @@ use tenkacloud_core::platform::Platform;
 use tenkacloud_core::ports::gateway_offset;
 use tenkacloud_core::store::HostStore;
 use tenkacloud_core::submission::submission_catalog;
-use tenkacloud_docker::{
-    DockerCli, DockerHosting, DockerHostingEngine, Uncontained, docker_catalog,
-};
+use tenkacloud_docker::{DockerCli, DockerHosting, DockerHostingEngine, Uncontained, docker_offer};
 use tenkacloud_files::io_fault;
 use tenkacloud_https::http::DirectTransport;
 use tenkacloud_network::{NetworkGuard, VpnIngress, load_vpn_plan};
@@ -306,16 +304,32 @@ impl Application<'_> {
         let (battles, not_offered) = coordination_catalog(editions)?;
         left_out.extend(not_offered);
         let offers_docker = docker.offered(self.options);
-        let problems = if offers_docker {
-            docker_catalog(editions)?
-        } else {
-            if self.options.hostname == "127.0.0.1"
-                && self.options.public.is_none()
-                && self.options.console_appliance.is_none()
-                && self.options.vpn_peer_path.is_none()
-            {
-                left_out.extend(tenkacloud_docker::unavailable_docker(editions)?);
+        let local = self.options.hostname == "127.0.0.1"
+            && self.options.public.is_none()
+            && self.options.console_appliance.is_none()
+            && self.options.vpn_peer_path.is_none();
+        let problems = if offers_docker || local {
+            let (problems, rejected) = docker_offer(editions)?;
+            for issue in rejected {
+                let unavailable = issue.unavailable();
+                warn(&unavailable);
+                left_out.push(unavailable);
             }
+            if offers_docker {
+                problems
+            } else {
+                left_out.extend(problems.into_iter().map(|problem| {
+                    tenkacloud_core::model::LeftOut {
+                        problem_id: problem.problem_id,
+                        name: Some(problem.name),
+                        english_name: None,
+                        lacks: "docker".into(),
+                        reason: "Docker is not available on this computer.".into(),
+                    }
+                }));
+                Vec::new()
+            }
+        } else {
             Vec::new()
         };
         let mut details = std::collections::HashMap::new();
@@ -341,7 +355,7 @@ impl Application<'_> {
                         .and_then(serde_json::Value::as_str)
                         .map(str::to_owned);
                     let (runtime, providers) = match omitted.lacks.as_str() {
-                        "docker" => (Runtime::Docker, Vec::new()),
+                        "docker" | "docker_definition" => (Runtime::Docker, Vec::new()),
                         "amazon" | "machine" | "clouds" => {
                             let targets = tenkacloud_catalog::runtime_targets(&metadata)
                                 .map_err(tenkacloud_core::error::Fault::internal)?;

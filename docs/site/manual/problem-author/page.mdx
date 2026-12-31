@@ -13,7 +13,7 @@ A problem is a directory: a description, an environment in which people work, an
 | Your problem uses | Write | Check it with |
 | --- | --- | --- |
 | AWS, Google Cloud, Azure or Sakura Cloud | [A pack](#scaffold) | `tenkacloud pack validate` |
-| Docker | [A directory in a catalog](#docker-problem). A pack cannot use Docker | `make catalog-download` |
+| Docker | [A directory in a catalog](#docker-problem). A pack cannot use Docker | `tenkacloud pack validate` |
 | An application that you already have | [The application itself](#own-application) | A start on your computer |
 
 `tenkacloud` is `rust/target/local/tenkacloud` after `make local-build`, or the [single executable](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#the-single-executable).
@@ -26,6 +26,10 @@ tenkacloud pack example ./my-pack/problems/challenges/my-problem
 ```
 
 The first command creates a pack with an empty AWS problem. The second adds a problem that is solved with a flag, and tests of its points. Give it an `id`, and its directory the same name.
+
+In each `metadata.json`, add the required `instructions` with the goal, first step and what to submit. Set the example’s `id` to `my-problem`. Move the empty `hello-world` folder outside the pack or complete its instructions and scoring.
+
+Place each problem in `challenges/<id>/` or `battles/<id>/` under the directory named by `problemsRoot`. Startup and `pack validate` share checks. Fix the indicated fields at the relative paths and run validation again. For duplicate IDs, source numbers follow selection order. Check host capabilities such as Docker availability separately.
 
 | File | Content |
 | --- | --- |
@@ -55,7 +59,9 @@ Make a directory `challenges/<id>/` with these files. [sqli-demo](https://github
 | `local/docker-compose.yml` | The environment |
 | `README.md` and `README.ja.md` | A description in English and in Japanese. Both have to exist |
 
-The `verifyUrl` of the `runtime` is a page of your environment that decides whether an answer is right. Name the directory above `challenges` as a [source](/docs/operate/use-existing-pack/#catalog-source-schema), and `make catalog-download` checks it.
+The `verifyUrl` of the `runtime` is a page of your environment that decides whether an answer is right. Run `tenkacloud pack validate ./catalog` on the parent of `challenges` or `battles`. Include both `README.md` and `README.ja.md` in each problem. No manifest is needed.
+
+If the Compose file is missing, correct `runtime.entry` relative to the problem directory or add the file at that path. Validate again. The organizer screen explains why the exercise is unavailable.
 
 <h2 id="write-the-text">Write the text</h2>
 
