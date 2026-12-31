@@ -174,9 +174,9 @@ docker-running:
 	@docker info > /dev/null 2>&1 || { echo "AWS Lambda runs an executable for Linux, which Docker builds on this machine. Install or start Docker, then run this again." >&2; exit 1; }
 linux-executable: local-build
 	docker build --file docker/host/Dockerfile --target file --output $(dir $(FUNCTION)) .
-deploy: $(if $(FUNCTION),docker-running local-build,catalog-download tenkacloud) ## Host in your own cloud account (TO=aws or cloudflare, SERVICE=main) | 自分のクラウドアカウントへ配備して開催 (TO=aws か cloudflare、SERVICE=main)
+deploy: $(if $(FUNCTION),docker-running local-build,catalog-download tenkacloud) ## Host in your own cloud account (TO=aws or cloudflare, SERVICE=main) | 自分のクラウドアカウントへデプロイして開催 (TO=aws か cloudflare、SERVICE=main)
 	@$(OPERATOR) deploy "$(TO)" --name "$(SERVICE)" $(if $(FUNCTION),--executable "$(FUNCTION)" --build "$(BUILD_FUNCTION)") $(ARGS)
-destroy: $(OPERATOR) ## Delete that service from the account; its database stays | 配備したサービスをアカウントから削除 (データベースは残る)
+destroy: $(OPERATOR) ## Delete that service from the account; its database stays | デプロイしたサービスをアカウントから削除 (データベースは残る)
 	@$(OPERATOR) destroy "$(TO)" --name "$(SERVICE)" $(ARGS)
 
 # ===== Problem deploy smoke test | 問題デプロイのスモークテスト =====

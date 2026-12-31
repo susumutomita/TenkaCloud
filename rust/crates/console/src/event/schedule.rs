@@ -817,7 +817,7 @@ mod tests {
             |_| {
                 let page = view! { <Schedule /> }.to_html();
                 assert!(page.contains("予約デプロイ・自動撤収はありません"));
-                assert!(!page.contains("配置日時を指定") && page.contains("即座にデプロイ"));
+                assert!(!page.contains("デプロイ日時を指定") && page.contains("即座にデプロイ"));
             },
         );
         let held = json!({

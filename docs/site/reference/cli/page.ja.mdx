@@ -76,8 +76,8 @@ tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region us-eas
 | `name` | テストの名前 |
 | `metadata` | テストする `metadata.json` の内容 |
 | `runtime` | 複数のクラウドを使う問題の `runtime` |
-| `outputs` | 配備の出力。名前と値 |
-| `deployment` | 配備に失敗したことにするときは `failed` |
+| `outputs` | デプロイの出力。名前と値 |
+| `deployment` | デプロイに失敗したことにするときは `failed` |
 | `probeResults` | URL ごとの `status`、または `"reachable": false` |
 | `expected.valid` | 必須。`metadata` が正しければ `true` |
 | `expected.score` | `success`、`failure`、`not-runnable` のどれか |
@@ -133,7 +133,7 @@ tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region us-eas
 
 | コード | 意味 |
 | --- | --- |
-| `SCORING_DEPLOY_FAILED` | 配備に失敗したので、採点するものがない |
+| `SCORING_DEPLOY_FAILED` | デプロイに失敗したので、採点するものがない |
 | `SCORING_MISSING_OUTPUT_KEY` | `scoring` が使う名前の出力がない |
 | `SCORING_PROBE_FAILED` | URL が期待どおりのステータスで応答しなかった |
 | `SCORING_UNDECLARED_TARGET` | `scoring` に、`runtime` にないターゲットが書かれている |

@@ -6,7 +6,7 @@ title: "自分のクラウドで動かす"
 
 TenkaCloud は、自分のクラウドアカウントで動くサービスとして、1 つまたは複数の組織に提供できます。データは 1 つのデータベースに入ります。置き場所は Turso です。Cloudflare では、Cloudflare のデータベース D1 も使えます。AWS の問題と、暗号バトルのような Battle が使えます。Docker の問題は[自分の PC](/docs/getting-started/) だけで動きます。
 
-これは**プレビュー**です。本物の AWS アカウントと Turso で、設置と削除を試しました。1 チームの小さな大会も開きました。Cloudflare とほかのクラウドは試していません。人を招く前に、大会を 1 回、最後まで試してください。使った分の料金は、各クラウドから請求されます。
+これは**プレビュー**です。本物の AWS アカウントと Turso で、デプロイと削除を試しました。1 チームの小さな大会も開きました。Cloudflare とほかのクラウドは試していません。人を招く前に、大会を 1 回、最後まで試してください。使った分の料金は、各クラウドから請求されます。
 
 <h2 id="shared-service">置く場所を選ぶ</h2>
 
@@ -16,7 +16,7 @@ TenkaCloud は、自分のクラウドアカウントで動くサービスとし
 | Cloudflare Workers | [`tenkacloud deploy cloudflare`](#cloudflare-workers)。Cloudflare のアカウントだけで動き、無料プランに収まるように作ってある |
 | Google Cloud、Azure、Amazon ECS、自分のサーバー | [テンプレート](#shared-service-platforms) |
 
-詳しい手順は[配備ガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md)（英語）に、だれが何に触れられるかは[アクセスの設計](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md)（英語）にあります。
+詳しい手順は[デプロイガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md)（英語）に、だれが何に触れられるかは[アクセスの設計](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md)（英語）にあります。
 
 <h2 id="aws-lambda">AWS に置く</h2>
 
@@ -81,11 +81,11 @@ tenkacloud deploy aws --practice-battle crypto-battle --practice-seats 20
 
 参加者のアドレスを開いた人は、キーなしで、この Battle を 30 分間 1 人で遊べます。同時に遊べるのは 20 人までです。1 人で遊べる Battle を選んでください。時間は `--practice-minutes` で変えられます。
 
-得点は、終わってから 30 分後に消えます。配備するたびに、この指定をもう一度書いてください。書かなければ、新しく始められなくなります。
+得点は、終わってから 30 分後に消えます。デプロイするたびに、この指定をもう一度書いてください。書かなければ、新しく始められなくなります。
 
 <h2 id="shared-service-clouds">Google Cloud、Azure、さくらのクラウドの問題を出す</h2>
 
-配備するたびに `--other-clouds` を付けます。次に、**クラウド連携**で各チームのアカウントをつなぎ、大会を作るときに連携先を選びます。本物のアカウントでこれらのクラウドに問題を配備したことは、まだありません。
+デプロイするたびに `--other-clouds` を付けます。次に、**クラウド連携**で各チームのアカウントをつなぎ、大会を作るときに連携先を選びます。本物のアカウントでこれらのクラウドに問題をデプロイしたことは、まだありません。
 
 | クラウド | 登録するもの | 環境を作るしくみ |
 | --- | --- | --- |
@@ -93,11 +93,11 @@ tenkacloud deploy aws --practice-battle crypto-battle --practice-seats 20
 | Azure | サブスクリプション、リソースグループ、アプリケーションとそのシークレット | Deployment Stacks |
 | さくらのクラウド | アクセストークンとそのシークレット | AppRun |
 
-登録した値は暗号化して保存し、二度と表示しません。Bicep で書かれた問題では、配備する PC に `bicep` コマンドも要ります。
+登録した値は暗号化して保存し、二度と表示しません。Bicep で書かれた問題では、デプロイする PC に `bicep` コマンドも要ります。
 
 Google Cloud では、サービスアカウントを使うことを、チームがあなたの組織に許可します。
 
-1. Cloudflare のときだけ：`tenkacloud cloud aws-operator` が出すテンプレートを、`GoogleCloud` を `yes` にして配備する。サービスは `--aws-account` を付けて配備する。
+1. Cloudflare のときだけ：`tenkacloud cloud aws-operator` が出すテンプレートを、`GoogleCloud` を `yes` にしてデプロイする。サービスは `--aws-account` を付けてデプロイする。
 2. 連携の入力画面に出る、自分の組織の識別子を確かめる。
 3. チームが、AWS を信頼する Workload Identity プールを作り、`google.subject` に `assertion.arn` を対応させる。
 4. チームが、この識別子だけを、サービスアカウントの Workload Identity ユーザーにする。ほかの識別子も加えると、その識別子もプロジェクトを使えるようになる。
@@ -126,4 +126,4 @@ tenkacloud cloud restore --input main.export
 
 <h2 id="previous-aws-hosting">2026 年 12 月より前の AWS 開催を消す</h2>
 
-以前の版は、Cognito、DynamoDB、Step Functions を使って AWS で開催していました。今の `tenkacloud destroy aws` では消えません。新しいサービスへの移行もないので、先に大会を終わらせてください。その後、[配備したときの版を使って削除します](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting)（英語）。
+以前の版は、Cognito、DynamoDB、Step Functions を使って AWS で開催していました。今の `tenkacloud destroy aws` では消えません。新しいサービスへの移行もないので、先に大会を終わらせてください。その後、[デプロイしたときの版を使って削除します](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting)（英語）。
