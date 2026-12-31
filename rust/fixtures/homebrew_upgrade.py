@@ -49,7 +49,8 @@ prefix="$(dirname "$(dirname "$0")")"
 echo "$*" >> "$TEST_LOG"
 case "$*" in
 update) exit 0 ;;
-'upgrade tenkacloud')
+'upgrade susumutomita/tap/tenkacloud')
+    [ "$#" -eq 2 ] || exit 4
     case "$TEST_MODE" in
     failure) exit 1 ;;
     unchanged) exit 0 ;;
@@ -75,7 +76,7 @@ esac
                 "TENKACLOUD_AFTER_UPGRADE"):
         env.pop(key, None)
     server.requests, server.lookups, server.case = [], [], "tap-behind"  # tap supplies v3.2.0
-    prompt = "Run brew update && brew upgrade tenkacloud and restart?"
+    prompt = "Run brew update && brew upgrade susumutomita/tap/tenkacloud and restart?"
 
     def start(mode, answer=None, **settings):
         previous = len(server.requests)
@@ -113,7 +114,8 @@ esac
         assert f"TenkaCloud {version} is running." in text and ":18175" in text
         assert text.count("Update failed:") == int(mode in ("failure", "unchanged"))
         changes = mode in ("success", "failure", "unchanged")
-        assert log.read_text().splitlines() == (["update", "upgrade tenkacloud"] if changes else [])
+        expected = ["update", "upgrade susumutomita/tap/tenkacloud"] if changes else []
+        assert log.read_text().splitlines() == expected
         print(mode, "passed", flush=True)
 
     start("first")

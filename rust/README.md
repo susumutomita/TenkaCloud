@@ -112,7 +112,8 @@ for participants. The check itself never installs anything or restarts a host.
 
 For Homebrew, a private file in the host data directory keeps the last tap result.
 Only on a later interactive start, when the same official installation is still in use and every
-event has ended, entered teardown or been archived, can you choose to run `brew update && brew upgrade tenkacloud`. Answering
+event has ended, entered teardown or been archived, can you choose to run
+`brew update && brew upgrade susumutomita/tap/tenkacloud`. Answering
 `yes` runs those commands and starts the verified executable with the original arguments if its version is at least the one offered.
 Any other answer except `y` or `はい` leaves the installation alone. CI and unattended launches
 do not ask. If an upgrade fails, the running executable continues startup. Homebrew may already

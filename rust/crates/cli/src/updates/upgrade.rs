@@ -18,6 +18,7 @@ use super::{FORMULA, Notice, in_homebrew, platform, version};
 use crate::local::{ControllerLock, assert_host_database};
 use crate::output::warn;
 
+const BREW_FORMULA: &str = "susumutomita/tap/tenkacloud";
 const CACHE: &str = "update-check.json";
 const RESTART: &str = "TENKACLOUD_AFTER_UPGRADE";
 
@@ -109,7 +110,7 @@ fn idle(data: &Path) -> Option<ControllerLock> {
 fn consent(current: &str, next: &str) -> bool {
     let mut answer = String::new();
     let mut term = io::stdout().lock();
-    if write!(term, "TenkaCloud {current} → {next}. Run brew update && brew upgrade tenkacloud and restart? [y/N] ").is_err()
+    if write!(term, "TenkaCloud {current} → {next}. Run brew update && brew upgrade {BREW_FORMULA} and restart? [y/N] ").is_err()
         || term.flush().is_err() || io::stdin().read_line(&mut answer).is_err()
     {
         return false;
@@ -130,7 +131,7 @@ fn installed_release(output: &[u8], next: &str) -> Option<[u64; 3]> {
 }
 
 fn run(prefix: &Path, brew: &Path, old: &Path, next: &str) -> &'static str {
-    for args in [&["update"][..], &["upgrade", "tenkacloud"]] {
+    for args in [&["update"][..], &["upgrade", BREW_FORMULA]] {
         if !Command::new(brew)
             .args(args)
             .status()
