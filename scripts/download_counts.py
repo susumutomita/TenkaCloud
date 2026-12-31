@@ -51,8 +51,8 @@ STYLE = """
 .back { fill: #ffffff } .text { fill: #191919 } .note { fill: #666666 } .grid { stroke: #e4e4e4 }
 .line { stroke: #257de0; fill: none } .area { fill: #257de0; opacity: .1 } .dot { fill: #257de0; stroke: #ffffff }
 @media (prefers-color-scheme: dark) {
-  .back { fill: #191919 } .text { fill: #efefef } .note { fill: #9c9c9c } .grid { stroke: #333333 }
-  .line { stroke: #338ced } .area { fill: #338ced } .dot { fill: #338ced; stroke: #191919 }
+  .back { fill: #0d1117 } .text { fill: #efefef } .note { fill: #9c9c9c } .grid { stroke: #30363d }
+  .line { stroke: #338ced } .area { fill: #338ced } .dot { fill: #338ced; stroke: #0d1117 }
 }
 text { font: 18px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif }
 """

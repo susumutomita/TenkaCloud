@@ -5,8 +5,7 @@ name: Record download counts
 on:
   schedule:
     - cron: '13 15 * * *' # 00:13 in Japan
-  push:
-    branches: [claude/project-thread-ye3u31]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -47,5 +46,4 @@ jobs:
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit --quiet --message "Record the download counts"
-          cat README.ja.md downloads.csv
-          git push --dry-run origin "HEAD:refs/heads/$BRANCH"
+          git push origin "HEAD:refs/heads/$BRANCH"
