@@ -636,3 +636,23 @@
     padding-top: 12px;
   }
 }
+
+.invite-transfer { display: none; }
+@media (max-width: 640px), (pointer: coarse) {
+  .invite-transfer {
+    display: grid;
+    text-align: center;
+    gap: 8px;
+    margin-top: 12px;
+    & button {
+      cursor: pointer;
+      padding: 12px;
+      border: 1px solid currentColor;
+      border-radius: 8px;
+      color: inherit;
+      font: inherit;
+      background: transparent;
+    }
+    & textarea { width: 100%; }
+  }
+}

@@ -1,4 +1,17 @@
 {
+  "qr": {
+    "lan": "To let phones connect, restart TenkaCloud with --lan on a trusted network.",
+    "warning": "Anyone who sees the screen can join any team. To keep teams separate, print and hand out the slips instead.",
+    "show": "Show team QR codes",
+    "print": "Print team slips",
+    "read": "Scan only your team’s QR code.",
+    "private": "Do not show this to other teams.",
+    "back": "Previous page",
+    "next": "Next page",
+    "popup": "Allow this page to open a new tab and try again.",
+    "unavailable": "Team QR codes are unavailable.",
+    "print_hint": "Print this tab to get the team slips. Close it after printing."
+  },
   "update": {
     "available": "TenkaCloud {available} is available. You are running {installed}.",
     "after_event": "When no one is playing, stop TenkaCloud, update it, then start it again.",

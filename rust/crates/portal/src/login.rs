@@ -188,7 +188,11 @@ fn TeamChoice(teams: Vec<MemberTeam>) -> impl IntoView {
 }
 
 #[component]
-fn KeyForm(key: RwSignal<String>, #[prop(into)] done: Callback<()>) -> impl IntoView {
+fn KeyForm(
+    key: RwSignal<String>,
+    linked: RwSignal<bool>,
+    #[prop(into)] done: Callback<()>,
+) -> impl IntoView {
     let t = use_t();
     let portal = use_portal();
     let show = RwSignal::new(false);
@@ -255,6 +259,7 @@ fn KeyForm(key: RwSignal<String>, #[prop(into)] done: Callback<()>) -> impl Into
                         placeholder=t.at("login.field_placeholder")
                         disabled=busy
                         on:input=move |event| {
+                            linked.set(false);
                             key.set(event_target_value(&event));
                             error.set(None);
                         }
@@ -275,6 +280,7 @@ fn KeyForm(key: RwSignal<String>, #[prop(into)] done: Callback<()>) -> impl Into
                     }
                 }}
             </button>
+            {move || (linked.get() && !busy.get()).then(||view!{<crate::send::Transfer key=key.get()/>})}
         </form>
     }
 }
@@ -303,6 +309,7 @@ pub fn Login() -> impl IntoView {
     let router = use_router();
     let config = StoredValue::new(portal.config());
     let key = RwSignal::new(String::new());
+    let linked = RwSignal::new(false);
     let invitation = RwSignal::new(None::<String>);
     let take = move || {
         let Some(invite) = take_invite() else {
@@ -312,6 +319,9 @@ pub fn Login() -> impl IntoView {
             invitation.set(Some(invite));
             portal.invited.set(true);
         } else {
+            linked.set(
+                !config.with_value(|c| c.in_page) && !is_invitation(&invite) && !invite.is_empty(),
+            );
             key.set(invite);
         }
     };
@@ -375,7 +385,7 @@ pub fn Login() -> impl IntoView {
                 .then(|| view! { <div class="or">{t.at("organization_sign_in.or")}</div> })}
             {config
                 .keys
-                .then(|| view! { <KeyForm key=key done=move |()| router.replace("/") /> })}
+                .then(|| view! { <KeyForm key=key linked=linked done=move |()| router.replace("/") /> })}
         }
     };
     view! {
@@ -417,6 +427,21 @@ mod tests {
             shown.portal.ended.set(true);
             let html = view! { <Login /> }.to_html();
             assert!(html.contains(&shown.t.text("login.session_ended_lead")));
+        });
+    }
+
+    #[test]
+    fn only_an_invite_offers_transfer_and_it_never_renders_a_link_by_default() {
+        screen(json!({}), |shown| {
+            shown.portal.session.set(None);
+            let key = RwSignal::new("synthetic".to_owned());
+            let linked = RwSignal::new(false);
+            let form = || view! { <KeyForm key=key linked=linked done=|()| () /> }.to_html();
+            assert!(!form().contains("invite-transfer"));
+            linked.set(true);
+            let html = form();
+            assert!(html.contains("invite-transfer"));
+            assert!(!html.contains("#invite="));
         });
     }
 

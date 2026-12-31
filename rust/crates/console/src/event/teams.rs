@@ -717,12 +717,18 @@ fn TeamList(team_keys: bool) -> impl IntoView {
 
 #[component]
 pub fn Teams() -> impl IntoView {
+    let event = use_watched().event;
     let console = use_watched().console;
     let team_keys = console.team_keys();
     // Only who may invite is told who was.
     let invited = console.config().organizations && !team_keys && console.may_change();
     view! {
         <Handout team_keys=team_keys />
+        {move || event.with(|event| {
+            let available = team_keys && !event.local_play
+                && event.teams.iter().any(|team| team.team_login_key.is_some());
+            available.then(|| view! { <crate::invites::Distribution id=event.event_id.clone() /> })
+        })}
         <EnvironmentList />
         {invited.then(|| view! { <Participants /> })}
         <TeamList team_keys=team_keys />

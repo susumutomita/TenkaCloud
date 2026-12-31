@@ -11,6 +11,7 @@ mod create;
 mod event;
 mod events;
 mod invitations;
+mod invites;
 mod keys;
 mod login;
 mod members;
