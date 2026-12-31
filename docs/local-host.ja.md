@@ -101,7 +101,7 @@ make local LOCAL_ARGS="--simulator-endpoint http://127.0.0.1:4566 --simulator-to
 - アドレスは、ループバックの IP アドレスとポートで書く。
 - トークンのファイルは、TenkaCloud を起動するユーザーだけが読めるようにする（モード `0600`）。
 - `HTTPS_PROXY`、`AWS_REGION`、`AWS_ENDPOINT_URL` を設定しても、ここでは何も変わらない。
-- `--simulator-bootstrap` は、配備用のロールを作る。ほかのものが作ったスタックやロールは上書きしない。
+- `--simulator-bootstrap` は、デプロイ用のロールを作る。ほかのものが作ったスタックやロールは上書きしない。
 - TenkaCloud が起動する Simulator と同じ問題を選べる。サーバーを使う問題を選ぶには、`--battle-runtime-config` を付けて起動した TenkaCloudSimulator が要る。
 
 ## 自分のアプリケーションを問題にする
