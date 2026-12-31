@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use tenkacloud_core::error::Result;
 
 use crate::json;
-use crate::problems::directory_names;
+use crate::problems::{CATEGORIES, directory_names};
 pub use harness::{Tested, test_pack};
 use manifest::Manifest;
 pub use runtime::{Target as RuntimeTarget, targets as runtime_targets};
@@ -187,6 +187,15 @@ impl Inspection {
                     continue;
                 }
                 let label = format!("{root}/{category}/{name}/metadata.json");
+                if !CATEGORIES.contains(&category.as_str()) {
+                    self.find(
+                        "PACK_PROBLEM_CATEGORY_INVALID",
+                        &label,
+                        "",
+                        "Move the problem directory into challenges/ or battles/ under problemsRoot.",
+                    );
+                    continue;
+                }
                 let text = fs::read_to_string(&path);
                 let value = text
                     .map_err(|error| format!("cannot be read: {error}"))

@@ -186,3 +186,59 @@ fn author_checks_report_missing_instructions_and_offer_rejections() {
     });
     assert_eq!(inspect().findings[0].code, "PROBLEM_NOT_OFFERED");
 }
+
+#[test]
+fn a_misspelled_pack_category_is_neither_counted_nor_silently_ignored() {
+    let pack = directory();
+    tenkacloud_catalog::create_pack(pack.path(), tenkacloud_catalog::RUNTIMES[0]).unwrap();
+    let problems = pack.path().join("problems");
+    let normal = problems.join("challenges/hello-world");
+    support::edit_json(normal.join("metadata.json"), |m| {
+        m["instructions"] = "Submit the flag.".into()
+    });
+    let other = problems.join("challenge/other");
+    support::copy(&normal, &other);
+    support::edit_json(other.join("metadata.json"), |m| m["id"] = "other".into());
+    let report = tenkacloud_catalog::inspect_catalog(pack.path(), |_, _| Ok(vec![])).unwrap();
+    assert_eq!(report.problem_ids, ["hello-world"]);
+    assert_eq!(report.findings.len(), 1);
+    let finding = &report.findings[0];
+    assert_eq!(finding.code, "PACK_PROBLEM_CATEGORY_INVALID");
+    assert_eq!(finding.file, "problems/challenge/other/metadata.json");
+    let f = Fixture::new();
+    let (_, result) = import(&f, &support::local(&[pack.path()]), &Remote::named());
+    let message = result.unwrap_err().to_string();
+    for expected in [finding.code, &finding.file, "challenges/", "battles/"] {
+        assert!(message.contains(expected), "{message}");
+    }
+    assert!(!f.store.is_selected());
+}
+
+#[test]
+fn a_broken_source_does_not_hide_conflicts_or_renumber_sources() {
+    let f = Fixture::new();
+    let remote = Remote::named();
+    f.select(&git(&["original"]), &remote).unwrap();
+    let before = f.selected();
+    let (a, b, broken) = (directory(), directory(), directory());
+    problem(a.path(), "repeated");
+    problem(b.path(), "repeated");
+    fs::remove_file(problem(broken.path(), "third").join("README.md")).unwrap();
+    for (paths, conflict, rejected) in [
+        ([a.path(), b.path(), broken.path()], "Sources 1 and 2", 3),
+        ([a.path(), broken.path(), b.path()], "Sources 1 and 3", 2),
+    ] {
+        let (_, result) = import(&f, &support::local(&paths), &remote);
+        let message = result.unwrap_err().to_string();
+        for expected in [
+            "PROBLEM_ID_TAKEN",
+            conflict,
+            &format!("Source {rejected} cannot be used"),
+            "PROBLEM_README_MISSING",
+            "challenges/third/README.md",
+        ] {
+            assert!(message.contains(expected), "{message}");
+        }
+        assert_eq!(f.selected(), before);
+    }
+}

@@ -99,6 +99,41 @@ impl From<AcquisitionError> for Fault {
 
 type Acquired = std::result::Result<Vec<Imported>, AcquisitionError>;
 
+/// Track the first source of each directory ID, including in rejected sources.
+#[derive(Default)]
+struct ProblemIds(BTreeMap<String, usize>);
+
+impl ProblemIds {
+    fn check(
+        &mut self,
+        number: usize,
+        root: &str,
+        directories: &[std::path::PathBuf],
+        findings: &mut Vec<Finding>,
+    ) {
+        for directory in directories {
+            let id = directory_name(directory);
+            let owner = *self.0.entry(id.to_owned()).or_insert(number);
+            if owner != number {
+                let category = directory.parent().map(directory_name).unwrap_or_default();
+                let file = Path::new(root)
+                    .join(category)
+                    .join(id)
+                    .join("metadata.json");
+                let message = format!(
+                    "Duplicate catalog problem ID: {id}. Sources {owner} and {number} both use it. Rename one directory and its id."
+                );
+                findings.push(Finding {
+                    file: file.display().to_string(),
+                    path: "id".into(),
+                    code: "PROBLEM_ID_TAKEN",
+                    message,
+                });
+            }
+        }
+    }
+}
+
 impl Selection {
     /// Reads acquisition settings; relative local paths are relative to the file itself.
     pub fn read(path: &Path) -> Result<Self> {
@@ -142,8 +177,8 @@ impl CatalogStore {
         check: Option<OfferCheck>,
     ) -> Acquired {
         self.mutate(|| {
-            let mut revisions = Vec::new();
-            let mut withheld = Vec::new();
+            let mut imported = Vec::new();
+            let mut ids = ProblemIds::default();
             let mut rejected = Vec::new();
             for (index, source) in selection.sources.iter().enumerate() {
                 let number = index + 1;
@@ -156,7 +191,10 @@ impl CatalogStore {
                 let (source, commit, copied) = self
                     .fetch_source(source, git, staging.path())
                     .map_err(failure)?;
-                let (report, root) = inspect_tree(staging.path(), check).map_err(failure)?;
+                let (mut report, root, directories) =
+                    inspect_tree(staging.path(), check).map_err(failure)?;
+                // A broken sibling must not hide a duplicate in another source.
+                ids.check(number, &root, &directories, &mut report.findings);
                 if !report.findings.is_empty() {
                     rejected.push((number, report.findings));
                     continue;
@@ -164,18 +202,16 @@ impl CatalogStore {
                 let digest = self.accept(staging, copied.executables).map_err(failure)?;
                 let commit = commit.unwrap_or_else(|| digest[..40].to_owned());
                 let revision = Revision::new(&source, commit, digest, &root).map_err(failure)?;
-                let names = copied.withheld;
-                revisions.push(revision);
-                withheld.push(names);
+                imported.push(Imported {
+                    revision,
+                    problem_count: directories.len(),
+                    withheld: copied.withheld,
+                });
             }
             if !rejected.is_empty() {
                 return Err(AcquisitionError::Problems(rejected));
             }
-            let mut imported = self.select(revisions)?;
-            for (item, names) in imported.iter_mut().zip(withheld) {
-                item.withheld = names;
-            }
-            Ok(imported)
+            self.activate(imported)
         })
     }
 
@@ -241,42 +277,38 @@ impl CatalogStore {
 
     /// Refuses conflicting problem IDs, then replaces the selection atomically.
     pub(crate) fn select(&self, revisions: Vec<Revision>) -> Acquired {
-        let mut ids = BTreeMap::new();
-        let mut conflicts = BTreeMap::<usize, Vec<Finding>>::new();
+        let mut ids = ProblemIds::default();
+        let mut conflicts = Vec::new();
         let mut imported = Vec::new();
-        for (index, revision) in revisions.iter().enumerate() {
+        for (index, revision) in revisions.into_iter().enumerate() {
             let Snapshot { problem_root, .. } = self.locate(revision.clone())?;
             let directories = problem_directories(&problem_root)?;
-            for directory in &directories {
-                let id = directory_name(directory);
-                let number = index + 1;
-                let owner = *ids.entry(id.to_owned()).or_insert(number);
-                if owner != number {
-                    let category = directory.parent().map(directory_name).unwrap_or_default();
-                    let file = Path::new(revision.problems_root())
-                        .join(category)
-                        .join(id)
-                        .join("metadata.json");
-                    let message = format!(
-                        "Duplicate catalog problem ID: {id}. Sources {owner} and {number} both use it. Rename one directory and its id."
-                    );
-                    conflicts.entry(number).or_default().push(Finding {
-                        file: file.display().to_string(),
-                        path: "id".into(),
-                        code: "PROBLEM_ID_TAKEN",
-                        message,
-                    });
-                }
+            let number = index + 1;
+            let mut findings = Vec::new();
+            ids.check(
+                number,
+                revision.problems_root(),
+                &directories,
+                &mut findings,
+            );
+            if !findings.is_empty() {
+                conflicts.push((number, findings));
             }
             imported.push(Imported {
-                revision: revision.clone(),
+                revision,
                 problem_count: directories.len(),
                 withheld: Vec::new(),
             });
         }
         if !conflicts.is_empty() {
-            return Err(AcquisitionError::Problems(conflicts.into_iter().collect()));
+            return Err(AcquisitionError::Problems(conflicts));
         }
+        self.activate(imported)
+    }
+
+    /// Replace the selection only after checking all sources together.
+    fn activate(&self, imported: Vec<Imported>) -> Acquired {
+        let revisions = imported.iter().map(|item| item.revision.clone()).collect();
         let previous = match self.is_selected() {
             true => Some(self.selection()?),
             false => None,

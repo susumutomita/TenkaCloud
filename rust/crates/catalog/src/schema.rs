@@ -25,7 +25,7 @@ pub fn inspect_catalog(directory: &Path, check: OfferCheck) -> Result<Inspection
     }
     let temp = tempfile::tempdir().map_err(|e| internal("Cannot prepare validation", e))?;
     copy_local_catalog(directory, temp.path(), temp.path())?;
-    let (mut report, _) = inspect_tree(temp.path(), Some(check))?;
+    let (mut report, _, _) = inspect_tree(temp.path(), Some(check))?;
     for_display(&mut report.findings);
     Ok(report)
 }
@@ -65,13 +65,13 @@ pub(crate) fn for_display(findings: &mut [Finding]) {
 pub(crate) fn inspect_tree(
     directory: &Path,
     check: Option<OfferCheck>,
-) -> Result<(Inspection, String)> {
+) -> Result<(Inspection, String, Vec<PathBuf>)> {
     let sdk = directory.join(MANIFEST_NAME).exists();
     let mut report = Inspection::default();
     let root = if sdk {
         report = inspect_pack(directory)?;
         let Some(root) = report.root() else {
-            return Ok((report, String::new()));
+            return Ok((report, String::new(), Vec::new()));
         };
         let Ok(root) = checked_problems_root(&root) else {
             report.find(
@@ -80,7 +80,7 @@ pub(crate) fn inspect_tree(
                 "problemsRoot",
                 "Invalid problems root. Use plain directory names.",
             );
-            return Ok((report, String::new()));
+            return Ok((report, String::new(), Vec::new()));
         };
         root
     } else if CATEGORIES.iter().any(|c| directory.join(c).is_dir()) {
@@ -91,7 +91,7 @@ pub(crate) fn inspect_tree(
             f.message =
                 "Catalog contains no problems. Supply a manifest, challenges/ or battles/.".into();
         }
-        return Ok((report, String::new()));
+        return Ok((report, String::new(), Vec::new()));
     };
     let base = directory.join(&root);
     let problems = problem_directories(&base)?;
@@ -198,7 +198,7 @@ pub(crate) fn inspect_tree(
     }
     report.findings.sort();
     report.findings.dedup();
-    Ok((report, root))
+    Ok((report, root, problems))
 }
 
 fn metadata_validator() -> Result<Validator> {

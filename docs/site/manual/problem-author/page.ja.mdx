@@ -29,7 +29,7 @@ tenkacloud pack example ./my-pack/problems/challenges/my-problem
 
 各問題の `metadata.json` に、目標、最初の手順、提出するものを `instructions` として必ず書きます。見本の `id` を `my-problem` に合わせます。空の `hello-world` を使わない場合はそのフォルダーをパックの外に移します。使う場合は手順と採点方法を加えてください。
 
-起動と `pack validate` は同じ検査を行います。表示された相対パスと項目を直して再確認してください。複数の取得元で ID が重なる場合は、表示された番号を取得元の順番と照合します。Docker など実行環境の有無は別に確認してください。
+`problemsRoot` で指定したディレクトリの下に `challenges/<id>/` または `battles/<id>/` を作り、問題を置いてください。起動と `pack validate` は同じ検査を行います。表示された相対パスと項目を直して再確認してください。複数の取得元で ID が重なる場合は、表示された番号を取得元の順番と照合します。Docker など実行環境の有無は別に確認してください。
 
 | ファイル | 内容 |
 | --- | --- |

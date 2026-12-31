@@ -29,7 +29,7 @@ The first command creates a pack with an empty AWS problem. The second adds a pr
 
 In each `metadata.json`, add the required `instructions` with the goal, first step and what to submit. Set the example’s `id` to `my-problem`. Move the empty `hello-world` folder outside the pack or complete its instructions and scoring.
 
-Startup and `pack validate` share checks. Fix the indicated fields at the relative paths and run validation again. For duplicate IDs, source numbers follow selection order. Check host capabilities such as Docker availability separately.
+Place each problem in `challenges/<id>/` or `battles/<id>/` under the directory named by `problemsRoot`. Startup and `pack validate` share checks. Fix the indicated fields at the relative paths and run validation again. For duplicate IDs, source numbers follow selection order. Check host capabilities such as Docker availability separately.
 
 | File | Content |
 | --- | --- |

@@ -209,6 +209,10 @@
       "explanation": "problemsRoot escapes the pack root (absolute path or '..' traversal)."
     },
     {
+      "code": "PACK_PROBLEM_CATEGORY_INVALID",
+      "explanation": "Move the problem directory into challenges/ or battles/ under problemsRoot."
+    },
+    {
       "code": "PROBLEM_ID_MISMATCH",
       "explanation": "Make id and its directory name identical."
     },
