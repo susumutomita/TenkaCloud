@@ -18,6 +18,7 @@ pub struct Place {
     pub name: &'static str,
     /// How much is waiting there.
     pub waiting: usize,
+    pub origin: Option<String>,
 }
 
 impl Place {
@@ -26,6 +27,7 @@ impl Place {
             path,
             name,
             waiting: 0,
+            origin: None,
         }
     }
 }
@@ -177,6 +179,7 @@ pub fn Shell(
     #[prop(into)] title: Signal<String>,
     #[prop(into)] places: Signal<Vec<Section>>,
     #[prop(optional, into)] tools: ViewFn,
+    #[prop(optional, into)] location: ViewFn,
     /// The languages are also at the end of the menu.
     #[prop(optional)]
     speaks: bool,
@@ -237,6 +240,11 @@ pub fn Shell(
             };
             classes([cs::side_navigation::LINK, active])
         };
+        if let Some(origin) = place.origin {
+            let href = format!("{origin}{}", place.path);
+            return view! { <a href=href class=class>{entry(t.text(place.name).into_any())}</a> }
+                .into_any();
+        }
         let link = view! {
             <Link
                 to=place.path
@@ -255,8 +263,16 @@ pub fn Shell(
         }
     };
     let part = move |(name, places): Section| {
-        let entries = places.into_iter().map(place).collect();
-        listed(t.text(name).into_any(), entries)
+        let entries: Vec<_> = places.into_iter().map(place).collect();
+        if name.is_empty() {
+            entries
+                .into_iter()
+                .map(|item| view! { <li class=cs::side_navigation::LIST_ITEM>{item}</li> })
+                .collect_view()
+                .into_any()
+        } else {
+            listed(t.text(name).into_any(), entries)
+        }
     };
     let opener = move |class: &'static str| {
         view! {
@@ -291,6 +307,7 @@ pub fn Shell(
                                 <span class=cs::top_navigation::TITLE>{title}</span>
                             </Link>
                         </div>
+                        {location.run()}
                         <button
                             type="button"
                             class="bare tools-opener"
@@ -304,7 +321,16 @@ pub fn Shell(
                     </div>
                 </header>
             </div>
-            <div class="phone-bar">{opener("bare opener")}</div>
+            <div class="phone-bar">{move || {
+                let sections = places.get();
+                if let [("", links)] = sections.as_slice() {
+                    view! { <nav class="play-tabs" aria-label=t.at("parts.menu")>
+                        {links.iter().cloned().map(place).collect_view()}
+                    </nav> }.into_any()
+                } else {
+                    opener("bare opener").into_any()
+                }
+            }}</div>
             <div class="body">
                 {opener("opener reopener")} <nav class="side" aria-label=t.at("parts.menu")>
                     <div class="shut">

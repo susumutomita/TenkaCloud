@@ -5,12 +5,12 @@ use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Authors, Badge, Button, Choice, Empty, Field, Line, Loading, More, Notice, Pairs, Panel,
-    Segments, Several, Title, Tone, heading_link,
+    Authors, Badge, Button, Challenge, ChallengeCard, Choice, Empty, Field, Line, Loading, More,
+    Notice, Pairs, Panel, Segments, Several, Title, Tone,
 };
-use tenkacloud_ui::router::{Link, use_router};
+use tenkacloud_ui::router::use_router;
 
-use crate::catalog::{Catalog, Offers, Problem, Search, use_offers};
+use crate::catalog::{Catalog, FindProblem, Offers, Problem, Search, use_offers};
 
 pub fn problem_page(id: &str) -> String {
     format!("/{}", path(["problems", id]))
@@ -26,27 +26,29 @@ pub fn category_badge(problem: &Problem) -> impl IntoView + use<> {
     view! { <Badge tone=tone>{category}</Badge> }
 }
 
-/// What kind of problem it is, in a few words each.
-pub fn badges(t: T, problem: &Problem) -> impl IntoView + use<> {
-    let difficulty = ("label", t.difficulty(problem.difficulty()));
-    let duration = Some(problem.duration(t)).filter(|duration| !duration.is_empty());
-    let duration = duration.map(|duration| {
-        let says = t.fill("problems.badge_duration", [("duration", duration)]);
-        view! { <Badge tone=Tone::Quiet>{says}</Badge> }
-    });
-    // Other places than usual can be told at once.
+pub fn challenge(t: T, problem: &Problem) -> Challenge {
+    let mut badges = Vec::new();
+    if problem.category() == "Battle" {
+        badges.push((Tone::Bad, "Battle".into()));
+    }
     let tone = if problem.places() == ["aws"] {
         Tone::Quiet
     } else {
         Tone::Good
     };
-    let places = problem.environment(t);
-    view! {
-        <div class="row">
-            {category_badge(problem)} <Badge tone=tone>{places}</Badge>
-            <Badge tone=Tone::Quiet>{t.fill("problems.badge_difficulty", [difficulty])}</Badge>
-            {duration}
-        </div>
+    badges.push((tone, problem.environment(t)));
+    badges.extend(tenkacloud_ui::catalog::difficulty_and_time(
+        t,
+        problem.difficulty(),
+        problem.duration(t),
+    ));
+    Challenge {
+        name: problem.name(t),
+        to: problem_page(&problem.id),
+        summary: problem.summary(t).to_owned(),
+        badges,
+        authors: problem.authors(),
+        tags: problem.tags(),
     }
 }
 
@@ -57,7 +59,7 @@ fn counted(offers: Offers, of: fn(&Catalog) -> Vec<(String, usize)>) -> Vec<(Str
 }
 
 fn times(t: T, count: usize) -> String {
-    t.fill("problems.tag_facet_count", [("count", count.to_string())])
+    t.fill("card.tag_facet_count", [("count", count.to_string())])
 }
 
 /// Narrows the catalog down to some themes.
@@ -136,16 +138,16 @@ fn Filters(search: Search) -> impl IntoView {
     let t = use_t();
     let empty = move || {
         t.text(if search.every_theme.get() {
-            "problems.tag_placeholder_and"
+            "card.tag_placeholder_and"
         } else {
-            "problems.tag_placeholder_or"
+            "card.tag_placeholder_or"
         })
     };
     let either = move || {
         let key = if search.every_theme.get() {
-            "problems.tag_match_and_button"
+            "card.tag_match_and_button"
         } else {
-            "problems.tag_match_or_button"
+            "card.tag_match_or_button"
         };
         let change = move |()| search.every_theme.update(|every| *every = !*every);
         search.themes.with(|themes| themes.len() > 1).then(|| {
@@ -162,10 +164,10 @@ fn Filters(search: Search) -> impl IntoView {
                 <Line
                     text=search.text
                     kind="search"
-                    example=t.at("problems.search_placeholder")
+                    example=t.at("card.search_placeholder")
                 />
             </Field>
-            <Field label=t.at("problems.theme_label")>
+            <Field label=t.at("card.theme_label")>
                 <div class="stack xs">
                     <Themes search=search empty=Signal::derive(empty) />
                     {either}
@@ -184,8 +186,8 @@ fn Filters(search: Search) -> impl IntoView {
                         }
                     }}
                 </Field>
-                <Field label=t.at("problems.difficulty_label")>
-                    <Difficulties search=search empty=t.at("problems.difficulty_placeholder") />
+                <Field label=t.at("card.difficulty_label")>
+                    <Difficulties search=search empty=t.at("card.difficulty_placeholder") />
                 </Field>
             </div>
         </div>
@@ -275,7 +277,7 @@ pub fn LeftOut() -> impl IntoView {
 pub fn Problems() -> impl IntoView {
     let t = use_t();
     let offers = use_offers();
-    let search = Search::new();
+    let search = Search::default();
     let found = Memo::new(move |_| {
         offers.catalog.with(|catalog| {
             let problems = catalog.iter().flat_map(|catalog| &catalog.items);
@@ -294,67 +296,12 @@ pub fn Problems() -> impl IntoView {
     let clear = move || {
         search.is_active().then(|| {
             view! {
-                <Button press=move |()| search.clear()>{t.at("problems.clear_filter")}</Button>
+                <Button press=move |()| search.clear()>{t.at("card.clear_filter")}</Button>
             }
         })
     };
-    let theme = move |theme: String| {
-        let (name, mine) = (theme.clone(), theme.clone());
-        let on = Memo::new(move |_| search.themes.with(|themes| themes.contains(&mine)));
-        let says = [("tag", name.clone())];
-        let label = move || {
-            let key = if on.get() {
-                "problems.tag_active_aria"
-            } else {
-                "problems.tag_inactive_aria"
-            };
-            t.fill(key, says.clone())
-        };
-        let change = move |_| {
-            search.themes.update(|themes| {
-                let before = themes.len();
-                themes.retain(|other| *other != theme);
-                if themes.len() == before {
-                    themes.push(theme.clone());
-                }
-            });
-        };
-        view! {
-            <button
-                type="button"
-                class="chip"
-                aria-pressed=move || if on.get() { "true" } else { "false" }
-                aria-label=label
-                on:click=change
-            >
-                {name}
-            </button>
-        }
-    };
     let card = move |problem: Problem| {
-        let name = problem.name(t);
-        let summary = problem.summary(t).to_owned();
-        let themes = problem.tags().into_iter().map(theme).collect_view();
-        view! {
-            <article class="card">
-                <div class="stack xs">
-                    <h3>
-                        <Link to=problem_page(&problem.id) class=heading_link()>
-                            {name}
-                        </Link>
-                    </h3>
-                    {badges(t, &problem)}
-                </div>
-                <div>
-                    <p>{summary}</p>
-                    <Authors people=problem.authors() />
-                </div>
-                <div>
-                    <div class="strong">{t.at("problems.tags_header")}</div>
-                    <div class="row">{themes}</div>
-                </div>
-            </article>
-        }
+        view! { <ChallengeCard challenge=challenge(t,&problem) selected=search.themes /> }
     };
     let cards = move |_: &Catalog| {
         move || {
@@ -381,10 +328,23 @@ pub fn Problems() -> impl IntoView {
     }
 }
 
+fn back_to_list() -> &'static str {
+    let config = crate::state::use_console().config();
+    if config.local_play {
+        "/play"
+    } else {
+        "/problems"
+    }
+}
+
 #[component]
-fn Known(problem: Problem) -> impl IntoView {
+fn Known(
+    problem: Problem,
+    #[prop(optional)] omitted: Option<crate::catalog::LeftOut>,
+) -> impl IntoView {
     let t = use_t();
     let router = use_router();
+    let back = back_to_list();
     let ready = if problem.status() == "ready" {
         Tone::Good
     } else {
@@ -392,11 +352,17 @@ fn Known(problem: Problem) -> impl IntoView {
     };
     let status = t.text(&format!("problems.status_{}", problem.status()));
     let status = view! { <Badge tone=ready>{status}</Badge> };
-    let facts = vec![
-        (
-            t.text("problem_detail.label_category"),
-            category_badge(&problem).into_any(),
-        ),
+    let config = crate::state::use_console().config();
+    let action = if let Some(entry) = omitted {
+        crate::solo::advice(&entry).into_any()
+    } else if !config.local_play {
+        ().into_any()
+    } else if config.in_page {
+        view! {<crate::preview::Play detail=problem.clone() />}.into_any()
+    } else {
+        view! {<crate::solo::Play detail=problem.clone() />}.into_any()
+    };
+    let mut facts = vec![
         (
             t.text("problem_detail.label_difficulty"),
             t.difficulty(problem.difficulty()).into_any(),
@@ -407,6 +373,15 @@ fn Known(problem: Problem) -> impl IntoView {
         ),
         (t.text("problem_detail.label_status"), status.into_any()),
     ];
+    if problem.category() == "Battle" {
+        facts.insert(
+            0,
+            (
+                t.text("problem_detail.label_category"),
+                category_badge(&problem).into_any(),
+            ),
+        );
+    }
     let goals = problem.goals(t).to_vec();
     let goals = (!goals.is_empty()).then(|| {
         let goal = |goal: String| view! { <li>{goal}</li> };
@@ -423,10 +398,11 @@ fn Known(problem: Problem) -> impl IntoView {
     view! {
         <Title text=problem.name(t) about=Signal::stored(problem.summary(t).to_owned())>
             <Button press=move |()| {
-                router.go("/problems")
+                router.go(back)
             }>{t.at("problem_detail.back_short")}</Button>
         </Title>
         <Authors people=problem.authors() />
+        {action}
         <Panel title=t.at("problem_detail.section_overview")>
             <Pairs items=facts columns=4 apart=true />
         </Panel>
@@ -444,10 +420,19 @@ fn Known(problem: Problem) -> impl IntoView {
 pub fn ProblemPage(id: String) -> impl IntoView {
     let t = use_t();
     let router = use_router();
+    let back = back_to_list();
     let id = StoredValue::new(id);
     let show = move |catalog: &Catalog| {
         if let Some(problem) = catalog.find(&id.get_value()) {
             return view! { <Known problem=problem.clone() /> }.into_any();
+        }
+        if let Some(entry) = catalog
+            .left_out
+            .iter()
+            .find(|entry| entry.problem_id == id.get_value())
+            && entry.details.is_some()
+        {
+            return view! {<Known problem=entry.problem(t) omitted=entry.clone() />}.into_any();
         }
         let missing = ("problemId", id.get_value());
         view! {
@@ -455,7 +440,7 @@ pub fn ProblemPage(id: String) -> impl IntoView {
             <Notice tone=Tone::Bad>{t.fill("problem_detail.not_found_body", [missing])}</Notice>
             <div>
                 <Button press=move |()| {
-                    router.go("/problems")
+                    router.go(back)
                 }>{t.at("problem_detail.back_to_list")}</Button>
             </div>
         }
@@ -480,6 +465,9 @@ mod tests {
             for (id, lacks) in [("p3", "docker"), ("p4", "internal_error"), ("p5", "docker")] {
                 known.left_out.push(crate::catalog::LeftOut {
                     problem_id: id.into(),
+                    name: None,
+                    english_name: None,
+                    details: None,
                     lacks: lacks.into(),
                     reason: "it has no name".into(),
                 });

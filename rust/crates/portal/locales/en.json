@@ -99,6 +99,7 @@
     "err_char": "Contains unsupported characters. Only letters, digits, space, _ , - and Japanese are allowed."
   },
   "quests": {
+    "place_local": "Inside TenkaCloud",
     "header": "Problems",
     "header_description": "The problems prepared for your team. Each card links to its access URL.",
     "filter_all": "All",
@@ -142,7 +143,7 @@
     "locked_unlock_condition": "Unlocks after completing \"{gateName}\"",
     "gate_start_here": "Start here",
     "gate_completion_bonus": "Completion bonus +{points} pt",
-    "difficulty_label": "Difficulty: {label}"
+    "browser_header": "Pick a challenge and play"
   },
   "notifications": {
     "header": "Notifications",
@@ -579,14 +580,36 @@
     "over_body": "Your team has {score} pt. Answers no longer count."
   },
   "play": {
-    "activity": "Go to the exercise",
-    "failed": "The exercise page could not start.",
-    "preparing": "Preparing your problem…",
+    "value": "The value",
+    "check": "Check my answer",
+    "lab_location": "Lab location",
+    "lab_details": "Lab details",
+    "disconnected": "Check that TenkaCloud is running on this computer.",
+    "instructions": "Read the full instructions",
+    "runs_on": "Runs on: This computer",
+    "connected": "Ready",
+    "connection_settings": "Open connection settings",
+    "step_lab": "1. Open the lab",
+    "step_answer": "2. Enter the value you found",
+    "step_activity": "2. Play the challenge",
+    "open_lab": "Open the lab",
+    "details": "More about this challenge",
+    "remaining": "Time left",
+    "end": "End",
+    "extend": "Add 30 minutes",
+    "ten_minutes": "10 minutes left",
+    "nav": "Play",
+    "host": "Host an event",
+    "all_challenges": "All challenges",
+    "activity": "Go to the challenge",
+    "failed": "The challenge page could not start.",
+    "resume_failed": "Docker could not confirm that your lab is running. Check that Docker is ready, then choose Try again.",
+    "preparing": "Preparing your challenge…",
     "timeout": "Preparation is taking longer than expected.",
     "retry": "Try again",
     "clean": "Clean up",
     "aws": "Open AWS Console",
-    "page": "Open problem page",
-    "unavailable": "The problem could not be opened."
+    "page": "Open challenge page",
+    "unavailable": "The challenge could not be opened."
   }
 }

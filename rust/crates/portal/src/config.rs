@@ -8,6 +8,7 @@ pub struct Config {
     /// The host offers the private local play presentation.
     pub local_play: bool,
     pub in_page: bool,
+    pub browser_catalog: bool,
     pub has_aws: bool,
     /// People sign in with their organization, and maybe with keys too.
     pub organizations: bool,
@@ -28,6 +29,8 @@ struct Runtime {
     local_play: bool,
     #[serde(default)]
     in_page: bool,
+    #[serde(default)]
+    browser_catalog: bool,
     #[serde(default)]
     has_aws: bool,
     #[serde(default)]
@@ -52,6 +55,7 @@ impl Config {
             base,
             local_play: runtime.local_play,
             in_page: runtime.local_play && runtime.in_page,
+            browser_catalog: runtime.browser_catalog,
             has_aws: runtime.has_aws,
             organizations: runtime.organizations,
             keys: !runtime.organizations || runtime.keys != Some(false),

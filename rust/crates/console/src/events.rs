@@ -194,7 +194,13 @@ pub fn Events() -> impl IntoView {
     let t = use_t();
     let console = use_console();
     let router = use_router();
-    let local = crate::solo::local(console);
+    let local = console.config().local_play;
+    // The participant returns to the existing /events#finish handoff.
+    let preview = console.config().in_page
+        && crate::preview::local(console)
+        && tenkacloud_ui::browser::window()
+            .and_then(|w| w.location().hash().ok())
+            .is_some_and(|h| h.starts_with("#finish="));
     let events = RwSignal::new(None::<Vec<Event>>);
     // What failed because of the organizer stays until it is read, whatever is asked meanwhile.
     let refused = RwSignal::new(None::<String>);
@@ -206,7 +212,8 @@ pub fn Events() -> impl IntoView {
     let ask = move || async move {
         let call = Call::get("events").query("limit", PAGE);
         match console.send::<Listed>(call).await {
-            Ok(listed) => {
+            Ok(mut listed) => {
+                listed.items.retain(|event| !event.local_play);
                 unread.try_set(None);
                 if events.try_with_untracked(|shown| shown.as_ref() != Some(&listed.items))
                     == Some(true)
@@ -240,7 +247,7 @@ pub fn Events() -> impl IntoView {
     };
     let create = move || {
         view! {
-            <Button kind=if local {Kind::Normal} else {Kind::Primary} off=console.read_only() press=move |()| router.go("/events/new")>
+            <Button kind=if preview {Kind::Normal} else {Kind::Primary} off=console.read_only() press=move |()| router.go("/events/new")>
                 {t.at("event_list.create_button")}
             </Button>
         }
@@ -267,7 +274,7 @@ pub fn Events() -> impl IntoView {
                 <Cell>{state} {help}</Cell>
                 <Cell>{event.team_count}</Cell>
                 <Cell>{event.problem_count}</Cell>
-                <Cell>{event.created_at}</Cell>
+                <Cell>{tenkacloud_ui::time::local(&event.created_at)}</Cell>
                 <Cell>
                     <Button
                         kind=Kind::Plain
@@ -355,7 +362,7 @@ pub fn Events() -> impl IntoView {
                     }
                 })
         }}
-        {move || (local && console.may_change() && events.with(Option::is_some)).then(||view!{<crate::solo::Play />})}
+        {move || (preview && console.may_change() && events.with(Option::is_some)).then(||view!{<crate::preview::Play />})}
         {move || (!local && is_new.get()).then(|| view! { <FirstSteps /> })}
         {move || (!is_new.get()).then(|| view! { <Panel bare=true>{list}</Panel> })}
         <Confirm

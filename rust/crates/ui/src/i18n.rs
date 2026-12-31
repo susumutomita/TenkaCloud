@@ -299,3 +299,58 @@ mod tests {
         assert_eq!(first(None, None), Locale::En);
     }
 }
+
+#[cfg(test)]
+mod play_vocabulary {
+    use super::parse;
+
+    #[test]
+    fn player_screens_share_one_vocabulary() {
+        for (console, portal, avoid) in [
+            (
+                include_str!("../../console/locales/en.json"),
+                include_str!("../../portal/locales/en.json"),
+                [
+                    "problem",
+                    "exercise",
+                    "verify",
+                    "simulator",
+                    "deploy",
+                    "role",
+                    "region",
+                    "key",
+                ],
+            ),
+            (
+                include_str!("../../console/locales/ja.json"),
+                include_str!("../../portal/locales/ja.json"),
+                [
+                    "イベント",
+                    "競技",
+                    "検証",
+                    "シミュレーター",
+                    "デプロイ",
+                    "ロール",
+                    "リージョン",
+                    "キー",
+                ],
+            ),
+        ] {
+            let texts = parse(console);
+            let console = &texts["solo"];
+            let portal = &parse(portal)["play"];
+            for key in ["nav", "host", "runs_on", "connected", "connection_settings"] {
+                assert!(console[key].is_string());
+                assert_eq!(console[key], portal[key], "{key}");
+            }
+            for section in [console, portal, &texts["preview"]] {
+                for line in section.as_object().unwrap().values() {
+                    let text = line.as_str().unwrap().to_lowercase();
+                    for word in avoid {
+                        assert!(!text.contains(word), "{text}");
+                    }
+                }
+            }
+        }
+    }
+}

@@ -158,6 +158,9 @@ struct Host(Rc<Machine>);
 
 #[async_trait(?Send)]
 impl Containers for Host {
+    async fn unreachable(&self) -> bool {
+        self.0.step("probe", "").await.is_err()
+    }
     async fn assert_available(&self, requirement: Option<&NativeRequirement>) -> Result<()> {
         assert!(requirement.is_none());
         self.0.step("available", "").await

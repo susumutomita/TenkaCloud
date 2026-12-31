@@ -70,7 +70,7 @@ struct Content {
     authors: Vec<Author>,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem {
     #[serde(rename = "problemId")]
@@ -222,25 +222,36 @@ pub struct Catalog {
 }
 
 /// A duration such as `約90〜120 分（目安）` without its remark, unless it says more than a time.
-fn in_english(duration: &str) -> Option<String> {
-    let time = duration.split('（').next()?;
-    let time = time.replace('約', "about ").replace('〜', "–");
-    let time = time.replace('分', " minutes").replace("  ", " ");
-    let plain = |letter: char| letter.is_ascii() || letter == '–';
-    time.chars().all(plain).then_some(time)
-}
+use tenkacloud_ui::catalog::in_english;
 
 /// A problem that cannot be chosen here.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LeftOut {
     pub problem_id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub english_name: Option<String>,
+    pub details: Option<Problem>,
     pub lacks: String,
     pub reason: String,
 }
 
 impl LeftOut {
-    fn says(&self, t: T) -> String {
+    pub fn problem(&self, t: T) -> Problem {
+        self.details.clone().unwrap_or_else(|| Problem {
+            id: self.problem_id.clone(),
+            name: self.name(t),
+            runtime: self.lacks.clone(),
+            ..Problem::default()
+        })
+    }
+    pub fn name(&self, t: T) -> String {
+        let name = self.name.as_deref().unwrap_or(&self.problem_id);
+        either(t, name, self.english_name.as_ref()).to_owned()
+    }
+    pub(crate) fn says(&self, t: T) -> String {
         t.text(match &*self.lacks {
             "amazon" => "problems.left_out_amazon",
             "clouds" => "problems.left_out_clouds",
@@ -283,6 +294,43 @@ impl Catalog {
         counts
     }
 
+    /// Filter first, keeping only a live attempt pinned above the matches.
+    pub fn play_list(
+        &self,
+        t: T,
+        search: Search,
+        active: Option<&str>,
+        retry: Option<&str>,
+        ready: impl Fn(&Problem) -> bool,
+        solved: impl Fn(&str) -> bool,
+    ) -> Vec<Problem> {
+        let mut items: Vec<_> = self
+            .items
+            .iter()
+            .filter(|p| active == Some(&p.id) || search.finds(t, p))
+            .cloned()
+            .collect();
+        items.sort_by_key(|p| {
+            (
+                active != Some(&p.id),
+                !ready(p),
+                retry != Some(&p.id),
+                solved(&p.id),
+                p.id != "hello-world",
+                p.difficulty(),
+                p.category() == "Battle",
+            )
+        });
+        items
+    }
+
+    pub fn play_themes(&self) -> Vec<(String, usize)> {
+        let missing = self
+            .left_out
+            .iter()
+            .filter_map(|entry| entry.details.as_ref());
+        Self::count(self.items.iter().chain(missing).flat_map(Problem::tags))
+    }
     pub fn themes(&self) -> Vec<(String, usize)> {
         Self::count(self.items.iter().flat_map(Problem::tags))
     }
@@ -293,78 +341,21 @@ impl Catalog {
     }
 }
 
-/// What to look for in the catalog. Nothing chosen asks for nothing.
-#[derive(Clone, Copy)]
-pub struct Search {
-    pub text: RwSignal<String>,
-    pub category: RwSignal<String>,
-    pub difficulties: RwSignal<Vec<String>>,
-    pub scorings: RwSignal<Vec<String>>,
-    pub themes: RwSignal<Vec<String>>,
-    /// All of the themes, not only one of them.
-    pub every_theme: RwSignal<bool>,
+pub use tenkacloud_ui::catalog::Search;
+pub trait FindProblem {
+    fn finds(self, t: T, problem: &Problem) -> bool;
 }
-
-impl Search {
-    pub fn new() -> Self {
-        Self {
-            text: RwSignal::default(),
-            category: RwSignal::default(),
-            difficulties: RwSignal::default(),
-            scorings: RwSignal::default(),
-            themes: RwSignal::default(),
-            every_theme: RwSignal::default(),
-        }
-    }
-
-    pub fn clear(self) {
-        self.text.update(String::clear);
-        self.category.update(String::clear);
-        for chosen in [self.difficulties, self.scorings, self.themes] {
-            chosen.update(Vec::clear);
-        }
-        self.every_theme.set(false);
-    }
-
-    pub fn is_active(self) -> bool {
-        let chosen = [self.difficulties, self.scorings, self.themes];
-        self.text.with(|text| !text.trim().is_empty())
-            || !self.category.with(String::is_empty)
-            || chosen.iter().any(|chosen| !chosen.with(Vec::is_empty))
-    }
-
-    pub fn finds(self, t: T, problem: &Problem) -> bool {
-        let one_of = |chosen: RwSignal<Vec<String>>, value: &str| {
-            chosen.with(|chosen| chosen.is_empty() || chosen.iter().any(|one| one == value))
-        };
-        let themes = problem.tags();
-        let has_themes = self.themes.with(|wanted| {
-            let mut found = wanted.iter().map(|theme| themes.contains(theme));
-            if self.every_theme.get() {
-                found.all(|found| found)
-            } else {
-                wanted.is_empty() || found.any(|found| found)
-            }
-        });
-        let has_category = self
-            .category
-            .with(|category| category.is_empty() || category == problem.category());
-        has_themes
-            && has_category
-            && one_of(self.difficulties, &problem.difficulty().to_string())
-            && one_of(self.scorings, problem.scoring().unwrap_or_default())
-            && self.finds_text(t, problem, &themes)
-    }
-
-    fn finds_text(self, t: T, problem: &Problem, themes: &[String]) -> bool {
-        let wanted = self.text.with(|text| text.trim().to_lowercase());
-        let mut read = vec![
-            problem.id.clone(),
-            problem.name(t),
-            problem.summary(t).to_owned(),
-        ];
-        read.extend(themes.iter().cloned());
-        read.join(" ").to_lowercase().contains(&wanted)
+impl FindProblem for Search {
+    fn finds(self, t: T, problem: &Problem) -> bool {
+        self.matches(tenkacloud_ui::catalog::SearchItem {
+            id: &problem.id,
+            name: &problem.name(t),
+            summary: problem.summary(t),
+            tags: &problem.tags(),
+            category: problem.category(),
+            difficulty: problem.difficulty(),
+            scoring: problem.scoring().unwrap_or_default(),
+        })
     }
 }
 
@@ -471,7 +462,7 @@ mod tests {
             let secret = json!({ "metadata": { "name": "Lattice", "category": "Battle", "difficulty": 4,
                 "tags": ["secrets"], "scoring": { "kind": "verify" } } });
             let known = catalog(vec![problem("web", json!({})), problem("lattice", secret)]);
-            let search = Search::new();
+            let search = Search::default();
             let found = || -> Vec<&str> {
                 let found = known.items.iter().filter(|it| search.finds(t, it));
                 found.map(|it| &*it.id).collect()

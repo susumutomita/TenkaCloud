@@ -31,6 +31,7 @@ pub static TEXTS: Texts = Texts {
 #[derive(Clone, Debug, PartialEq)]
 enum Screen {
     Start,
+    Play,
     Events,
     NewEvent,
     Ctfd,
@@ -47,6 +48,7 @@ fn screen(parts: &[String], config: &Config) -> Screen {
     let parts: Vec<_> = parts.iter().map(String::as_str).collect();
     match *parts {
         [] => Screen::Start,
+        ["play"] if config.local_play => Screen::Play,
         ["events"] => Screen::Events,
         ["events", "new", "ctfd"] if config.keys && !config.organizations => Screen::Ctfd,
         ["events", "new"] => Screen::NewEvent,
@@ -82,7 +84,7 @@ fn step(console: Console, router: Router) -> Step {
         }
         (true, true, "/login") => {
             let wanted = console.wanted.get_value();
-            Step::Go(wanted.unwrap_or_else(|| "/events".into()))
+            Step::Go(wanted.unwrap_or_else(|| landing(&console.config()).into()))
         }
         (true, true, _) => Step::Inside,
     }
@@ -115,7 +117,24 @@ fn App() -> impl IntoView {
     }
 }
 
+fn landing(config: &Config) -> &'static str {
+    if config.local_play {
+        "/play"
+    } else {
+        "/events"
+    }
+}
+
 fn places(config: &Config) -> Vec<Section> {
+    if config.local_play {
+        return vec![(
+            "",
+            vec![
+                Place::new("/play", "solo.nav"),
+                Place::new("/events", "solo.host"),
+            ],
+        )];
+    }
     let mut run = vec![Place::new("/events", "nav.events")];
     if config.region.is_some() {
         let accounts = Place::new("/competitor-accounts", "nav.competitor_accounts");
@@ -159,6 +178,9 @@ fn Inside() -> impl IntoView {
     let router = use_router();
     let config = console.config();
     let offers = Offers::provide(console);
+    if config.local_play && !config.in_page {
+        crate::solo::PlayConnection::provide(console);
+    }
     Effect::new(move || offers.load());
     // A new number builds the screen anew, which asks for everything again.
     let renewed = RwSignal::new(0);
@@ -166,7 +188,7 @@ fn Inside() -> impl IntoView {
         offers.load();
         renewed.update(|renewed| *renewed += 1);
     };
-    let title = if config.organizations {
+    let title = if config.organizations || (config.local_play) {
         "members.app_title"
     } else {
         "local_host.app_title"
@@ -183,11 +205,15 @@ fn Inside() -> impl IntoView {
         None => view! { <Tool text=t.at("auth.sign_out") press=leave /> }.into_any(),
     };
     let sections = places(&config);
+    let local_play = config.local_play && !config.in_page;
+    let preview = config.in_page && crate::preview::local(console);
+    let start = landing(&config);
     let shown = Memo::new(move |_| screen(&router.parts(), &config));
     view! {
         <Shell
             title=t.at(title)
             places=Signal::stored(sections)
+            location=move || local_play.then(|| view! { <crate::solo::RunPlace /> })
             tools=move || {
                 view! {
                     <Tool icon=svg::REFRESH text=t.at("nav.refresh_latest") press=refresh />
@@ -199,7 +225,9 @@ fn Inside() -> impl IntoView {
             {move || {
                 renewed.track();
                 match shown.get() {
-                    Screen::Start => view! { <Redirect to="/events" /> }.into_any(),
+                    Screen::Start => view! { <Redirect to=start /> }.into_any(),
+                    Screen::Play if preview => view! { <crate::preview::Play /> }.into_any(),
+                    Screen::Play => view! { <crate::solo::Play /> }.into_any(),
                     Screen::Events => view! { <Events /> }.into_any(),
                     Screen::Ctfd => view! { <NewEvent ctfd_setup=true /> }.into_any(),
                     Screen::NewEvent => view! { <NewEvent /> }.into_any(),
@@ -314,6 +342,22 @@ mod tests {
                 ]
             );
         });
+    }
+
+    #[test]
+    fn local_play_is_the_first_screen_without_removing_hosting() {
+        screen_of(
+            |config| config.local_play = true,
+            |shown| {
+                let config = shown.console.config();
+                assert_eq!(landing(&config), "/play");
+                assert_eq!(super::screen(&["play".into()], &config), Screen::Play);
+                let sections = places(&config);
+                assert_eq!(sections.len(), 1);
+                assert_eq!(sections[0].0, "");
+                assert_eq!(sections[0].1.len(), 2);
+            },
+        );
     }
 
     #[test]

@@ -1,345 +1,746 @@
-//! Prepare a private exercise with the same calls as an organizer.
+//! Play one challenge on this computer. The host, not browser storage, owns every attempt.
 use crate::next::{Action, Step, next as primary};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use serde::Deserialize;
 use serde_json::json;
-use tenkacloud_ui::browser::{self, Kept};
+use tenkacloud_core::PlayPhase;
+use tenkacloud_ui::browser;
+use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Kind, Loading, More, Panel};
+use tenkacloud_ui::parts::{
+    Button, ChallengeCard, Confirm, External, Kind, Loading, Menu, Notice, Tone,
+};
+use tenkacloud_ui::router::use_router;
 
 use crate::accounts::Accounts;
-use crate::catalog::{Problem, use_offers};
-use crate::model::{Event, Status, Teardown};
+use crate::catalog::{Catalog, FindProblem, LeftOut, Problem, Search, use_offers};
+use crate::model::Event;
 use crate::state::{Console, use_console};
 
-pub fn local(console: Console) -> bool {
-    let config = console.config();
-    config.local_play && config.keys
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Attempt {
+    event_id: String,
+    problem_id: String,
+    name: String,
+    created_at: String,
+    phase: PlayPhase,
+    active: bool,
+    #[serde(default)]
+    docker_unreachable: bool,
+    solved: bool,
+    score: f64,
+    reason: Option<String>,
+    ends_at: Option<String>,
+    #[serde(default)]
+    ended_by_player: bool,
 }
 
-const RETURN: &str = "TenkaCloud.solo.return";
-
-fn slot(problem: &Problem) -> String {
-    format!("TenkaCloud.practice.{}", problem.id)
+#[derive(Deserialize)]
+struct Listed {
+    attempts: Vec<Attempt>,
 }
 
-/// Remember only the event identifier. The organizer must still be signed in.
-/// Never tear down an event based on a URL or a participant request.
-async fn previous(console: Console, problem: &Problem) -> Result<Option<Event>, String> {
-    let Some(id) = Kept::Always.get(&slot(problem)) else {
-        return Ok(None);
-    };
-    let call = Call::get(path(["events", &id])).query("withTeamLoginKeys", "true");
-    let event: Event = match console.send(call).await {
-        Ok(event) => event,
-        Err(error) if error.status() == 404 => return Ok(None),
-        Err(error) => return Err(error.to_string()),
-    };
-    if event.status == Status::Archived || event.teardown_status == Some(Teardown::Complete) {
-        return Ok(None);
+#[derive(Clone, Copy)]
+pub struct PlayConnection {
+    ready: RwSignal<Option<bool>>,
+}
+impl PlayConnection {
+    pub fn provide(console: Console) -> Self {
+        let state = Self {
+            ready: RwSignal::new(None),
+        };
+        provide_context(state);
+        let check = move || {
+            if console.config().region.is_none() {
+                state.ready.try_set(Some(false));
+                return;
+            }
+            spawn_local(async move {
+                let ready = Accounts::ask(console)
+                    .await
+                    .is_ok_and(|accounts| accounts.practice().is_some());
+                state.ready.try_set(Some(ready));
+            });
+        };
+        Effect::new(move |_| {
+            check();
+            browser::every(5_000, check);
+        });
+        state
     }
-    if event.teams.len() != 1
-        || event.teams[0].internal_slug != "solo"
-        || event.problems.len() != 1
-        || event.problems[0].problem_id != problem.id
-    {
-        return Ok(None);
-    }
-    Ok(Some(event))
 }
-
-async fn cleanup(console: Console, problem: &Problem, failed: &str) -> Result<(), String> {
-    if let Some(event) = previous(console, problem).await? {
-        let id = event.event_id.clone();
-        if event.teardown_status != Some(Teardown::InProgress) {
-            console
-                .tell(Call::delete(path(["events", &event.event_id])))
-                .await
-                .map_err(|e| e.to_string())?;
+#[component]
+pub fn RunPlace() -> impl IntoView {
+    let t = use_t();
+    let console = use_console();
+    let router = use_router();
+    let connection = use_context::<PlayConnection>().expect("local play connection");
+    let open = Callback::new(move |()| {
+        if console.config().region.is_some() {
+            router.go("/competitor-accounts");
+        } else {
+            browser::open_here("https://tenkacloud.com/docs/getting-started/");
         }
-        for _ in 0..180 {
-            browser::sleep(1000).await;
-            match previous(console, problem).await? {
-                None => break,
-                Some(event) if event.teardown_status == Some(Teardown::Incomplete) => {
-                    return Err(failed.to_owned());
-                }
-                _ => (),
+    });
+    let status = Signal::derive(move || match connection.ready.get() {
+        Some(true) => t.text("solo.connected"),
+        Some(false) => t.text("solo.not_connected"),
+        None => t.text("solo.checking"),
+    });
+    let items = Signal::derive(move || vec![(t.text("solo.connection_settings"), open)]);
+    view! {<div class="play-location" class:ready=move ||connection.ready.get()==Some(true)><Menu icon=svg::GLOBE text=t.at("solo.runs_on") about=status items=items /></div>}
+}
+
+fn latest<'a>(attempts: &'a [Attempt], id: &str) -> Option<&'a Attempt> {
+    attempts
+        .iter()
+        .filter(|attempt| attempt.problem_id == id)
+        .max_by(|a, b| (&a.created_at, &a.event_id).cmp(&(&b.created_at, &b.event_id)))
+}
+
+fn solved(attempts: &[Attempt], id: &str) -> bool {
+    attempts
+        .iter()
+        .any(|attempt| attempt.problem_id == id && attempt.solved)
+}
+
+async fn attempts(console: Console) -> Result<Vec<Attempt>, String> {
+    console
+        .send::<Listed>(Call::get("host/local-play"))
+        .await
+        .map(|listed| listed.attempts)
+        .map_err(|why| why.to_string())
+}
+
+async fn end(console: Console, id: &str) -> Result<(), String> {
+    console
+        .tell(Call::post(path(["events", id, "local-play", "end"])))
+        .await
+        .map_err(|e| e.to_string())?;
+    for _ in 0..180 {
+        let read = attempts(console).await?;
+        if let Some(a) = read.iter().find(|a| a.event_id == id) {
+            if !a.active {
+                return Ok(());
+            }
+            if a.phase == PlayPhase::CleanupFailed {
+                return Err(a
+                    .reason
+                    .clone()
+                    .unwrap_or_else(|| "Cleanup is incomplete.".into()));
             }
         }
-        if previous(console, problem).await?.is_some() {
-            return Err(failed.to_owned());
-        }
-        crate::events::archive(console, &id, false)
-            .await
-            .map_err(|e| e.to_string())?;
+        browser::sleep(1000).await;
     }
-    Kept::Always.remove(&slot(problem));
-    Ok(())
+    Err("Cleanup is taking longer than expected.".into())
 }
 
-async fn prepare(
-    console: Console,
-    problem: &Problem,
-    name: String,
-    request: &str,
-    failed: &str,
-) -> Result<String, String> {
-    let mut team = json!({"internalSlug":"solo"});
-    if !problem.clouds().is_empty() {
-        let accounts = Accounts::ask(console).await.map_err(|e| e.to_string())?;
-        let Some(account) = accounts.practice() else {
-            return Err(failed.to_owned());
-        };
-        team["awsAccountId"] = json!(account);
+async fn open(console: Console, id: &str) -> Result<String, String> {
+    let event: Event = console
+        .send(Call::get(path(["events", id])).query("withTeamLoginKeys", "true"))
+        .await
+        .map_err(|why| why.to_string())?;
+    if !event.local_play {
+        return Err("This is not a local challenge.".into());
     }
-    let body = json!({"name":name,"teams":[team],"problems":[{"problemId":problem.id}]});
-    let create = Call::post("events")
-        .json(body)
-        .operation(request.to_owned());
-    let event: Event = match previous(console, problem).await? {
-        Some(event) => event,
-        None => {
-            let created: Event = console.send(create).await.map_err(|e| e.to_string())?;
-            Kept::Always.set(&slot(problem), &created.event_id);
-            created
-        }
-    };
-    let id = &event.event_id;
     let key = event
         .teams
         .first()
         .and_then(|team| team.team_login_key.as_deref())
-        .ok_or(failed)?;
-    let retry = event.jobs().any(|job| job.status.failed());
-    if event.status == Status::Draft || retry {
-        let deploy = Call::post(path(["events", id, "deploy"]))
-            .json(if retry {
-                json!({"retryFailedOnly":true})
-            } else {
-                json!({})
-            })
-            .operation(format!("prepare-{request}"));
-        console.tell(deploy).await.map_err(|e| e.to_string())?;
-    }
-    for _ in 0..180 {
-        let state: Event = console
-            .send(Call::get(path(["events", id])))
-            .await
-            .map_err(|e| e.to_string())?;
-        if let Some(job) = state.jobs().find(|job| job.status.failed()) {
-            return Err(job.error.clone().unwrap_or_else(|| failed.to_owned()));
+        .ok_or_else(|| "The lab is not ready.".to_owned())?;
+    let config = console.config();
+    let port = config
+        .base
+        .trim_end_matches("/api")
+        .rsplit(':')
+        .next()
+        .ok_or("Missing local address")?;
+    let nonce = browser::random_hex(16);
+    // Same existing exchange and separate participant origin. The fragment is removed before use.
+    Ok(format!(
+        "{}/#local-play={port}.{nonce}.{key}",
+        config.portal
+    ))
+}
+
+async fn begin(
+    console: Console,
+    problem: &str,
+    pending: RwSignal<Option<String>>,
+    view: RwSignal<Vec<Attempt>>,
+) -> Result<String, String> {
+    let created: Event = console
+        .send(Call::post("host/local-play").json(json!({"problemId":problem})))
+        .await
+        .map_err(|why| why.to_string())?;
+    wait_ready(console, &created.event_id, pending, view).await
+}
+
+async fn wait_ready(
+    console: Console,
+    id: &str,
+    pending: RwSignal<Option<String>>,
+    view: RwSignal<Vec<Attempt>>,
+) -> Result<String, String> {
+    pending.try_set(Some(id.to_owned()));
+    for _ in 0..300 {
+        let read = attempts(console).await?;
+        let state = read.iter().find(|a| a.event_id == id).cloned();
+        view.try_set(read);
+        let Some(state) = state else {
+            return Err("Could not find this challenge.".into());
+        };
+        if state.phase == PlayPhase::Playing {
+            return open(console, id).await;
         }
-        // Ready includes on-demand containers, started by the participant after sign-in.
-        if state.status == Status::Ready {
-            if state.starts_at.is_none() {
-                let start =
-                    Call::patch(path(["events", id, "schedule"])).json(json!({"startNow":true}));
-                console.tell(start).await.map_err(|e| e.to_string())?;
-            }
-            let config = console.config();
-            let port = if config.in_page {
-                "page"
-            } else {
-                config
-                    .base
-                    .trim_end_matches("/api")
-                    .rsplit(':')
-                    .next()
-                    .ok_or(failed)?
-            };
-            let nonce = browser::random_hex(16);
-            Kept::Tab.set(RETURN, &format!("{nonce} {id} {}", problem.id));
-            // The receiver removes the fragment before exchanging the participant key.
-            return Ok(format!("{}/#play={port}.{nonce}.{key}", config.portal));
+        if matches!(
+            state.phase,
+            PlayPhase::Failed | PlayPhase::CleanupFailed | PlayPhase::Interrupted
+        ) {
+            return Err(state
+                .reason
+                .unwrap_or_else(|| "The lab did not start.".into()));
+        }
+        if !state.active {
+            return Err("The challenge has ended.".into());
         }
         browser::sleep(1000).await;
     }
-    Err(failed.to_owned())
+    Err("The lab is still preparing. Return to the list to continue.".into())
+}
+
+fn button_label(action: Action, completed: bool) -> &'static str {
+    match action {
+        Action::OpenActivity => "solo.continue",
+        Action::Retry | Action::Clean => "solo.retry",
+        Action::Connect => "solo.continue",
+        Action::Wait => "solo.continue",
+        _ if completed => "solo.again",
+        _ => tenkacloud_ui::catalog::PLAY,
+    }
+}
+
+pub use tenkacloud_ui::catalog::play_search;
+
+#[component]
+pub fn PlayFilters(search: Search) -> impl IntoView {
+    let offers = use_offers();
+    let themes = Signal::derive(move || {
+        offers.catalog.with(|c| {
+            c.as_ref()
+                .map(crate::catalog::Catalog::play_themes)
+                .unwrap_or_default()
+        })
+    });
+    view! {<tenkacloud_ui::catalog::PlayFilters search=search themes=themes />}
+}
+
+pub fn advice(entry: &LeftOut) -> impl IntoView + use<> {
+    let t = use_t();
+    let message = match entry.lacks.as_str() {
+        "machine" => "solo.needs_machine",
+        "amazon" => "solo.needs_aws",
+        "docker" => "solo.needs_docker",
+        "clouds" => "solo.needs_cloud",
+        _ => "solo.missing",
+    };
+    let guide = if t.ja() {
+        "https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md"
+    } else {
+        "https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md"
+    };
+    let link = if entry.lacks == "amazon" {
+        let page = if t.ja() { "page.ja.mdx" } else { "page.mdx" };
+        format!(
+            "https://github.com/susumutomita/TenkaCloud/blob/main/docs/site/operate/deploy-paths/{page}"
+        )
+    } else if entry.lacks == "machine" {
+        format!(
+            "{guide}#{}",
+            if t.ja() {
+                "サーバーを使う問題"
+            } else {
+                "problems-with-a-server"
+            }
+        )
+    } else {
+        guide.to_owned()
+    };
+    view! {<p>{t.at(message)}</p><External to=link>{t.at("solo.how")}</External>}
+}
+
+pub fn unavailable(
+    catalog: &Catalog,
+    search: Search,
+    active: Option<&str>,
+) -> Vec<impl IntoView + use<>> {
+    let t = use_t();
+    catalog
+        .left_out
+        .iter()
+        .filter(|o| active != Some(&o.problem_id))
+        .filter_map(|entry| {
+            let problem = entry.problem(t);
+            if !search.finds(t, &problem) {
+                return None;
+            }
+            let challenge = crate::problems::challenge(t, &problem);
+            let help = advice(entry);
+            Some(view! {
+                <ChallengeCard challenge=challenge selected=search.themes>{help}</ChallengeCard>
+            })
+        })
+        .collect()
 }
 
 #[component]
-pub fn Play() -> impl IntoView {
+fn PlayCard(
+    search: Search,
+    problem: Problem,
+    featured: bool,
+    completed: bool,
+    attempt: Option<Attempt>,
+    available: bool,
+    choose: Callback<String>,
+    busy: Signal<bool>,
+) -> impl IntoView {
     let t = use_t();
-    let console = use_console();
-    let offers = use_offers();
-    let busy = RwSignal::new(false);
-    let cleaning = RwSignal::new(false);
-    let error = RwSignal::new(None::<(String, String)>);
-    // A return from the participant tab selects no event by itself. Require both the
-    // original tab's nonce and the still-current slot, even after a concurrent replay.
-    let returning = tenkacloud_ui::sign_in::take_fragment("finish").and_then(|nonce| {
-        let kept = Kept::Tab.get(RETURN)?;
-        let (expected, rest) = kept.split_once(' ')?;
-        (nonce == expected).then(|| rest.to_owned())
-    });
-    if let Some(rest) = returning {
-        let once = RwSignal::new(false);
-        busy.set(true);
-        cleaning.set(true);
-        Effect::new(move |_| {
-            let Some(catalog) = offers.catalog.get() else {
-                return;
-            };
-            if once.get_untracked() {
-                return;
-            }
-            once.set(true);
-            Kept::Tab.remove(RETURN);
-            let current = rest.split_once(' ').and_then(|(event, id)| {
-                let problem = catalog.find(id)?;
-                (Kept::Always.get(&slot(problem)).as_deref() == Some(event))
-                    .then(|| problem.clone())
-            });
-            spawn_local(async move {
-                if let Some(problem) = current
-                    && let Err(why) =
-                        cleanup(console, &problem, &t.text("solo.cleanup_failed")).await
-                {
-                    error.try_set(Some((problem.id, why)));
-                    busy.try_set(false);
-                    return;
-                }
-                browser::open_here("/events");
-            });
-        });
+    let mut challenge = crate::problems::challenge(t, &problem);
+    if completed {
+        challenge
+            .badges
+            .push((Tone::Good, t.text(tenkacloud_ui::catalog::SOLVED)));
     }
-    let practice = RwSignal::new(false);
-    Effect::new(move || {
-        if console.config().region.is_some() {
-            spawn_local(async move {
-                if let Ok(accounts) = Accounts::ask(console).await {
-                    practice.try_set(accounts.practice().is_some());
-                }
-            });
+    let phase = attempt.as_ref().map(|a| a.phase);
+    let action = primary(Step::LocalPlay { phase, available });
+    let id = problem.id.clone();
+    let router = use_router();
+    let label = button_label(action, completed || phase == Some(PlayPhase::Ended));
+    let reason = attempt.and_then(|attempt| match attempt.phase {
+        PlayPhase::Playing if attempt.docker_unreachable => Some(t.text("solo.docker_stopped")),
+        PlayPhase::Failed => {
+            let docker = problem.places().iter().any(|place| place == "docker");
+            Some(t.text(if docker {
+                "solo.docker_failure"
+            } else {
+                "solo.failure"
+            }))
         }
+        PlayPhase::Interrupted => Some(t.text("solo.interrupted")),
+        PlayPhase::CleanupFailed => Some(t.text("solo.cleanup_failed")),
+        _ => attempt.reason,
     });
-    let cards = move || {
-        if busy.get() {
-            let task = if cleaning.get() {
-                "event_create.cleaning"
-            } else {
-                "solo.preparing"
-            };
-            return view! {<Loading text=t.at(task) />}.into_any();
-        }
-        let Some(catalog) = offers.catalog.get() else {
-            return view! {<p>{move ||offers.error.get()}</p><Loading />}.into_any();
-        };
-        let docker = catalog
-            .warnings
-            .iter()
-            .any(|warning| warning == "docker_unreachable");
-        let excluded = (!catalog.left_out.is_empty()).then(|| {
-            let title = t.fill(
-                "problems.left_out_title",
-                [("count", catalog.left_out.len().to_string())],
-            );
-            let reasons = catalog
-                .left_out(t)
-                .into_iter()
-                .map(|(advice, ids)| {
-                    view! {
-                        <p>{ids.join(", ")}" · "{advice}</p>
-                    }
-                })
-                .collect_view();
-            view! {<More title=title>{reasons}</More>}
-        });
-        let mut items = catalog.items;
-        let playable =
-            |p: &Problem| p.clouds().is_empty() || (practice.get() && p.clouds() == ["aws"]);
-        items.sort_by_key(|p| (!playable(p), p.id != "hello-world", p.difficulty()));
-        let failure = error.get();
-        let choice = primary(Step::Problems {
-            available: items.first().is_some_and(playable),
-            retry: failure.is_some(),
-        });
-        let card = move |(index, problem): (usize, Problem)| {
-            let name = problem.name(t);
-            let retry = failure.as_ref().filter(|(id, _)| id == &problem.id);
-            let primary = if choice == Action::Retry {
-                retry.is_some()
-            } else {
-                choice == Action::Play && index == 0
-            };
-            let kind = if primary { Kind::Primary } else { Kind::Normal };
-            let action = if retry.is_some() {
-                "solo.retry"
-            } else {
-                "solo.play"
-            };
-            let ready = playable(&problem);
-            let exists = Kept::Always.get(&slot(&problem)).is_some();
-            let problem = StoredValue::new(problem);
-            let remove = move |()| {
-                if busy.get_untracked() {
-                    return;
-                }
-                let problem = problem.get_value();
-                cleaning.set(true);
-                busy.set(true);
-                error.set(None);
-                spawn_local(async move {
-                    if let Err(why) =
-                        cleanup(console, &problem, &t.text("solo.cleanup_failed")).await
-                    {
-                        error.try_set(Some((problem.id, why)));
-                    }
-                    busy.try_set(false);
-                });
-            };
-            let play = move |()| {
-                if busy.get_untracked() {
-                    return;
-                }
-                let problem = problem.get_value();
-                cleaning.set(false);
-                busy.set(true);
-                error.set(None);
-                spawn_local(async move {
-                    let result = prepare(
-                        console,
-                        &problem,
-                        problem.name(t),
-                        &browser::random_hex(16),
-                        &t.text("solo.failed"),
-                    )
-                    .await;
-                    match result {
-                        Ok(url) => browser::open_here(&url),
-                        Err(why) => {
-                            error.try_set(Some((problem.id, why)));
-                            busy.try_set(false);
-                        }
-                    }
-                });
-            };
-            let action = if ready {
-                view! {<Button kind=kind press=play>{t.at(action)}</Button>}.into_any()
-            } else {
-                view! {<span>{t.at("solo.unavailable")}</span>}.into_any()
-            };
-            view! {<article class="card stack s"><strong>{name}</strong>{retry.map(|(_,why)|view!{<p role="alert">{why.clone()}</p>})}{action}
-               {exists.then(||view!{<Button press=remove>{t.at("event_create.clean_up")}</Button>})}
-            </article>}
-        };
-        let rows = items.into_iter().enumerate().map(card).collect_view();
+    let control = if action == Action::None {
         view! {
-            <div class="cards">{rows}</div>{excluded}
-            {docker.then(|| view!{<p>{t.at("problems.warning_docker_unreachable")}</p>})}
+            <p>{t.at("solo.unavailable_here")}</p>
+            <Button kind=Kind::Plain press=move |()|router.go("/competitor-accounts")>
+                {t.at("solo.connection_settings")}
+            </Button>
+        }
+        .into_any()
+    } else {
+        let kind = if featured {
+            Kind::Primary
+        } else {
+            Kind::Normal
+        };
+        view! {
+            <div>
+                <Button kind=kind off=busy press=move |()| choose.run(id.clone())>
+                    {t.at(label)}
+                </Button>
+            </div>
         }
         .into_any()
     };
-    view! {<Panel title=t.at("solo.title")><div class="stack">{cards}</div></Panel>}
+    let layout = if featured { "play-hero" } else { "" };
+    view! {
+        <ChallengeCard challenge=challenge selected=search.themes layout=layout>
+            {reason.map(|why|view!{<p role="alert">{why}</p>})}
+            {control}
+        </ChallengeCard>
+    }
+}
+
+#[component]
+pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
+    let detail = StoredValue::new(detail);
+    let t = use_t();
+    let console = use_console();
+    let offers = use_offers();
+    let rows = RwSignal::new(Vec::<Attempt>::new());
+    let busy = RwSignal::new(false);
+    let pending = RwSignal::new(None::<String>);
+    let slow = RwSignal::new(false);
+    let generation = RwSignal::new(0_u64);
+    let result_id = StoredValue::new(
+        browser::window()
+            .and_then(|window| window.location().search().ok())
+            .and_then(|search| search.strip_prefix("?result=").map(str::to_owned))
+            .filter(|id| {
+                !id.is_empty() && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            }),
+    );
+    let error = RwSignal::new(None::<String>);
+    let connection = use_context::<PlayConnection>().unwrap_or(PlayConnection {
+        ready: RwSignal::new(Some(false)),
+    });
+    let switch = RwSignal::new(false);
+    let selected = RwSignal::new(None::<String>);
+    let search = play_search();
+    let refresh = move || async move {
+        match attempts(console).await {
+            Ok(attempts) => {
+                if rows.try_with_untracked(|current| current != &attempts) == Some(true) {
+                    rows.set(attempts);
+                }
+            }
+            Err(why) => {
+                error.try_set(Some(why));
+            }
+        }
+    };
+    Effect::new(move |_| {
+        spawn_local(refresh());
+        browser::every(1000, move || {
+            let playing =
+                rows.with_untracked(|items| items.iter().any(|a| a.phase == PlayPhase::Playing));
+            if !playing {
+                spawn_local(refresh());
+            }
+        });
+        browser::every(10_000, move || {
+            if rows.with_untracked(|items| items.iter().any(|a| a.phase == PlayPhase::Playing)) {
+                spawn_local(refresh());
+            }
+        });
+    });
+    let launch = move |id: String, replace: Option<String>| {
+        busy.set(true);
+        error.set(None);
+        generation.update(|value| *value += 1);
+        let run = generation.get_untracked();
+        slow.set(false);
+        spawn_local(async move {
+            browser::sleep(60_000).await;
+            if generation.try_get_untracked() == Some(run) {
+                slow.try_set(true);
+            }
+        });
+        spawn_local(async move {
+            let result = async {
+                if let Some(active) = replace {
+                    end(console, &active).await?;
+                }
+                let current = attempts(console).await?;
+                if let Some(active) = current.iter().find(|a| a.active && a.problem_id == id) {
+                    if matches!(active.phase, PlayPhase::Playing | PlayPhase::Preparing) {
+                        return wait_ready(console, &active.event_id, pending, rows)
+                            .await
+                            .map(Some);
+                    }
+                    if active.phase == PlayPhase::Interrupted {
+                        return open(console, &active.event_id).await.map(Some);
+                    }
+                    if active.phase == PlayPhase::CleanupFailed {
+                        end(console, &active.event_id).await?;
+                        return Ok(None);
+                    } else {
+                        return Err(active.reason.clone().unwrap_or_else(|| t.text("solo.long")));
+                    }
+                }
+                begin(console, &id, pending, rows).await.map(Some)
+            }
+            .await;
+            if generation.try_get_untracked() != Some(run) {
+                return;
+            }
+            match result {
+                Ok(Some(url)) => browser::open_here(&url),
+                Ok(None) => {
+                    busy.try_set(false);
+                    refresh().await;
+                }
+                Err(why) => {
+                    error.try_set(Some(why));
+                    busy.try_set(false);
+                    pending.try_set(None);
+                    refresh().await;
+                }
+            }
+        });
+    };
+    let choose = Callback::new(move |id: String| {
+        if busy.get_untracked() {
+            return;
+        }
+        let active = rows.with_untracked(|rows| rows.iter().find(|a| a.active).cloned());
+        if active.as_ref().is_some_and(|a| a.problem_id != id) {
+            selected.set(Some(id));
+            switch.set(true);
+        } else {
+            launch(id, None);
+        }
+    });
+    let confirm = move |()| {
+        switch.set(false);
+        let Some(id) = selected.get_untracked() else {
+            return;
+        };
+        let active =
+            rows.with_untracked(|rows| rows.iter().find(|a| a.active).map(|a| a.event_id.clone()));
+        launch(id, active);
+    };
+    let end_current = move |()| {
+        if busy.get_untracked() {
+            return;
+        }
+        let Some(active) = rows.with_untracked(|rows| rows.iter().find(|a| a.active).cloned())
+        else {
+            return;
+        };
+        busy.set(true);
+        spawn_local(async move {
+            if let Err(why) = end(console, &active.event_id).await {
+                error.try_set(Some(why));
+            }
+            busy.try_set(false);
+            pending.try_set(None);
+            refresh().await;
+        });
+    };
+    let cards = move || {
+        let Some(catalog) = offers.catalog.get() else {
+            return view! {<p>{move ||offers.error.get()}</p><Loading />}.into_any();
+        };
+        let attempts = rows.get();
+        let active = attempts.iter().find(|a| a.active);
+        let available = |p: &Problem| {
+            p.clouds().is_empty() || (connection.ready.get() == Some(true) && p.clouds() == ["aws"])
+        };
+        if let Some(p) = detail.get_value() {
+            let id = p.id.clone();
+            if !available(&p) {
+                return view! {<p>{t.at("solo.unavailable_here")}</p>}.into_any();
+            }
+            let label = button_label(
+                primary(Step::LocalPlay {
+                    phase: latest(&attempts, &id).map(|a| a.phase),
+                    available: true,
+                }),
+                solved(&attempts, &id),
+            );
+            return view!{<Button kind=Kind::Primary off=busy press=move |()|choose.run(id.clone())>{t.at(label)}</Button>}.into_any();
+        }
+        let recent = attempts.iter().max_by_key(|a| (&a.created_at, &a.event_id));
+        let failed = recent.filter(|a| a.phase == PlayPhase::Failed);
+        let pinned = active.map(|a| a.problem_id.as_str());
+        let items = catalog.play_list(
+            t,
+            search,
+            pinned,
+            failed.map(|a| a.problem_id.as_str()),
+            available,
+            |id| solved(&attempts, id),
+        );
+        let featured = items
+            .first()
+            .cloned()
+            .filter(|p| active.map_or_else(|| available(p), |a| a.problem_id == p.id));
+        let card = |problem: Problem, featured| {
+            let attempt = latest(&attempts, &problem.id).cloned();
+            let completed = solved(&attempts, &problem.id);
+            let ready = available(&problem);
+            view! {<PlayCard search=search problem=problem featured=featured completed=completed attempt=attempt available=ready choose=choose busy=busy.into() />}
+        };
+        let result = result_id
+            .get_value()
+            .and_then(|id| attempts.iter().find(|a| a.event_id == id).cloned());
+        let next_problem = items
+            .iter()
+            .find(|p| {
+                available(p)
+                    && !solved(&attempts, &p.id)
+                    && result.as_ref().is_none_or(|a| a.problem_id != p.id)
+            })
+            .cloned();
+        let hero = if let Some(result) = result {
+            let score = format!("{} {}", result.score, t.text("solo.score"));
+            let result_title = if result.solved {
+                tenkacloud_ui::catalog::SOLVED
+            } else if !result.ended_by_player
+                && result
+                    .ends_at
+                    .as_deref()
+                    .and_then(tenkacloud_core::js::parse_date)
+                    .is_some_and(|end| end <= tenkacloud_ui::time::now())
+            {
+                "solo.time_up"
+            } else {
+                "solo.finished"
+            };
+            let again = (!result.solved).then(|| {
+                let id = result.problem_id.clone();
+                view!{<Button off=busy press=move |()|choose.run(id.clone())>{t.at("solo.again")}</Button>}
+            });
+            let next = next_problem.map(|problem| {
+                let id=problem.id.clone();
+                let label=t.fill("solo.play_next",[("name",problem.name(t))]);
+                view!{<Button kind=Kind::Primary off=busy press=move |()|choose.run(id.clone())>{label}</Button>}
+            });
+            view!{<article class="card stack play-hero"><h2>{t.at(result_title)}</h2><strong>{score}</strong>
+                {if result.active {view!{<p>{t.at("solo.cleaning")}</p>}.into_any()}
+                    else{view!{<div class="stack s"><p>{t.at("solo.cleaned")}</p>{next}{again}</div>}.into_any()}}
+            </article>}.into_any()
+        } else {
+            featured.clone().map(|p| card(p, true)).into_any()
+        };
+        let showing_result = result_id.get_value().is_some();
+        let rest = items
+            .into_iter()
+            .filter(|p| showing_result || featured.as_ref().is_none_or(|hero| hero.id != p.id))
+            .map(|p| card(p, false))
+            .collect_view();
+        let left = unavailable(&catalog, search, pinned);
+        let active_missing=active.filter(|a|!catalog.items.iter().any(|p|p.id==a.problem_id)).map(|a| {
+            let id=a.problem_id.clone();
+            view!{<article class="card stack play-hero"><h2>{a.name.clone()}</h2><p>{if a.docker_unreachable { t.text("solo.docker_stopped") } else { a.reason.clone().unwrap_or_else(||t.text("solo.wait_connection")) }}</p>
+                <Button kind=Kind::Primary off=busy press=move |()|choose.run(id.clone())>{t.at("solo.continue")}</Button></article>}
+        });
+        let has_hero = active_missing.is_some() || featured.is_some() || showing_result;
+        let has_more = !rest.is_empty() || !left.is_empty();
+        let label = if active.is_some() {
+            "solo.playing"
+        } else if failed.is_some() {
+            "solo.start_failed"
+        } else if attempts.is_empty() {
+            "solo.first"
+        } else {
+            "solo.next"
+        };
+        view!{<div class="stack">
+            {has_hero.then(||view!{<h2>{t.at(label)}</h2>})}{active_missing}{hero}
+            {active.map(|_|view!{<div><Button kind=Kind::Plain off=busy press=end_current>{t.at("solo.end")}</Button></div>})}
+            {has_more.then(||view!{<h2>{t.at("solo.all")}</h2><div class="cards">{rest}{left}</div>})}
+            {(!has_hero && !has_more).then(||view!{<p>{t.at("solo.empty")}</p>})}
+        </div>}.into_any()
+    };
+    view! { <section class="stack play-list">
+        <div hidden=move ||detail.with_value(Option::is_some)||pending.get().is_some() class="play-search"><h1>{t.at("solo.pick")}</h1>
+        <PlayFilters search=search /></div>
+        {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
+        {move || if pending.get().is_some() {
+            view!{<article class="card stack play-hero"><h2>{t.at("solo.preparing")}</h2><Loading /><p>{move ||t.text(if slow.get() {"solo.long"}else{"solo.automatic"})}</p>
+                <Button kind=Kind::Plain press=move |()|{generation.update(|value|*value+=1);pending.set(None);busy.set(false);}>{t.at("solo.all")}</Button>
+            </article>}.into_any()
+        } else { cards() }}
+        <Confirm title=t.at("solo.switch") action=t.at(tenkacloud_ui::catalog::PLAY) open=switch act=confirm><p>{t.at("solo.switch")}</p></Confirm>
+    </section> }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog::Offers;
-    use crate::testing::{catalog, problem, screen, screen_of};
+    use crate::testing::{catalog, problem, screen};
+
+    #[test]
+    fn unavailable_aws_card_names_its_provider_and_links_to_hosting() {
+        screen(|_| {
+            let mut known = catalog(vec![]);
+            let mut aws = problem("needs-cloud", json!({}));
+            aws["runtime"] = json!("cloudformation");
+            aws["providers"] = json!(["aws"]);
+            known.left_out.push(
+                serde_json::from_value(json!({
+                    "problemId":"needs-cloud","details":aws,"lacks":"amazon","reason":"missing"
+                }))
+                .unwrap(),
+            );
+            let html = unavailable(&known, play_search(), None).to_html();
+            assert!(html.contains(">AWS<"), "{html}");
+            assert!(
+                html.contains("docs/site/operate/deploy-paths/page.ja.mdx"),
+                "{html}"
+            );
+            assert!(!html.contains("docs/local-host"), "{html}");
+        });
+    }
+
+    #[test]
+    fn omitted_cards_share_search_details_and_filters_without_a_play_button() {
+        screen(|shown| {
+            let mut known = catalog(vec![problem("intro", json!({}))]);
+            let mut battle = problem("omitted", json!({}));
+            battle["metadata"]["category"] = json!("Battle");
+            battle["metadata"]["tags"] = json!(["unique-tag"]);
+            battle["metadata"]["authors"] = json!([{"name":"Sample Author"}]);
+            known.left_out.push(
+                serde_json::from_value(json!({
+                    "problemId":"omitted","details":battle,"lacks":"machine","reason":"missing"
+                }))
+                .unwrap(),
+            );
+            let search = play_search();
+            search.category.set("Battle".into());
+            search.themes.set(vec!["unique-tag".into()]);
+            assert!(known.play_themes().contains(&("unique-tag".into(), 1)));
+            let html = unavailable(&known, search, None).to_html();
+            for value in [
+                "Sample Author",
+                "Short.",
+                "unique-tag",
+                "/problems/omitted",
+                "local-host.ja.md",
+                "Battle",
+            ] {
+                assert!(html.contains(value), "{html}");
+            }
+            assert!(!html.contains("この問題で遊ぶ"));
+            assert!(
+                known
+                    .play_list(shown.t, search, None, None, |_| true, |_| false)
+                    .is_empty()
+            );
+            assert_eq!(
+                known
+                    .play_list(shown.t, search, Some("intro"), None, |_| true, |_| false)
+                    .len(),
+                1
+            );
+            search.text.set("absent".into());
+            assert!(
+                !unavailable(&known, search, None)
+                    .to_html()
+                    .contains("<article")
+            );
+        });
+    }
+
+    #[test]
+    fn one_featured_challenge_and_one_search_at_each_catalog_size() {
+        for count in [9, 30, 100] {
+            screen(|shown| {
+                let offers = Offers::provide(shown.console);
+                let mut items: Vec<_> = (1..count)
+                    .map(|i| problem(&format!("item-{i}"), json!({})))
+                    .collect();
+                items.push(problem("hello-world", json!({})));
+                offers.catalog.set(Some(catalog(items)));
+                let page = view! {<Play />}.to_html();
+                assert_eq!(page.matches("<article").count(), count);
+                assert_eq!(page.matches("play-hero").count(), 1);
+                assert_eq!(page.matches("type=\"search\"").count(), 1);
+                assert!(
+                    page.find("Problem hello-world").unwrap()
+                        < page.find("Problem item-1").unwrap()
+                );
+            });
+        }
+    }
 
     #[test]
     fn local_play_starts_with_the_introductory_problem() {
@@ -354,6 +755,10 @@ mod tests {
                 page.find("Problem hello-world").expect("intro")
                     < page.find("Problem another").expect("another")
             );
+            assert_eq!(page.matches("Short.").count(), 2);
+            assert_eq!(page.matches("class=\"chip\"").count(), 4);
+            assert!(page.contains("/problems/hello-world"));
+            assert!(!page.contains(">Challenge<"));
             assert!(page.contains("この問題で遊ぶ"));
             for word in [
                 "接続",
@@ -367,20 +772,5 @@ mod tests {
                 assert!(!page.contains(word), "{word}");
             }
         });
-        screen_of(
-            |config| {
-                config.portal = "https://play.example".into();
-                config.local_play = false;
-            },
-            |shown| assert!(!local(shown.console)),
-        );
-        screen_of(
-            |config| {
-                config.base = "https://preview.example/api".into();
-                config.portal = "https://participant.example".into();
-                config.local_play = true;
-            },
-            |shown| assert!(local(shown.console)),
-        );
     }
 }

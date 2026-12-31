@@ -295,6 +295,8 @@ pub struct ScheduleError {
 #[serde(rename_all = "camelCase")]
 pub struct Event {
     pub event_id: String,
+    #[serde(default)]
+    pub local_play: bool,
     pub name: String,
     pub status: Status,
     pub teardown_status: Option<Teardown>,
