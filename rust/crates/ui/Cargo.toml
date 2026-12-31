@@ -25,3 +25,6 @@ leptos = { workspace = true, features = ["csr"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 leptos = { workspace = true, features = ["ssr"] }
+
+[build-dependencies]
+serde_json.workspace = true

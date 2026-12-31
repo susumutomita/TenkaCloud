@@ -7,14 +7,20 @@ use tenkacloud_ui::changes::Change;
 use tenkacloud_ui::i18n::Locale;
 use tenkacloud_ui::points::Points;
 
-/// The English version of texts that are written in Japanese first.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Translated<T> {
-    pub en: Option<T>,
-}
+type Translated<T> = BTreeMap<String, T>;
 
-fn english<T>(texts: &Option<Translated<T>>, locale: Locale) -> Option<&T> {
-    texts.as_ref()?.en.as_ref().filter(|_| locale == Locale::En)
+fn translated<T>(
+    texts: &Option<Translated<T>>,
+    locale: Locale,
+    field: impl Fn(&T) -> Option<&String>,
+) -> Option<&String> {
+    if locale == Locale::Ja {
+        return None;
+    }
+    let texts = texts.as_ref()?;
+    [locale.code(), "en"]
+        .into_iter()
+        .find_map(|code| written(texts.get(code).and_then(&field)))
 }
 
 /// The text to show, unless nobody wrote one.
@@ -228,7 +234,7 @@ pub struct ProblemTexts {
 macro_rules! in_the_language {
     ($($field:ident),*) => {
         $(pub fn $field(&self, locale: Locale) -> Option<&String> {
-            let english = english(&self.i18n, locale).and_then(|texts| texts.$field.as_ref());
+            let english = translated(&self.i18n,locale,|texts|texts.$field.as_ref());
             written(english).or_else(|| written(self.$field.as_ref()))
         })*
     };
@@ -407,7 +413,7 @@ impl Flag {
     in_the_language!(writeup);
 
     pub fn label(&self, locale: Locale) -> &str {
-        let english = english(&self.i18n, locale).and_then(|texts| texts.label.as_ref());
+        let english = translated(&self.i18n, locale, |texts| texts.label.as_ref());
         written(english).unwrap_or(&self.label)
     }
 }
@@ -517,18 +523,17 @@ struct Diagram {
 impl Entry {
     pub fn diagram(&self, locale: Locale) -> Option<&str> {
         let diagram = self.diagram.as_ref()?;
-        let english = diagram.en.as_ref().filter(|_| locale == Locale::En);
+        let english = diagram.en.as_ref().filter(|_| locale != Locale::Ja);
         Some(english.unwrap_or(&diagram.ja))
     }
 
     pub fn name(&self, locale: Locale) -> &str {
-        let english = english(&self.i18n, locale).and_then(|texts| texts.name.as_ref());
+        let english = translated(&self.i18n, locale, |texts| texts.name.as_ref());
         written(english).unwrap_or(&self.name)
     }
 
     pub fn about(&self, locale: Locale) -> &str {
-        let english = english(&self.i18n, locale);
-        let english = english.and_then(|texts| texts.short_description.as_ref());
+        let english = translated(&self.i18n, locale, |texts| texts.short_description.as_ref());
         written(english).unwrap_or(&self.short_description)
     }
 
@@ -680,4 +685,25 @@ pub struct NewsItem {
     pub body: String,
     pub severity: String,
     pub occurred_at: String,
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+    #[test]
+    fn hints_use_the_selected_language_then_english_then_the_original() {
+        let mut hint: Hint = serde_json::from_value(serde_json::json!({
+            "id":"sample","penalty":0,"revealed":true,"content":"例",
+            "i18n":{"en":{"content":"Example"},"es":{"content":"Ejemplo"}}
+        }))
+        .unwrap();
+        let read = |hint: &Hint, locale| hint.content(locale).cloned().unwrap();
+        assert_eq!(read(&hint, Locale::Ja), "例");
+        assert_eq!(read(&hint, Locale::En), "Example");
+        assert_eq!(read(&hint, Locale::Es), "Ejemplo");
+        hint.i18n.as_mut().unwrap().remove("es");
+        assert_eq!(read(&hint, Locale::Es), "Example");
+        hint.i18n = None;
+        assert_eq!(read(&hint, Locale::Es), "例");
+    }
 }

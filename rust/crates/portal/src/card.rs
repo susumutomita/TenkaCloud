@@ -100,7 +100,7 @@ impl Card {
         };
         let [score_label, rank_label, progress_label, made_label] = match locale {
             Locale::Ja => ["スコア", "順位", "完了", "生成"],
-            Locale::En => ["SCORE", "RANK", "PROGRESS", "GENERATED"],
+            _ => ["SCORE", "RANK", "PROGRESS", "GENERATED"],
         };
         let event_size = size(event.chars().count(), &[(30, 27), (38, 24)], 22);
         let team_size = size(team.chars().count(), &[(20, 52), (24, 44)], 38);

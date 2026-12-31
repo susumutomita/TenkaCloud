@@ -95,7 +95,7 @@ pub fn Languages() -> impl IntoView {
     };
     view! {
         <div class="lang" role="group" aria-label=t.at("parts.language")>
-            {Locale::ALL.map(choice).collect_view()}
+            {t.languages().map(choice).collect_view()}
         </div>
     }
 }
@@ -108,7 +108,7 @@ pub fn LanguageMenu() -> impl IntoView {
         let speak = Callback::new(move |()| t.speak(locale));
         (locale.name().to_owned(), speak)
     };
-    let items = Locale::ALL.map(item).to_vec();
+    let items = t.languages().map(item).collect::<Vec<_>>();
     view! {
         <Menu
             icon=svg::GLOBE
@@ -169,7 +169,7 @@ fn languages(t: T) -> AnyView {
         }
         .into_any()
     };
-    let entries = Locale::ALL.map(entry).into_iter().collect();
+    let entries = t.languages().map(entry).collect();
     listed(t.at("parts.language").into_any(), entries)
 }
 

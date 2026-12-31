@@ -125,19 +125,18 @@ pub fn in_zone(moment: &str, zone: &str) -> Option<String> {
 
 /// How long something is silent, exact enough to see that a score stands still: "1 h 5 min ago".
 pub fn since(moment: Option<&str>, now: i64, locale: Locale) -> String {
-    let ja = locale == Locale::Ja;
+    let [unscored, _, s, m, _, _, hm] = locale.time();
     let Some(at) = moment.and_then(parse_date) else {
-        return if ja { "未採点" } else { "Not scored yet" }.into();
+        return unscored.into();
     };
     let seconds = (now - at).max(0) / 1000;
     let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
     match (hours, minutes) {
-        (0, 0) if ja => format!("{seconds} 秒前"),
-        (0, 0) => format!("{seconds} s ago"),
-        (0, _) if ja => format!("{minutes} 分前"),
-        (0, _) => format!("{minutes} min ago"),
-        _ if ja => format!("{hours} 時間 {minutes} 分前"),
-        _ => format!("{hours} h {minutes} min ago"),
+        (0, 0) => s.replace("{}", &seconds.to_string()),
+        (0, _) => m.replace("{}", &minutes.to_string()),
+        _ => hm
+            .replacen("{}", &hours.to_string(), 1)
+            .replace("{}", &minutes.to_string()),
     }
 }
 
@@ -147,16 +146,12 @@ pub fn ago(moment: Option<&str>, now: i64, locale: Locale) -> String {
         return "—".into();
     };
     let minutes = (now - at).max(0) / 60_000;
-    let ja = locale == Locale::Ja;
+    let [_, just, _, m, h, d, _] = locale.time();
     match (now - at).max(0) / 1000 {
-        ..30 if ja => "今".into(),
-        ..30 => "just now".into(),
-        _ if minutes < 60 && ja => format!("{minutes} 分前"),
-        _ if minutes < 60 => format!("{minutes} min ago"),
-        _ if minutes < 1440 && ja => format!("{} 時間前", minutes / 60),
-        _ if minutes < 1440 => format!("{} h ago", minutes / 60),
-        _ if minutes < 43_200 && ja => format!("{} 日前", minutes / 1440),
-        _ if minutes < 43_200 => format!("{} d ago", minutes / 1440),
+        ..30 => just.into(),
+        _ if minutes < 60 => m.replace("{}", &minutes.to_string()),
+        _ if minutes < 1440 => h.replace("{}", &(minutes / 60).to_string()),
+        _ if minutes < 43200 => d.replace("{}", &(minutes / 1440).to_string()),
         _ => moment.unwrap_or_default().chars().take(10).collect(),
     }
 }

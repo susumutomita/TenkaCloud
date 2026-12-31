@@ -10,7 +10,7 @@ use tenkacloud_core::fail;
 
 use crate::digest::source_files;
 use crate::io_fault;
-use crate::problems::{directory_name, problem_directories, read_metadata};
+use crate::problems::{catalog_metadata, directory_name, problem_directories, read_raw_metadata};
 use crate::schema::METADATA_SCHEMA;
 use crate::store::CatalogStore;
 
@@ -39,7 +39,7 @@ impl CatalogStore {
                     fail!("Duplicate catalog problem ID: {id}");
                 }
                 copy_tree(&directory, &destination)?;
-                let metadata = Value::Object(read_metadata(&directory)?);
+                let metadata = Value::Object(catalog_metadata(read_raw_metadata(&directory)?));
                 write_json(&destination.join("metadata.json"), &metadata)?;
             }
         }
