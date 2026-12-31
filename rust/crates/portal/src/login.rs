@@ -310,6 +310,8 @@ pub fn Login() -> impl IntoView {
     let config = StoredValue::new(portal.config());
     let key = RwSignal::new(String::new());
     let linked = RwSignal::new(false);
+    // Stays set while the key is edited, so that the page does not jump.
+    let scanned = RwSignal::new(false);
     let invitation = RwSignal::new(None::<String>);
     let take = move || {
         let Some(invite) = take_invite() else {
@@ -322,6 +324,7 @@ pub fn Login() -> impl IntoView {
             linked.set(
                 !config.with_value(|c| c.in_page) && !is_invitation(&invite) && !invite.is_empty(),
             );
+            scanned.set(linked.get_untracked());
             key.set(invite);
         }
     };
@@ -390,7 +393,7 @@ pub fn Login() -> impl IntoView {
     };
     view! {
         <div class="tc-login">
-            <div class="auth">
+            <div class="auth" class:scanned=move || scanned.get()>
                 <Stage />
                 <main class="panel">
                     <div class="topbar">
