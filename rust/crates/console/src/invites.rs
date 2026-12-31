@@ -8,7 +8,7 @@ use leptos::{ev, leptos_dom::helpers::window_event_listener, prelude::*, task::s
 use qrcode::{Color, QrCode};
 use tenkacloud_ui::{
     browser,
-    http::{Call, path},
+    http::{Call, Failure, path},
     i18n::use_t,
     parts::{Button, Loading},
     router::use_router,
@@ -47,6 +47,22 @@ fn sheet(event: &Event) -> Option<Sheet> {
         name: event.name.clone(),
         teams,
     })
+}
+
+/// What to show after an answer, or `None` to leave the screen as it is.
+/// A lost connection says nothing about the keys, so the codes stay in front of the room.
+/// A refusal does: whoever may no longer see them does not.
+fn renewed(
+    shown: Option<&Option<Sheet>>,
+    answer: &Result<Event, Failure>,
+) -> Option<Option<Sheet>> {
+    let next = match answer {
+        Ok(event) => sheet(event),
+        Err(failure) if matches!(failure.status(), 401 | 403 | 404) => None,
+        Err(_) if matches!(shown, Some(Some(_))) => return None,
+        Err(_) => None,
+    };
+    (shown != Some(&next)).then_some(next)
 }
 
 #[component]
@@ -99,15 +115,12 @@ pub fn Invitations(id: String, print: bool) -> impl IntoView {
         busy.set(true);
         let call = Call::get(path(["events", &id.get_value()])).query("withTeamLoginKeys", "true");
         spawn_local(async move {
-            let next = console
-                .send::<Event>(call)
-                .await
-                .ok()
-                .as_ref()
-                .and_then(sheet);
-            if busy.try_set(false).is_none()
-                && data.with_untracked(|old| old.as_ref() != Some(&next))
-            {
+            let answer = console.send::<Event>(call).await;
+            if busy.try_set(false).is_some() {
+                return;
+            }
+            let next = data.with_untracked(|shown| renewed(shown.as_ref(), &answer));
+            if let Some(next) = next {
                 data.set(Some(next));
             }
         });
@@ -265,6 +278,30 @@ mod tests {
         assert_ne!(sheet(&cup).unwrap().teams, cards.teams);
         cup.local_play = true;
         assert!(sheet(&cup).is_none());
+    }
+
+    #[test]
+    fn a_lost_connection_keeps_the_codes_and_a_refusal_removes_them() {
+        let mut cup = event(json!({}));
+        for team in &mut cup.teams {
+            team.team_login_key = Some("synthetic".into());
+        }
+        let refused = |status| {
+            Err(Failure::Refused {
+                status,
+                body: json!(null),
+                text: String::new(),
+            })
+        };
+        let lost = Err(Failure::Unreachable(String::new()));
+        let shown = Some(sheet(&cup));
+        assert!(renewed(shown.as_ref(), &lost).is_none());
+        assert!(renewed(shown.as_ref(), &refused(503)).is_none());
+        assert!(renewed(shown.as_ref(), &refused(429)).is_none());
+        assert!(renewed(shown.as_ref(), &refused(403)) == Some(None));
+        assert!(renewed(None, &lost) == Some(None));
+        assert!(renewed(shown.as_ref(), &Ok(cup.clone())).is_none());
+        assert!(renewed(Some(&None), &Ok(cup)) == Some(shown.flatten()));
     }
 
     #[test]

@@ -610,6 +610,10 @@
   .tc-login .auth {
     grid-template-columns: 1fr;
   }
+  /* Who scanned the code of a team only has to press the button. */
+  .tc-login .auth.scanned .stage {
+    display: none;
+  }
   .tc-login .stage {
     padding: 32px 28px 40px;
   }
