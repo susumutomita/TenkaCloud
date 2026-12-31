@@ -12,7 +12,6 @@ title: "Commands and settings"
 | `make down` | Stops it and keeps everything |
 | `make local-reset` | Shows a new organizer key |
 | `make local-clear` | After `make down`, asks before deleting all local events, their Docker environments and the bundled Simulator's data |
-| `make deploy`, `make destroy` | [Puts it into your cloud, and deletes it there](/docs/operate/deploy-paths/). `ARGS="…"` passes options |
 | `make catalog-download` | Loads and checks the [problems](/docs/operate/use-existing-pack/) without a start |
 | `make tenkacloud` | Builds the [single executable](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#the-single-executable) |
 | `make help` | Lists all of them |
@@ -31,6 +30,8 @@ Environments on an external Simulator (`--simulator-endpoint` or `--simulator-co
 | --- | --- |
 | `tenkacloud start` | Starts TenkaCloud on this computer |
 | `tenkacloud down`, `reset`, `clear` | The same as `make down`, `make local-reset` and `make local-clear` |
+| `tenkacloud deploy aws`, `tenkacloud deploy cloudflare` | [Choose a destination and review costs](/docs/operate/deploy-paths/). Without a destination a noninteractive run only lists choices |
+| `tenkacloud destroy aws`, `tenkacloud destroy cloudflare` | Remove the service and keep its database |
 | `tenkacloud cloud …` | Creates and manages the service [in your cloud](/docs/operate/deploy-paths/) |
 | `tenkacloud pack …` | [Creates and checks problems](#pack-commands) |
 | `tenkacloud mcp` | Lets an [AI agent take part](https://github.com/susumutomita/TenkaCloud/blob/main/docs/mcp.md) |

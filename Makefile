@@ -34,7 +34,7 @@ build: ## Build the interfaces that the executable carries | 実行ファイル�
 test: ## Check the format and the rules of the Rust workspace, then run every test | Rustの書式と規則を検査し、すべてのテストを実行
 	cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked && cargo test --workspace --locked
 # What the tests also read outside of rust/.
-TESTED := rust/% docs/site/reference.json .claude/skills/tenkacloud-setup/% .github/workflows/% .vscode/% Makefile
+TESTED := rust/% docs/agent-setup.md docs/site/reference.json .claude/skills/tenkacloud-setup/% .github/workflows/% .vscode/% Makefile
 CHANGED = $(shell git diff --name-only --no-renames HEAD; git ls-files --others --exclude-standard)
 test-changed: ## Run every test if an uncommitted change can affect one | 未commitの変更がテストに関わるときだけ全テストを実行
 	$(if $(filter $(TESTED),$(CHANGED)),$(MAKE) test)
@@ -175,9 +175,9 @@ docker-running:
 linux-executable: local-build
 	docker build --file docker/host/Dockerfile --target file --output $(dir $(FUNCTION)) .
 deploy: $(if $(FUNCTION),docker-running local-build,catalog-download tenkacloud) ## Host in your own cloud account (TO=aws or cloudflare, SERVICE=main) | 自分のクラウドアカウントへデプロイして開催 (TO=aws か cloudflare、SERVICE=main)
-	@$(OPERATOR) cloud deploy --name "$(SERVICE)" --to "$(TO)" $(if $(FUNCTION),--executable "$(FUNCTION)" --build "$(BUILD_FUNCTION)") $(ARGS)
+	@$(OPERATOR) deploy "$(TO)" --name "$(SERVICE)" $(if $(FUNCTION),--executable "$(FUNCTION)" --build "$(BUILD_FUNCTION)") $(ARGS)
 destroy: $(OPERATOR) ## Delete that service from the account; its database stays | デプロイしたサービスをアカウントから削除 (データベースは残る)
-	@$(OPERATOR) cloud remove --name "$(SERVICE)" --to "$(TO)" $(ARGS)
+	@$(OPERATOR) destroy "$(TO)" --name "$(SERVICE)" $(ARGS)
 
 # ===== Problem deploy smoke test | 問題デプロイのスモークテスト =====
 .PHONY: deploy-battles destroy-battles

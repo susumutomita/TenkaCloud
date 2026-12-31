@@ -426,7 +426,7 @@ impl Service {
     async fn call(&self, request: ApiRequest) -> Result<(ApiResponse, Option<String>)> {
         let body = |name: &str| request.body.as_ref()?.get(name)?.as_str();
         let credential = match request.path.as_str() {
-            "/host/login" => body("key"),
+            "/host/login" => body("key").or_else(|| body("code")),
             "/host/logout" => body("refreshToken"),
             _ => Some(&*request.token),
         };

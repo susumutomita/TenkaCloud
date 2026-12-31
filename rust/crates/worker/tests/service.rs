@@ -1048,3 +1048,34 @@ fn anybody_plays_alone_for_a_while_and_leaves_nothing_behind() {
     });
     result.unwrap_or_else(|error: Fault| panic!("{error}"));
 }
+
+#[test]
+fn only_the_new_organization_can_use_its_opening_once_within_ten_minutes() {
+    serving(async |stage| {
+        stage.sign_in("acme").await?;
+        stage.sign_in("other").await?;
+        let organization = stage.admin.organization("acme").await?;
+        let issue = async || {
+            organization
+                .run(async |host| host.organizer_opening())
+                .await
+        };
+        let second = service(&stage.shared, &stage.clock, "admin", None)?;
+        let login = async |code: &str| {
+            ask(&second, "", "POST", "/api/host/login", json!({"code":code}))
+                .await
+                .status
+        };
+        let code = issue().await?;
+        assert_eq!(login(&code.replacen("acme-", "other-", 1)).await, 401);
+        assert_eq!(login(&code).await, 200);
+        assert_eq!(login(&code).await, 401);
+        let replaced = issue().await?;
+        stage.sign_in("acme").await?;
+        assert_eq!(login(&replaced).await, 401);
+        let expired = issue().await?;
+        stage.clock.sleep(600_000).await;
+        assert_eq!(login(&expired).await, 401);
+        Ok(())
+    });
+}

@@ -65,6 +65,7 @@ pub(crate) fn play_phase(
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Opening {
     pub digest: String,
     pub until: i64,

@@ -233,6 +233,13 @@ impl HostingDomain {
     pub(crate) fn issue_credential(&self) -> String {
         issue_credential(&*self.platform, self.settings.tenant.as_deref())
     }
+    /// Only the operator creating the first organization needs a browser opening.
+    pub fn organizer_opening(&self) -> Result<String> {
+        self.assert_keys_accepted(Role::Admin)?;
+        self.store
+            .opening(self.issue_credential(), self.now(), self.shared())
+    }
+
     /// Revokes organizer sessions, never participant credentials. The key exists only in memory.
     pub fn rotate_organizer_key(&self) -> Result<String> {
         self.assert_keys_accepted(Role::Admin)?;

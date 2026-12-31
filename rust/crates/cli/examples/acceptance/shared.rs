@@ -341,7 +341,7 @@ impl<'a> Service<'a> {
         for expected in [
             &*service.admin,
             &*service.participant,
-            "Account 999999999999 in ap-southeast-2",
+            "Account 111122223333 in ap-southeast-2",
             "This account may not use ap-northeast-1",
             &format!("The database {stack} is created in the account organizer on Turso."),
             "This one gets a second group in aws-ap-southeast-2, near the service.",
@@ -385,8 +385,19 @@ impl<'a> Service<'a> {
         let Host::Function(amazon) = &self.host else {
             fail!("The service is no function.");
         };
-        let service = ["--name", SERVICE, "--to", "aws", "--yes"];
-        let arguments = [&["cloud"], &command[..1], &service[..], &command[1..]].concat();
+        let service = ["--name", SERVICE, "--yes"];
+        let arguments = match command[0] {
+            "deploy" => [&["deploy", "aws"], &service[..], &command[1..]].concat(),
+            "remove" => [&["destroy", "aws"], &service[..], &command[1..]].concat(),
+            _ => [
+                &["cloud"],
+                &command[..1],
+                &["--to", "aws"],
+                &service[..],
+                &command[1..],
+            ]
+            .concat(),
+        };
         let arguments: Vec<&OsStr> = arguments.iter().map(OsStr::new).collect();
         let mut environment = amazon.environment();
         environment.extend(token.map(|token| ("TURSO_AUTH_TOKEN", token)));
@@ -658,7 +669,15 @@ async fn deploy(
     database: Option<&str>,
     options: &[&str],
 ) -> Result<()> {
-    let arguments = ["cloud", "deploy", "--name", SERVICE, "--catalog", SAMPLES];
+    let arguments = [
+        "deploy",
+        "cloudflare",
+        "--yes",
+        "--name",
+        SERVICE,
+        "--catalog",
+        SAMPLES,
+    ];
     let arguments: Vec<&OsStr> = arguments.iter().chain(options).map(OsStr::new).collect();
     let mut environment = platform::environment(&platform.address);
     environment.extend(database.map(|address| ("TURSO_DATABASE_URL", address)));
@@ -969,7 +988,7 @@ async fn hold(
             other => fail!("A command took another database than the service: {other:?}"),
         }
         environment.push(("TURSO_DATABASE_URL", address));
-        let arguments = ["cloud", "deploy", "--name", "another"].map(OsStr::new);
+        let arguments = ["cloud", "deploy", "--yes", "--name", "another"].map(OsStr::new);
         match setup.run_aside(&arguments, &environment).await {
             Err(error) if error.to_string().contains("a service with another key") => {}
             other => fail!("Another service took the database: {other:?}"),

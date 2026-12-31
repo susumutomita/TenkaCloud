@@ -952,31 +952,57 @@ impl HostStore {
             self.run("DELETE FROM host_sessions", &[])
         })
     }
-    /// Only the native host issues this capability, after opening its private terminal.
+    /// The native host keeps its one pending opening in memory. A service shares the
+    /// digest in its organization's rows so another process can redeem it exactly once.
     pub fn startup_code(&self, fresh: [u8; 32], now: i64) -> Result<String> {
+        self.opening(URL_SAFE_NO_PAD.encode(fresh), now, false)
+    }
+
+    pub(crate) fn opening(&self, code: String, now: i64, shared: bool) -> Result<String> {
         let Some(key) = self.organizer_key()? else {
             bail!(401, "Invalid organizer key.")
         };
-        let code = URL_SAFE_NO_PAD.encode(fresh);
-        self.startup.replace(Some(crate::rules::local::Opening {
+        let opening = crate::rules::local::Opening {
             digest: sha256_hex(&code),
             until: now + 600_000,
             version: key.version,
-        }));
+        };
+        if shared {
+            self.put_setting("organizer_opening", &serde_json::to_string(&opening)?)?;
+        } else {
+            self.startup.replace(Some(opening));
+        }
         Ok(code)
     }
 
-    pub(crate) fn consume_startup_code(&self, code: &str, now: i64) -> Result<i64> {
-        let mut pending = self.startup.borrow_mut();
-        if let Some(version) = pending
-            .as_ref()
-            .and_then(|pending| pending.redeem(&sha256_hex(code), now))
-        {
-            // add_session also requires the key version to still be current.
-            pending.take();
-            return Ok(version);
+    /// The caller consumes the code and issues a session in the same transaction.
+    pub(crate) fn consume_startup_code(&self, code: &str, now: i64, shared: bool) -> Result<i64> {
+        let pending: Option<crate::rules::local::Opening> = if shared {
+            self.setting("organizer_opening")?
+                .map(|value| serde_json::from_str(&value))
+                .transpose()?
+        } else {
+            None
+        };
+        let mut local = self.startup.borrow_mut();
+        let opening = if shared {
+            pending.as_ref()
+        } else {
+            local.as_ref()
+        };
+        let Some(version) = opening.and_then(|pending| pending.redeem(&sha256_hex(code), now))
+        else {
+            bail!(401, "Invalid organizer key.")
+        };
+        if shared {
+            self.run(
+                "DELETE FROM host_settings WHERE key='organizer_opening'",
+                &[],
+            )?;
+        } else {
+            local.take();
         }
-        Err(refuse(401, "Invalid organizer key."))
+        Ok(version)
     }
 
     pub fn verify_organizer_key(&self, key: &str) -> Result<i64> {

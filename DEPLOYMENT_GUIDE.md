@@ -1,9 +1,11 @@
 # TenkaCloud deployment guide
 
 Use `make local` to host on your computer. To host for one or many organizations, run the shared
-service on AWS Lambda or Cloudflare Workers with `make deploy`, or on Google Cloud, Azure, ECS or a
+service on AWS Lambda or Cloudflare Workers with `tenkacloud deploy aws`, or on Google Cloud, Azure, ECS or a
 machine of your own with `tenkacloud cloud serve`.
 The [README quickstart](./README.md#quickstart) covers installation and a first event.
+
+The `tenkacloud deploy` command is available starting with the release after v3.2.0.
 
 ## Local hosting
 
@@ -29,15 +31,15 @@ also Cloudflare's own D1. AWS exercises and the Cryptography Battle run there. D
 
 | Where it runs | How | Section |
 | --- | --- | --- |
-| AWS Lambda | `make deploy` puts it there. Costs next to nothing while nobody uses it | [Deploy to AWS Lambda](#deploy-to-aws-lambda) |
-| Cloudflare Workers | `make deploy TO=cloudflare` puts it there. Needs no other service, and is made to fit Cloudflare's free plan | [Deploy to Workers](#deploy-to-workers-and-add-an-organization) |
+| AWS Lambda | `tenkacloud deploy aws` puts it there. Costs next to nothing while nobody uses it | [Deploy to AWS Lambda](#deploy-to-aws-lambda) |
+| Cloudflare Workers | `tenkacloud deploy cloudflare` puts it there. Needs no other service, and is made to fit Cloudflare's free plan | [Deploy to Workers](#deploy-to-workers-and-add-an-organization) |
 | AWS (ECS), Google Cloud, Azure | A template that you apply with the platform's own tool | [Run it in another cloud](#run-it-in-another-cloud) |
 | Sakura Cloud, or any Linux machine | `cloud serve` behind a proxy that ends TLS | [Run it on a machine](#run-it-on-a-machine) |
 
 Who may reach what in each of them is described in the [access
 design](./docs/architecture/cloud-access.md). Read it before you choose.
 
-This is a **preview**. In a real AWS account with a database on Turso, `make deploy` and `make destroy`
+This is a **preview**. In a real AWS account with a database on Turso, earlier deployment and removal commands
 have been tried, but no event. Everything else has been exercised with local stand-ins only: a local
 database, Cloudflare's local runtime, a local container and an imitation of AWS.
 Rehearse one event from its creation to its removal before you invite participants.
@@ -46,53 +48,56 @@ The cloud that runs the service, the database and the resources of the problems 
 
 ### Deploy to AWS Lambda
 
-You need what [`make local` needs](./docs/local-host.md), the [command of
-Turso](https://docs.turso.tech/cli/installation), and the AWS CLI (version 2) signed in to the account
-that hosts the service. On macOS you also need Docker, which builds the executable for Linux. On Linux
-you also need `musl-gcc` (Debian and Ubuntu: `sudo apt install musl-tools`).
+Install the release with `brew install susumutomita/tap/tenkacloud`. No checkout or build is required.
+Run `tenkacloud deploy` to choose a destination. Without a terminal this only lists the choices.
+The AWS command offers to install missing AWS and Turso tools through Homebrew with permission.
+Sign in through your browser. The service is named `main` unless you choose another name with `--name`.
 
 Use an account that holds nothing else. To try problems with a single account, you can also add it as a
 competitor account: the console says what a problem could then read, and asks. Never do that for an
 event with others.
 
 ```bash
-make deploy
+tenkacloud deploy aws
 ```
 
 The first time, a browser opens in which you sign in to Turso or sign up there. The free plan is
 enough to begin with. Then the command shows the account, the region, the database, what it creates
-and what that costs, and asks once. Nothing is created before you agree, and the long build for Linux
-also waits for that. After a few minutes it prints the two addresses and, the first time, where the
-key of the service is and the organizer key of the organization `main`. **Back up the key file.** It
+and what that costs, and asks once. Nothing is created before you agree, on a Mac the download of the matching Linux release also waits for consent.
+TenkaCloud checks SHA256SUMS and caches the archive in `TENKACLOUD_HOME/executables/<version>/`.
+It prints two addresses and the service key file location. On first use the organizer screen
+opens signed in. Only your private terminal shows the organizer key.
+If the browser cannot open, follow the printed recovery command in your own terminal.
+**Back up the key file.** It
 seals the keys of the teams, and nothing else can replace it.
 
 It creates the database `tenkacloud-main` on Turso and keeps its token in the Parameter Store of your
-AWS account, next to the key of the service. The next `make deploy` and `make destroy` find all of it
+AWS account, next to the key of the service. The next `tenkacloud deploy aws` and `tenkacloud destroy aws` find all of it
 there, on any machine that is signed in to the account, and ask for nothing but your agreement.
 
 **The region** is the one of your AWS CLI. The organization of an AWS account can forbid regions, and a
 new account can belong to one that AWS set up. If yours is forbidden and only one other region is
 allowed, the command says so and goes on there. If there are several, it lists them, and you name one
-with `make deploy ARGS="--region ap-southeast-2"`. Say the same to `make destroy` then.
+with `tenkacloud deploy aws --region ap-southeast-2`. Say the same to `tenkacloud destroy aws` then.
 
 **The database** goes to the same region, or to the nearest one that Turso offers. Turso keeps the
 databases of a group in one place, so if your databases are somewhere else, the command makes a second
 group there. If Turso does not allow that, the new database goes where the others are, and the command
 says so. Once there are two groups, `turso db create` needs `--group` for your other projects. A
 database cannot be moved, and one that is there already stays where it is. To begin again near the
-service, without the data: `make destroy`, `turso db destroy tenkacloud-main`, `make deploy`.
+service, without the data: `tenkacloud destroy aws`, `turso db destroy tenkacloud-main`, `tenkacloud deploy aws`.
 
 | You want | Command |
 | --- | --- |
-| More people than 100 | `make deploy ARGS="--people 300"` |
-| Another limit of what it may cost | `make deploy ARGS="--dollars 20"` |
-| Mail when the service closes itself | `make deploy ARGS="--mail you@example.com"` |
-| A second service in the account | `make deploy SERVICE=second`. It gets a database of its own |
-| A database that you have | Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, then `make deploy` |
-| Another token of the database | Set `TURSO_AUTH_TOKEN` only, then `make deploy` |
-| The latest problems | `make deploy` again. It fetches the catalog each time, as `catalog-sources.json` names it |
-| A newer version | Update this checkout, then `make deploy` again. Data and addresses stay |
-| Everything deleted | `make destroy`. The database and the key file stay |
+| More people than 100 | `tenkacloud deploy aws --people 300` |
+| Another limit of what it may cost | `tenkacloud deploy aws --dollars 20` |
+| Mail when the service closes itself | `tenkacloud deploy aws --mail you@example.com` |
+| A second service in the account | `tenkacloud deploy aws --name second`. It gets a database of its own |
+| A database that you have | Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, then `tenkacloud deploy aws` |
+| Another token of the database | Set `TURSO_AUTH_TOKEN` only, then `tenkacloud deploy aws` |
+| The latest problems | `brew upgrade tenkacloud`, then `tenkacloud deploy aws`. Each release includes its own catalog |
+| A newer version | Run `brew upgrade tenkacloud`, then `tenkacloud deploy aws` again. Data and addresses stay |
+| Everything deleted | `tenkacloud destroy aws`. The database and the key file stay |
 
 New events play the latest problems. An event that is not over keeps the problems that it was made
 with.
@@ -115,21 +120,14 @@ delay of some minutes, in which a large attack can cost some 20 dollars more. AW
 it bills the requests that a closed address refuses. Set a budget in AWS Budgets, too.
 
 **Other commands** find the database of this service with `--to aws --name main`, for example to
-replace the organizer key: `rust/target/local/tenkacloud cloud reset --to aws --name main --organization main`.
-On Linux the executable is `rust/target/release/tenkacloud`.
+replace the organizer key: `tenkacloud cloud reset --to aws --name main --organization main`.
 
 Exercises in AWS accounts of the competitors need no further option. The function has a role that may
 only assume the roles which those accounts created for it, see [AWS exercises](#aws-exercises).
 
 ### Before the first deployment to Workers or a container
 
-Install what [`make local` needs](./docs/local-host.md) and, on Linux, `musl-gcc`. Build the
-executable with the problems that you want to offer:
-
-```bash
-make catalog-download
-make tenkacloud
-```
+Install the release as above. For Workers [create your token](https://dash.cloudflare.com/profile/api-tokens).
 
 Set these variables in your environment. Do not pass the tokens as command arguments and do not
 store them in the repository.
@@ -144,19 +142,19 @@ store them in the repository.
 ### Deploy to Workers and add an organization
 
 ```bash
-rust/target/release/tenkacloud cloud deploy --name my-service
-rust/target/release/tenkacloud cloud create --name my-service --organization alpha
+tenkacloud deploy cloudflare --name my-service
 ```
 
-`make deploy TO=cloudflare SERVICE=my-service` builds the executable and runs the first of these
-commands.
+Review the account and costs before agreeing. The first deployment creates `main` and opens the
+organizer screen. To add another organization later, run
+`tenkacloud cloud create --name my-service --organization alpha` in your own terminal.
 
 The first deployment creates the key of the service and says where. **Back this file up.** It
 seals the keys of the teams and derives the ExternalIds that competitors' AWS accounts trust,
-and nothing else can replace it. The second command shows the organizer key of the organization
+and nothing else can replace it. The command to add an organization shows the organizer key of the organization
 once.
 
-The same `cloud deploy` with the same name replaces the code later and keeps the data. Finish
+The same `tenkacloud deploy cloudflare` with the same name replaces the code later and keeps the data. Finish
 running events first when the new executable carries other Battles. Name the options of the
 earlier deployment again.
 
@@ -178,7 +176,7 @@ both variables. The rules, the addresses and the options are the same.
 
 A deployment that would change the database of a running service is refused. To move it, finish the
 events, write each organization into a file with `cloud export --close`, take the service out with
-`cloud remove`, deploy it again with the other database, and `cloud restore` the files there. The key
+`destroy cloudflare`, deploy it again with the other database, and `cloud restore` the files there. The key
 file and the `workers.dev` addresses stay the same.
 
 With D1 one object of Cloudflare Durable Objects does the work of each address, near the database. It
@@ -229,17 +227,17 @@ comments describe each of them. They do not set the options for Cloudflare Acces
 1. Create the key of the service. The command says in which file it is. **Back this file up.**
 
    ```bash
-   rust/target/release/tenkacloud cloud key --name my-service
+   tenkacloud cloud key --name my-service
    ```
 
 2. Build the container image from the executable alone. It holds no secret.
 
    ```bash
-   mkdir image && cp rust/target/release/tenkacloud image/
+   mkdir image && cp "$(command -v tenkacloud)" image/
    ```
 
    ```bash
-   rust/target/release/tenkacloud cloud template --for image > image/Dockerfile
+   tenkacloud cloud template --for image > image/Dockerfile
    ```
 
    ```bash
@@ -304,7 +302,7 @@ the competitors' accounts:
 1. Deploy the CloudFormation template that `tenkacloud cloud aws-operator` prints into an AWS
    account of yours. Create an access key for its user `TenkaCloud-Operator`.
 2. Set `TENKACLOUD_AWS_ACCESS_KEY_ID` and `TENKACLOUD_AWS_SECRET_ACCESS_KEY`, and run
-   `cloud deploy` or `cloud serve` with `--aws-account` and `--aws-region`.
+   `tenkacloud deploy cloudflare` or `cloud serve` with `--aws-account` and `--aws-region`.
 3. Organizers connect each competitor account. On AWS Lambda the console opens CloudFormation with
    everything filled in, and elsewhere it shows the template and the values. See
    [Set up an AWS account for the competition](./infrastructure/templates/README.md).
@@ -326,10 +324,10 @@ Finish the events and their Teardown first, because the service can no longer de
 after it is gone.
 
 ```bash
-rust/target/release/tenkacloud cloud remove --name my-service --yes
+tenkacloud destroy cloudflare --name my-service --yes
 ```
 
-This takes the Workers out of the account. `make destroy` deletes the service on AWS Lambda, and
+This takes the Workers out of the account. `tenkacloud destroy aws` deletes the service on AWS Lambda, and
 refuses while environments of its exercises are left. In another cloud, delete what the template created with
 the same tool. The database, also one in D1, and the key file stay until you delete
 them. The bootstrap roles in the competitors' accounts belong to their owners, who delete them.

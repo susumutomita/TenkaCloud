@@ -112,6 +112,17 @@ impl Arguments {
         }
         Ok(parsed)
     }
+    pub fn default_value(
+        &mut self,
+        name: &'static str,
+        value: impl FnOnce() -> Result<String>,
+    ) -> Result<()> {
+        if let std::collections::hash_map::Entry::Vacant(entry) = self.values.entry(name) {
+            entry.insert(vec![value()?]);
+        }
+        Ok(())
+    }
+
     /// The last one wins.
     pub fn value(&self, name: &str) -> Option<&str> {
         self.all(name).last().map(String::as_str)
@@ -781,7 +792,10 @@ mod tests {
     /// The skill that sets up a host with `make local` hands these to users.
     #[test]
     fn the_setup_skill_names_only_options_that_exist() {
-        let skill = include_str!("../../../../.claude/skills/tenkacloud-setup/SKILL.md");
+        let guide = include_str!("../../../../docs/agent-setup.md");
+        let (_, skill) = guide
+            .split_once("## Host on this computer")
+            .expect("local setup");
         let lines: Vec<String> = skill
             .split("LOCAL_ARGS=\"")
             .skip(1)

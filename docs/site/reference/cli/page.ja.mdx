@@ -12,7 +12,6 @@ title: "コマンドと設定"
 | `make down` | 止める。すべて残る |
 | `make local-reset` | 新しい主催者キーを表示する |
 | `make local-clear` | `make down` の後、ローカルのすべての大会とその Docker 環境、同梱の Simulator のデータを、確認してから消す |
-| `make deploy`、`make destroy` | [自分のクラウドに置く、そこから消す](/docs/operate/deploy-paths/)。`ARGS="…"` で指定を渡す |
 | `make catalog-download` | [問題](/docs/operate/use-existing-pack/)を読み込んで確かめる。起動はしない |
 | `make tenkacloud` | [単一の実行ファイル](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#単一の実行ファイル)を作る |
 | `make help` | すべてのコマンドを表示する。`HELP_LANG=ja` で日本語になる |
@@ -31,6 +30,8 @@ title: "コマンドと設定"
 | --- | --- |
 | `tenkacloud start` | TenkaCloud をこの PC で起動する |
 | `tenkacloud down`、`reset`、`clear` | `make down`、`make local-reset`、`make local-clear` と同じ |
+| `tenkacloud deploy aws`, `tenkacloud deploy cloudflare` | [行き先を選び、料金を確認してデプロイする](/docs/operate/deploy-paths/)。行き先なしの非対話実行では一覧だけを表示する |
+| `tenkacloud destroy aws`, `tenkacloud destroy cloudflare` | サービスを削除する。データベースは残る |
 | `tenkacloud cloud …` | [自分のクラウド](/docs/operate/deploy-paths/)のサービスを作り、管理する |
 | `tenkacloud pack …` | [問題を作り、確かめる](#pack-commands) |
 | `tenkacloud mcp` | [AI エージェントが参加](https://github.com/susumutomita/TenkaCloud/blob/main/docs/mcp.md)（英語）できるようにする |

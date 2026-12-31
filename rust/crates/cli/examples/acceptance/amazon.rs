@@ -18,7 +18,7 @@ use url::form_urlencoded;
 use crate::function::Pool;
 use crate::io;
 
-const ACCOUNT: &str = "999999999999";
+const ACCOUNT: &str = "111122223333";
 /// The only region that its organization lets the account use, and the one that the operator's
 /// settings name.
 const REGION: &str = "ap-southeast-2";
@@ -231,6 +231,7 @@ fn aws() -> String {
     format!(
         "#!/bin/sh
 case \"$*\" in
+--version) echo aws-cli/2 ;;
 'configure get region') echo {USUAL} ;;
 'configure export-credentials --format env-no-export --region {REGION}')
   echo AWS_ACCESS_KEY_ID={OPERATOR}

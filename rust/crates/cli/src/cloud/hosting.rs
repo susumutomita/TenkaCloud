@@ -10,25 +10,20 @@ use tenkacloud_cloud::{HostedStack, OwnAccount, templates};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
-use tenkacloud_core::practice::PRACTICE;
 use tenkacloud_files::{io_fault, restore_key};
 use tenkacloud_https::message::Request;
-use tenkacloud_replica::{clouds_in_use, editions_in_use, organizations, stacks_in_use};
+use tenkacloud_replica::{clouds_in_use, editions_in_use, stacks_in_use};
 use tenkacloud_worker::CALLBACK;
 
 use super::lambda::{CLOSED, secret_names};
 use super::terms::{Terms, given};
 use super::turso::{Place, Turso};
 use super::zip::Zip;
-use super::{
-    Database, add_organization, again, catalog, checked_name, key_file, organization_name, set,
-    transport_to,
-};
+use super::{Database, catalog, checked_name, key_file, organization_name, set, transport_to};
 use crate::amazon::enter;
 use crate::assets::Assets;
 use crate::catalogs::Catalogs;
 use crate::clear::confirm;
-use crate::local::KeyDisplay;
 use crate::options::Arguments;
 use crate::output::say;
 
@@ -75,7 +70,7 @@ fn value<'a>(of: &'a [(String, String)], name: &str) -> &'a str {
 }
 
 /// What AWS Lambda calls the processor that the executable is for.
-fn architecture(executable: &[u8]) -> Result<&'static str> {
+pub(super) fn architecture(executable: &[u8]) -> Result<&'static str> {
     let field = |at: usize| {
         Some(u16::from_le_bytes(
             executable.get(at..at + 2)?.try_into().ok()?,
@@ -94,8 +89,16 @@ fn architecture(executable: &[u8]) -> Result<&'static str> {
         let start = u64::from_le_bytes(executable.get(32..40)?.try_into().ok()?);
         let start = usize::try_from(start).ok()?;
         let (size, count) = (field(54)?, field(56)?);
-        let mut parts = (0..usize::from(count)).map(|part| start + part * usize::from(size));
-        Some(parts.any(|part| field(part) == Some(3)))
+        if size < 56 || count == 0 {
+            return None;
+        }
+        let length = usize::from(count).checked_mul(usize::from(size))?;
+        let headers = executable.get(start..start.checked_add(length)?)?;
+        Some(
+            headers
+                .chunks_exact(usize::from(size))
+                .any(|header| header.starts_with(&3u32.to_le_bytes())),
+        )
     };
     if loaded() != Some(false) {
         fail!(
@@ -370,11 +373,18 @@ pub async fn deploy(
     };
     // A long build only begins when nothing else is left to ask.
     let made = given(options, "build");
-    let ready = match made {
-        Some(_) => None,
-        None => Some(executable(options)?),
+    let fetch = super::linux::automatic(
+        std::env::consts::OS,
+        crate::command::RELEASE,
+        made.is_some() || given(options, "executable").is_some(),
+    );
+    let ready = if made.is_some() || fetch {
+        None
+    } else {
+        Some(executable(options)?)
     };
 
+    super::prepare::aws(given(options, "region"), &environment)?;
     let own = enter(given(options, "region"), &environment).await?;
     let (account, caller) = own.caller().await?;
     say(format_args!(
@@ -420,6 +430,14 @@ pub async fn deploy(
         return Ok(());
     }
 
+    let ready = if fetch {
+        let previous = running
+            .map(|stack| value(&stack.parameters, "Architecture"))
+            .filter(|arch| !arch.is_empty());
+        Some(super::linux::release(home, previous)?)
+    } else {
+        ready
+    };
     let database = store.open()?;
     let token = database.token().unwrap_or_default();
     let path = key_file(home, service)?;
@@ -562,25 +580,14 @@ pub async fn deploy(
             "Both addresses stay closed: the last twelve hours cost more than {dollars} US dollars by the service's own estimate. Deploy again with a larger --dollars, or later."
         );
     }
-    let mut known = organizations(&*database.remote).await?.into_iter();
-    if known.any(|(name, _)| name != PRACTICE) {
-        return Ok(());
-    }
-    let named = terms.protection.identity_required;
-    match KeyDisplay::open(again(options, None, first)) {
-        Ok(display) if !named => {
-            add_organization(&database, first, None, None, display).await?;
-        }
-        _ => say(format_args!(
-            "Add an organization with: tenkacloud cloud create --to aws --name {service} --organization <name>{}",
-            if named {
-                " --issuer <https address> --client-id <id>"
-            } else {
-                ""
-            }
-        )),
-    }
-    Ok(())
+    super::finish(
+        &database,
+        options,
+        first,
+        addresses[0],
+        terms.protection.identity_required,
+    )
+    .await
 }
 
 /// Empties the bucket of the stack, if it has one. AWS deletes no other.
@@ -768,6 +775,9 @@ mod tests {
             Err(error) => error.to_string(),
             Ok(known) => known.to_owned(),
         };
+        let mut truncated = executable(62, 1);
+        truncated[32..40].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert!(architecture(&truncated).is_err());
         assert!(refused(&executable(62, 3)).contains("C library"));
         assert!(refused(&executable(8, 1)).contains("for Linux"));
         assert!(refused(b"\xcf\xfa\xed\xfe").contains("for Linux"));

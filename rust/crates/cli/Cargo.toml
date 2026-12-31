@@ -31,6 +31,7 @@ rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tar = { version = "0.4", default-features = false }
 tenkacloud-application.workspace = true
 tenkacloud-battle.workspace = true
 tenkacloud-catalog.workspace = true

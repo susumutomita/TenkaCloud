@@ -1,6 +1,5 @@
 //! The account of Turso that whoever runs this is signed in to, through Turso's own command.
 
-use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -76,7 +75,12 @@ fn last_words(output: &Output) -> String {
     let said = [&output.stderr[..], &output.stdout[..]].concat();
     let said = String::from_utf8_lossy(&said);
     let last = said.lines().rfind(|line| !line.trim().is_empty());
-    last.unwrap_or("it does not say why").trim().to_owned()
+    let last = last.unwrap_or_default();
+    ["not found", "no connection", "upgrade your plan"]
+        .into_iter()
+        .find(|reason| last.contains(reason))
+        .unwrap_or("the Turso command failed")
+        .to_owned()
 }
 
 fn told(program: &Path, arguments: &[&str]) -> Result<Output> {
@@ -102,23 +106,31 @@ fn signed_in(program: &Path) -> Result<Option<String>> {
 }
 
 impl Turso {
-    /// Has whoever runs this sign in first, if nobody has.
-    pub fn enter(environment: impl Fn(&str) -> Option<String>) -> Result<Self> {
-        // Where its own installer puts it, which not every shell knows yet.
+    pub(super) fn program(environment: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
         let installed = environment("HOME").map(|home| Path::new(&home).join(".turso/turso"));
-        let mut programs = [Some(PathBuf::from("turso")), installed]
+        [Some(PathBuf::from("turso")), installed]
             .into_iter()
-            .flatten();
-        let Some(program) = programs.find(|program| told(program, &["--version"]).is_ok()) else {
-            fail!(
-                "The service keeps its data in a database of Turso (https://turso.tech), and this creates it with Turso's own command, which is not installed. Install it, on macOS with: brew install tursodatabase/tap/turso — or on Linux with: curl -sSfL https://get.tur.so/install.sh | bash — or set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to a database that you have."
-            );
+            .flatten()
+            .find(|program| {
+                told(program, &["--version"]).is_ok_and(|output| output.status.success())
+            })
+    }
+
+    pub fn enter(environment: impl Fn(&str) -> Option<String>) -> Result<Self> {
+        let program = match Self::program(&environment) {
+            Some(program) => program,
+            None => {
+                super::prepare::install_turso()?;
+                let Some(program) = Self::program(&environment) else {
+                    fail!("The Turso CLI is still unavailable.")
+                };
+                program
+            }
         };
         if let Some(owner) = signed_in(&program)? {
             return Ok(Self { program, owner });
         }
-        let automated = environment("CI").is_some_and(|value| !value.is_empty());
-        if automated || !std::io::stdin().is_terminal() {
+        if !super::destination::interactive() {
             fail!("Sign in to Turso first: turso auth login");
         }
         say(
@@ -234,7 +246,7 @@ impl Turso {
             None if made.status.success() => {
                 fail!("Turso answered with something else than a token.")
             }
-            None => fail!("Turso did not create a token: {}", last_words(&made)),
+            None => fail!("Turso did not create a token."),
         }
     }
 }
@@ -398,6 +410,8 @@ esac"#
         // What it says instead of a token could still hold one.
         let refused = refusal(out.token("a"));
         assert!(!refused.contains("logged in"), "{refused}");
+        let failure = command(home.path(), "echo private-value >&2; exit 1");
+        assert!(!refusal(failure.token("a")).contains("private-value"));
         let signed = command(home.path(), "echo organizer");
         assert_eq!(signed_in(&signed.program)?.as_deref(), Some("organizer"));
         Ok(())
