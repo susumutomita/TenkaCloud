@@ -13,7 +13,7 @@ use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
-use tenkacloud_core::model::{Job, Problem};
+use tenkacloud_core::model::{Job, Problem, Runtime};
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::ports::gateway_offset;
 use tenkacloud_core::store::HostStore;
@@ -304,8 +304,73 @@ impl Application<'_> {
         let problems = if offers_docker {
             docker_catalog(editions)?
         } else {
+            if self.options.hostname == "127.0.0.1"
+                && self.options.public.is_none()
+                && self.options.console_appliance.is_none()
+                && self.options.vpn_peer_path.is_none()
+            {
+                left_out.extend(tenkacloud_docker::unavailable_docker(editions)?);
+            }
             Vec::new()
         };
+        let mut details = std::collections::HashMap::new();
+        if self.options.hostname == "127.0.0.1" && self.options.public.is_none() {
+            for source in editions {
+                for directory in tenkacloud_catalog::problem_directories(&source.problem_root)? {
+                    let Some(id) = directory.file_name().and_then(|name| name.to_str()) else {
+                        continue;
+                    };
+                    let Some(omitted) =
+                        left_out.iter_mut().find(|omitted| omitted.problem_id == id)
+                    else {
+                        continue;
+                    };
+                    if !directory.join("metadata.json").exists() {
+                        continue;
+                    }
+                    let metadata = tenkacloud_catalog::read_metadata(&directory)?;
+                    let shown = source.shown(&directory);
+                    let public = tenkacloud_catalog::public_metadata(&metadata, &shown);
+                    omitted.name = metadata
+                        .get("name")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned);
+                    let (runtime, providers) = match omitted.lacks.as_str() {
+                        "docker" => (Runtime::Docker, Vec::new()),
+                        "amazon" | "machine" | "clouds" => {
+                            let targets = tenkacloud_catalog::runtime_targets(&metadata)
+                                .map_err(tenkacloud_core::error::Fault::internal)?;
+                            let runtime = if matches!(targets.as_slice(), [one] if one.provider == tenkacloud_core::clouds::AMAZON && one.engine == "cloudformation")
+                            {
+                                Runtime::Cloudformation
+                            } else {
+                                Runtime::Cloud
+                            };
+                            let providers = tenkacloud_core::clouds::distinct_providers(
+                                targets.into_iter().map(|target| target.provider),
+                            );
+                            (runtime, providers)
+                        }
+                        _ => (Runtime::Cloudformation, Vec::new()),
+                    };
+                    let card = tenkacloud_core::organizer::catalog_card(
+                        id,
+                        omitted.name.as_deref().unwrap_or(id),
+                        runtime,
+                        providers,
+                        tenkacloud_core::model::organizer_problem_content(&metadata),
+                        Some(serde_json::Value::Object(public)),
+                    );
+                    details.insert(id.to_owned(), serde_json::Value::Object(card));
+                    omitted.english_name = metadata
+                        .get("i18n")
+                        .and_then(|value| value.get("en"))
+                        .and_then(|value| value.get("name"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned);
+                }
+            }
+        }
         let judged = applications.clone().map(|own| Rc::new(own) as _);
         let docker = docker.engine(self.options, problems, judged, directory, &self.platform)?;
         let engine = CompetitionEngine::new(CompetitionParts {
@@ -320,7 +385,7 @@ impl Application<'_> {
             warnings,
             left_out,
         })?;
-        Ok(Rc::new(engine))
+        Ok(Rc::new(engine.with_omitted_details(details)))
     }
 
     async fn serve(
@@ -468,8 +533,13 @@ fn display_organizer_key(host: &LocalHost, options: &Options) -> Result<()> {
         || host.admin_origin.clone(),
         |url| format!("{url} (signs in once within 10 minutes)"),
     );
+    let entry = if local {
+        "Play / Host an event"
+    } else {
+        "Organizer"
+    };
     display.write(&format!(
-        "Organizer      {organizer}\nParticipants   {}\n",
+        "{entry}      {organizer}\nParticipants   {}\n",
         host.participant_origin
     ))?;
     display.show(&key)?;
@@ -499,7 +569,7 @@ fn open_browser(url: String) {
             .status()
             .is_ok_and(|status| status.success())
         {
-            warn("Open the Organizer link above to sign in.");
+            warn("Open the private link above to sign in.");
         }
     });
 }

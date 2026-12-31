@@ -368,6 +368,22 @@ impl Host {
         Self::open(engine, database, TestPlatform::start()).await
     }
 
+    pub async fn start_local_play(engine: Rc<FakeEngine>) -> Result<Self> {
+        let database: Rc<dyn SqlDatabase> = Rc::new(LocalDatabase::memory()?);
+        let settings = HostSettings {
+            local_play: true,
+            ..HostSettings::new(MASTER_KEY)
+        };
+        Self::serve_with_settings(
+            Rc::clone(&engine) as _,
+            engine,
+            database,
+            TestPlatform::start(),
+            settings,
+        )
+        .await
+    }
+
     pub async fn open(
         engine: Rc<FakeEngine>,
         database: Rc<dyn SqlDatabase>,
@@ -384,13 +400,30 @@ impl Host {
         database: Rc<dyn SqlDatabase>,
         platform: Rc<TestPlatform>,
     ) -> Result<Self> {
+        Self::serve_with_settings(
+            runtime,
+            engine,
+            database,
+            platform,
+            HostSettings::new(MASTER_KEY),
+        )
+        .await
+    }
+
+    pub async fn serve_with_settings(
+        runtime: Rc<dyn RuntimeEngine>,
+        engine: Rc<FakeEngine>,
+        database: Rc<dyn SqlDatabase>,
+        platform: Rc<TestPlatform>,
+        settings: HostSettings,
+    ) -> Result<Self> {
         let store = Rc::new(HostStore::open(database)?);
         let host = HostingDomain::new(
             Rc::clone(&store),
             runtime,
             Rc::clone(&platform) as Rc<dyn Platform>,
             Rc::new(NoProbe),
-            HostSettings::new(MASTER_KEY),
+            settings,
         )?;
         let links = Rc::new(Links::default());
         host.connect_surfaces(Rc::clone(&links) as Rc<dyn SurfaceGateway>);

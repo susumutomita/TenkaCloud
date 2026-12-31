@@ -20,6 +20,7 @@ use crate::{loopback, terminal};
 /// The containers of one environment.
 #[async_trait(?Send)]
 pub(crate) trait Containers {
+    async fn unreachable(&self) -> bool;
     /// Refuses before anything is created: without Compose, or on a CPU that would falsify what
     /// the problem measures.
     async fn assert_available(&self, requirement: Option<&NativeRequirement>) -> Result<()>;
@@ -45,6 +46,9 @@ pub(crate) trait Containers {
 
 #[async_trait(?Send)]
 impl Containers for DockerCli {
+    async fn unreachable(&self) -> bool {
+        self.unavailable_reason().await.is_some()
+    }
     async fn assert_available(&self, requirement: Option<&NativeRequirement>) -> Result<()> {
         self.compose_cli().await?;
         let Some(requirement) = requirement else {

@@ -30,12 +30,40 @@ use crate::score::{listed, projected_score, projected_timeline, public_entry};
 use crate::store::{OrganizerPermission, OrganizerPrincipal, competitor_account_key};
 use crate::{bail, fail};
 
+/// The same organizer-visible fields for runnable and unavailable problems.
+pub fn catalog_card(
+    id: &str,
+    name: &str,
+    runtime: Runtime,
+    providers: Vec<String>,
+    content: Option<Value>,
+    metadata: Option<Value>,
+) -> Map<String, Value> {
+    let mut item = crate::object!({"problemId": id, "name": name, "runtime": runtime});
+    if !providers.is_empty() {
+        item.insert("providers".into(), json!(providers));
+    }
+    insert_some(&mut item, "content", content);
+    insert_some(&mut item, "metadata", metadata);
+    item
+}
+
 /// The role in an account, unless somebody gave it another name. The template says the same.
 pub const COMPETITOR_ROLE: &str = "TenkaCloud-CompetitorDeploy-Role";
 const ACCOUNTS_PATH: &str = "/admin/competitor-accounts";
 const YEAR_SECONDS: i64 = 365 * 24 * 3600;
 
 use crate::rules::accounts::{aws_account, role_name};
+pub(crate) fn local_play_battle(problem: &Problem) -> bool {
+    crate::coordination::coordinates(problem)
+        || problem
+            .organizer_metadata
+            .as_ref()
+            .and_then(|metadata| metadata.get("category"))
+            .and_then(Value::as_str)
+            == Some("Battle")
+}
+
 fn team_slug(value: &str) -> bool {
     let edge = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
     let bytes = value.as_bytes();
@@ -222,6 +250,16 @@ impl HostingDomain {
                 }
                 json!({ "items": items })
             }
+            ("GET", "/host/local-play") => {
+                principal.require(OrganizerPermission::Read)?;
+                self.local_play_attempts().await?
+            }
+            ("POST", "/host/local-play") => {
+                principal.require(OrganizerPermission::RunEvents)?;
+                principal.require(OrganizerPermission::RevealTeamKeys)?;
+                let body = object(request.body.as_ref())?;
+                return self.begin_local_play(body).map(Some);
+            }
             ("POST", "/events") => {
                 principal.require(OrganizerPermission::RunEvents)?;
                 if self.settings.practice.is_some() {
@@ -253,29 +291,36 @@ impl HostingDomain {
     fn host_catalog(&self) -> Result<Value> {
         let mut items = Vec::new();
         for problem in self.engine.catalog().iter() {
-            let mut item = crate::object!({
-                "problemId": problem.problem_id,
-                "name": problem.name,
-                "runtime": problem.runtime(),
-            });
-            let providers = clouds::providers(&problem.definition)?;
-            if !providers.is_empty() {
-                item.insert("providers".into(), json!(providers));
-            }
+            let mut item = catalog_card(
+                &problem.problem_id,
+                &problem.name,
+                problem.runtime(),
+                clouds::providers(&problem.definition)?,
+                problem.organizer_content.clone(),
+                problem.organizer_metadata.clone(),
+            );
             if supports_divisions(problem)? {
                 item.insert("supportsDivisions".into(), true.into());
             }
             if self.supports_ctfd(problem)? {
                 item.insert("supportsCtfd".into(), true.into());
             }
-            insert_some(&mut item, "content", problem.organizer_content.clone());
-            insert_some(&mut item, "metadata", problem.organizer_metadata.clone());
             items.push(Value::Object(item));
+        }
+        let mut omitted = Vec::new();
+        for entry in self.engine.left_out() {
+            let mut row = json!(entry);
+            if self.settings.local_play
+                && let Some(details) = self.engine.omitted_details(&entry.problem_id)
+            {
+                row["details"] = details.clone();
+            }
+            omitted.push(row);
         }
         let demand = self.engine.supports_on_demand();
         Ok(json!({
             "warnings": self.engine.catalog_warnings(),
-            "leftOut": self.engine.left_out(),
+            "leftOut": omitted,
             "limits": {
                 "maxTeams": MAX_JOBS,
                 "maxEventJobs": if demand { MAX_EVENT_JOBS } else { MAX_JOBS },
@@ -735,7 +780,171 @@ impl HostingDomain {
         Ok(())
     }
 
+    async fn local_play_attempts(&self) -> Result<Value> {
+        if !self.settings.local_play || self.shared() {
+            bail!(403, "Local Play is only available on this computer.");
+        }
+        let mut attempts = Vec::new();
+        for record in self.store.events()? {
+            if !record.local_play {
+                continue;
+            }
+            let event = self.current_event(&record.event_id)?;
+            let teams = self.store.teams(&event.event_id)?;
+            let jobs = self.store.event_jobs(&event.event_id)?;
+            let Some(team) = teams.first() else {
+                fail!("A local challenge is missing its player.");
+            };
+            let Some(problem) = event.problems.first() else {
+                fail!("A local challenge is missing its problem.");
+            };
+            let solved = crate::rules::local::solved_play(
+                team.completed_problems,
+                event.problems.len(),
+                local_play_battle(problem),
+            );
+            let error = event.schedule_error.as_ref();
+            let prepare_failed = error.is_some_and(|error| error.operation == "play_prepare");
+            let cleanup_failed = event.status == EventStatus::Teardown
+                && self.teardown_status(&event.event_id)? == "incomplete";
+            let broken = jobs.iter().find(|job| job.status == JobStatus::Failed);
+            let phase = crate::rules::local::play_phase(
+                event.status,
+                event.starts_at.is_some(),
+                solved,
+                prepare_failed,
+                cleanup_failed,
+                broken.is_some(),
+            );
+            let mut attempt = crate::object!({
+                "eventId":event.event_id, "problemId":problem.problem_id, "name":problem.name,
+                "createdAt": event.created_at, "phase":phase, "score":team.score, "solved":solved,
+                "active":event.status != EventStatus::Archived,
+            });
+            if event.ended_by_player {
+                attempt.insert("endedByPlayer".into(), Value::Bool(true));
+            }
+            insert_some(&mut attempt, "endsAt", event.ends_at.clone());
+            insert_some(
+                &mut attempt,
+                "reason",
+                error
+                    .map(|error| error.message.clone())
+                    .or_else(|| broken.and_then(|job| job.error.clone())),
+            );
+            // A temporary outage must not change the phase or start another attempt.
+            if phase == crate::PlayPhase::Playing
+                && definition_kind(&problem.definition)? == DefinitionKind::Compose
+                && self.engine.docker_unreachable().await
+            {
+                attempt.insert("dockerUnreachable".into(), Value::Bool(true));
+            }
+            attempts.push(Value::Object(attempt));
+        }
+        Ok(json!({"attempts": attempts}))
+    }
+
+    pub(crate) fn require_local_play(&self, event: &HostedEvent) -> Result<()> {
+        if !self.settings.local_play || self.shared() || !event.local_play {
+            bail!(
+                403,
+                "This operation is only available for challenges started with local Play."
+            );
+        }
+        Ok(())
+    }
+
+    pub(crate) fn extend_local_play(&self, event: &mut HostedEvent) -> Result<ApiResponse> {
+        self.require_local_play(event)?;
+        self.assert_idle(&event.event_id)?;
+        self.store.transaction(|| {
+            let end = crate::rules::local::extended_end(event.status, event.ends(), self.now())?;
+            let answer = self.schedule_event(event, &crate::object!({"endsAt":iso(end)}))?;
+            event.teardown_at = event.ends_at.clone();
+            self.save_event(event)?;
+            Ok(ApiResponse::ok(answer))
+        })
+    }
+
+    pub(crate) fn end_local_play(&self, event: &mut HostedEvent) -> Result<ApiResponse> {
+        self.require_local_play(event)?;
+        if event.status == EventStatus::Archived {
+            bail!(409, "This challenge has already ended.");
+        }
+        event.ended_by_player = event.ends().is_some_and(|end| end > self.now());
+        event.teardown_at = Some(iso(self.now()));
+        self.save_event(event)?;
+        if self.event_work(&event.event_id)?.is_some() {
+            // The request survives the browser and a restart. The scheduler waits for existing
+            // preparation or removal to drain before acting on this deadline.
+            return Ok(ApiResponse::new(
+                202,
+                json!({"eventId":event.event_id,"cleanupScheduled":true}),
+            ));
+        }
+        self.teardown_event(event)
+    }
+
+    /// Starting Play is a single durable request; the host prepares it even if the tab closes.
+    fn begin_local_play(&self, body: &Map<String, Value>) -> Result<ApiResponse> {
+        if !self.settings.local_play || self.shared() {
+            bail!(403, "Local Play is only available on this computer.");
+        }
+        if body.len() != 1 {
+            bail!(400, "Choose one challenge.");
+        }
+        let problem_id = text(body.get("problemId"), "problemId", 120)?;
+        let catalog = self.engine.catalog();
+        let Some(problem) = catalog.iter().find(|p| p.problem_id == problem_id) else {
+            bail!(422, "This challenge is not offered on this computer.");
+        };
+        let providers = clouds::providers(&problem.definition)?;
+        let mut team = json!({"internalSlug":"player"});
+        if !providers.is_empty() {
+            if providers != [clouds::AMAZON] {
+                bail!(
+                    422,
+                    "This challenge needs a connection not offered in local Play."
+                );
+            }
+            let connection = self.connection()?;
+            let Some(simulator) = connection.simulator() else {
+                bail!(422, "Start the local simulator to play this challenge.");
+            };
+            if connection.selects_authority() {
+                bail!(
+                    422,
+                    "Start the single local simulator to play this challenge."
+                );
+            }
+            let account = self.store.account(&simulator.aws_account_id, None)?;
+            if !account.verified || account.hosting_account {
+                bail!(422, "The local simulator account is not ready for Play.");
+            }
+            team["awsAccountId"] = json!(account.aws_account_id);
+        }
+        let create = json!({
+            "name":problem.name,
+            "teams":[team],
+            "problems":[{"problemId":problem_id}],
+        });
+        let created = self.create_event_with_origin(object(Some(&create))?, true)?;
+        Ok(ApiResponse::new(201, created))
+    }
+
     pub(crate) fn create_event(&self, body: &Map<String, Value>) -> Result<Value> {
+        self.create_event_with_origin(body, false)
+    }
+
+    /// The origin is an argument of the trusted operation, never a request field.
+    fn create_event_with_origin(
+        &self,
+        body: &Map<String, Value>,
+        local_play: bool,
+    ) -> Result<Value> {
+        if local_play && (!self.settings.local_play || self.shared()) {
+            bail!(403, "Local Play is only available on this computer.");
+        }
         let name = text(body.get("name"), "name", 120)?;
         let teams = body.get("teams").and_then(Value::as_array);
         let Some(requested) = teams.filter(|teams| (1..=MAX_JOBS).contains(&teams.len())) else {
@@ -764,11 +973,13 @@ impl HostingDomain {
             event_id: identifier(&*self.platform, now),
             name,
             status: EventStatus::Draft,
+            local_play,
+            ended_by_player: false,
             created_at: iso(now),
             updated_at: iso(now),
             starts_at: None,
             ends_at: None,
-            deploy_at: None,
+            deploy_at: local_play.then(|| iso(now)),
             teardown_at: None,
             schedule_error: None,
             awaits_teams: false,
@@ -790,6 +1001,14 @@ impl HostingDomain {
         };
         let teams = self.create_teams(&event, requested)?;
         self.store.transaction(|| {
+            if local_play {
+                crate::rules::local::new_play(
+                    self.store
+                        .events()?
+                        .iter()
+                        .map(|event| (event.local_play, event.status)),
+                )?;
+            }
             self.store.put_event(&event)?;
             teams.iter().try_for_each(|team| self.store.put_team(team))
         })?;
@@ -869,7 +1088,7 @@ impl HostingDomain {
     }
 
     /// TEARDOWN retains event history; only runtime ownership proves cleanup is complete.
-    fn teardown_status(&self, event_id: &str) -> Result<&'static str> {
+    pub(crate) fn teardown_status(&self, event_id: &str) -> Result<&'static str> {
         let jobs = self.store.event_jobs(event_id)?;
         if self.event_work(event_id)?.is_some() || jobs.iter().any(|job| self.changing(job)) {
             return Ok("in_progress");

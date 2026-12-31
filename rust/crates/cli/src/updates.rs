@@ -29,7 +29,7 @@ impl Notice {
             format!("{BASE}/tag/{}", self.available)
         };
         crate::output::say(format_args!(
-            "TenkaCloud {} is available (installed: {}). Update after the event: {how}",
+            "TenkaCloud {} is available (installed: {}). When no one is playing, stop TenkaCloud, update it, then start it again. {how}",
             self.available, self.installed,
         ));
     }

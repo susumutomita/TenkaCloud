@@ -324,6 +324,10 @@ impl LocalHost {
             HostSettings {
                 gateway_ports: Some(settings.gateway_ports),
                 gateway_hostname: gateway_hostname.to_owned(),
+                local_play: settings.public.is_none()
+                    && settings.vpn.is_none()
+                    && settings.console_appliance.is_none()
+                    && settings.hostname == "127.0.0.1",
                 container_limits: settings.container_limits,
                 listener_ports: sockets.ports.clone(),
                 account_connection: runtimes.account_connection,
@@ -366,6 +370,9 @@ impl LocalHost {
         running.tickers.push(Ticker::start(Duration::from_secs(1), false, move || {
             let host = Rc::clone(&host);
             async move {
+                if let Err(error) = host.local_play_tick() {
+                    say(format_args!("Local Play scheduler failed: {error}"));
+                }
                 if host.disruption_tick().is_err() {
                     say(
                         "Disruption processing failed; inspect durable execution history before retrying.",
@@ -425,8 +432,10 @@ impl LocalHost {
             settings.public.as_ref(),
             settings.console_appliance.as_ref(),
         );
-        let local_play =
-            settings.hostname == "127.0.0.1" && public.is_none() && appliance.is_none();
+        let local_play = settings.hostname == "127.0.0.1"
+            && settings.vpn.is_none()
+            && public.is_none()
+            && appliance.is_none();
         let participant = HttpHost::start(
             participant,
             ListenerOptions {

@@ -23,6 +23,9 @@ pub fn Container() -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let portal = played.portal;
+    let local = portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|v| v.local_play));
     let session = played.part(|problem| problem.container_session.clone());
     let status = Memo::new(move |_| {
         session.with(|session| session.as_ref().map(|session| session.status.clone()))
@@ -130,7 +133,7 @@ pub fn Container() -> impl IntoView {
     };
     view! {
         <Show when=move || status.with(Option::is_some)>
-            <Panel minor=true title=t.at("host_container.title")>
+            <Panel minor=true title=t.at(if local {"play.lab_details"}else{"host_container.title"})>
                 {shown}
                 <p>{t.at("host_container.retained")}</p>
                 {trouble}

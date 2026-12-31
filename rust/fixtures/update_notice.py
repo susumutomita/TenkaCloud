@@ -103,7 +103,10 @@ def display(browser, link, case, output):
         if expected:
             expect(page.locator("body")).to_contain_text("v3.3.0")
             expect(page.locator("body")).to_contain_text("v3.2.0")
-            expect(page.locator("body")).to_contain_text("大会が終わってから" if lang == "ja" else "Update after")
+            expect(page.locator("body")).to_contain_text(
+                "誰も遊んでいないときに TenkaCloud を止め、更新してから、もう一度起動してください。"
+                if lang == "ja" else "When no one is playing, stop TenkaCloud, update it, then start it again."
+            )
             if case == "brew":
                 expect(page.get_by_text(BREW, exact=True)).to_be_visible()
             else:
@@ -132,13 +135,17 @@ def display(browser, link, case, output):
             has=page.get_by_role("button", name="この問題で遊ぶ")
         ).first.get_by_role("button", name="この問題で遊ぶ").click()
         page.wait_for_url("http://127.0.0.1:5175/problems/*", timeout=150000)
-        cleanup = page.get_by_role("button", name=re.compile("^(片づける|Clean up)$"))
-        expect(cleanup).to_be_visible(timeout=60000)
+        finish = page.get_by_role("button", name=re.compile("^(終わる|End)$"))
+        expect(finish).to_be_visible(timeout=60000)
         expect(page.locator("body")).not_to_contain_text("v3.3.0")
         expect(page.locator("body")).not_to_contain_text(BREW)
         if output:
             page.screenshot(path=output / "participant.png")
-        cleanup.click()
+        with page.expect_response("**/portal/me/local-play/end") as ended:
+            finish.click()
+        assert ended.value.ok
+        page.wait_for_url("**/play?result=*", timeout=90000)
+        page.get_by_text(re.compile("環境は片づけました|Your lab is closed and cleaned up")).first.wait_for(timeout=90000)
         expect(page.get_by_text(BREW, exact=True)).to_be_visible(timeout=90000)
     if case == "direct":
         # Reuse the session with the configuration shapes returned by the Worker.
@@ -211,6 +218,7 @@ def run(server, root, browser, executable, case, output):
     assert f"TenkaCloud {installed} is running." in text
     if case in ("brew", "direct"):
         assert "v3.3.0 is available (installed: v3.2.0)" in text
+        assert "When no one is playing, stop TenkaCloud, update it, then start it again." in text
         assert (BREW if case == "brew" else f"{BASE}/tag/v3.3.0") in text
     else:
         assert "is available (installed:" not in text and BREW not in text

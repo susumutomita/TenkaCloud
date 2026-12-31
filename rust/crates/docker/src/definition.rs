@@ -12,7 +12,7 @@ use tenkacloud_catalog::{
     read_metadata, restore_source_permissions, skill_catalog,
 };
 use tenkacloud_core::error::Result;
-use tenkacloud_core::model::{Problem, Runtime, organizer_problem_content};
+use tenkacloud_core::model::{LeftOut, Problem, Runtime, organizer_problem_content};
 use tenkacloud_core::{fail, js};
 use tenkacloud_files::io_fault;
 
@@ -168,6 +168,39 @@ fn catalog(roots: &[(&Path, Option<&Snapshot>)]) -> Result<Vec<Problem>> {
     }
     problems.sort_by(|left, right| js::locale_compare(&left.problem_id, &right.problem_id));
     Ok(problems)
+}
+
+/// Read display names for omitted Docker challenges without constructing their runtime definitions.
+pub fn unavailable_docker(snapshots: &[Snapshot]) -> Result<Vec<LeftOut>> {
+    let mut omitted = Vec::new();
+    for source in snapshots {
+        for directory in problem_directories(&source.problem_root)? {
+            if !directory.join("metadata.json").exists() {
+                continue;
+            }
+            let metadata = read_metadata(&directory)?;
+            if !eligible(&metadata) {
+                continue;
+            }
+            let Some(id) = directory.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            let pick = |value: Option<&Value>| value.and_then(Value::as_str).map(str::to_owned);
+            omitted.push(LeftOut {
+                problem_id: id.into(),
+                name: pick(metadata.get("name")),
+                english_name: pick(
+                    metadata
+                        .get("i18n")
+                        .and_then(|value| value.get("en"))
+                        .and_then(|value| value.get("name")),
+                ),
+                lacks: "docker".into(),
+                reason: "Docker is not available on this computer.".into(),
+            });
+        }
+    }
+    Ok(omitted)
 }
 
 /// The container exercises of the selected catalogs.

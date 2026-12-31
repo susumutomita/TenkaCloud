@@ -28,6 +28,10 @@ pub enum Step {
         available: bool,
         retry: bool,
     },
+    LocalPlay {
+        phase: Option<tenkacloud_core::PlayPhase>,
+        available: bool,
+    },
     Form {
         needs_account: bool,
     },
@@ -77,6 +81,31 @@ pub fn next(step: Step) -> Action {
             available: true, ..
         } => Play,
         Problems { .. } => None,
+        LocalPlay {
+            phase:
+                Some(tenkacloud_core::PlayPhase::Preparing | tenkacloud_core::PlayPhase::Cleaning),
+            ..
+        } => Wait,
+        LocalPlay {
+            phase: Some(tenkacloud_core::PlayPhase::Playing),
+            ..
+        } => OpenActivity,
+        LocalPlay {
+            phase: Some(tenkacloud_core::PlayPhase::Interrupted),
+            ..
+        } => Connect,
+        LocalPlay {
+            phase: Some(tenkacloud_core::PlayPhase::CleanupFailed),
+            ..
+        } => Clean,
+        LocalPlay {
+            phase: Some(tenkacloud_core::PlayPhase::Failed),
+            available: true,
+        } => Retry,
+        LocalPlay {
+            available: true, ..
+        } => Play,
+        LocalPlay { .. } => None,
         Form {
             needs_account: true,
         } => Connect,

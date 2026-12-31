@@ -194,9 +194,12 @@ fn Known(played: Played, children: Children) -> impl IntoView {
     let people = played.part(move |problem| entry.with(|entry| authors(problem, entry.as_ref())));
     let lock = Memo::new(move |_| Lock::of(played, t));
     let closed = Memo::new(move |_| lock.with(Lock::closes));
+    let local = portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     view! {
         <Title text=title about=Signal::derive(about)>
-            <crate::play::Finish /> {children()}
+            <crate::play::Finish /> {(!local).then(children)}
         </Title>
         {move || view! { <Authors people=people.get() /> }}
         {move || lock.get().notice(t)}
@@ -222,6 +225,24 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
     let panels = known
         .clone()
         .filter(|entry| writes && !entry.dashboard_slots.is_empty());
+    let local = played
+        .portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
+    if local {
+        let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
+        return view! {
+            {move ||instructions.get().map(|text|view!{<More title=t.at("play.instructions")><Markdown source=text /></More>})}
+            <Panel title=t.at("play.step_lab")>
+                <crate::links::Launch />
+                {endpoints.map(|endpoints|view!{<Start endpoints=endpoints />})}
+            </Panel>
+            <div id="activity" class="stack"><Play /></div>
+            {endpoints.map(|endpoints|view!{<EndpointForm endpoints=endpoints />})}
+            {panels.map(|entry|view!{<Panels entry=entry endpoints=endpoints />})}
+        }
+        .into_any();
+    }
     view! {
         <crate::links::Launch />
         {endpoints.map(|endpoints| view! { <Start endpoints=endpoints /> })}
@@ -230,6 +251,7 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}
         {panels.map(|entry| view! { <Panels entry=entry endpoints=endpoints /> })}
     }
+    .into_any()
 }
 
 #[component]
@@ -481,7 +503,7 @@ fn Writeup() -> impl IntoView {
 }
 
 #[component]
-fn Facts(now: ReadSignal<i64>) -> impl IntoView {
+fn Facts(now: ReadSignal<i64>, #[prop(optional)] local: bool) -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let facts = played.part(|problem| {
@@ -497,7 +519,12 @@ fn Facts(now: ReadSignal<i64>) -> impl IntoView {
         let mut items = vec![];
         if let Some(region) = region {
             let region = view! { <code>{region}</code> }.into_any();
-            items.push((t.text("problem_panel.region_label"), region));
+            let label = if local {
+                "play.lab_location"
+            } else {
+                "problem_panel.region_label"
+            };
+            items.push((t.text(label), region));
         }
         let score = format!("{score} pt").into_any();
         items.push((t.text("problem_panel.current_score_label"), score));
@@ -615,6 +642,10 @@ fn is_address(value: &str) -> bool {
 fn Outputs() -> impl IntoView {
     let t = use_t();
     let played = use_played();
+    let local = played
+        .portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|v| v.local_play));
     let outputs = played.part(|problem| problem.stack_outputs.clone());
     let page = window().and_then(|window| window.location().hostname().ok());
     let page = page.unwrap_or_default();
@@ -659,7 +690,7 @@ fn Outputs() -> impl IntoView {
                 |(name, value): (String, String)| (name, view! { <code>{value}</code> }.into_any());
             let items = rest.into_iter().map(item).collect();
             view! {
-                <More title=t.text("problem_panel.stack_outputs_detail_header")>
+                <More title=t.text(if local {"play.lab_details"}else{"problem_panel.stack_outputs_detail_header"})>
                     <Pairs items=items columns=1 />
                 </More>
             }
@@ -696,7 +727,7 @@ fn asked(problem: &Problem) -> Asked {
 
 /// Everything that needs the environment to run.
 #[component]
-fn Running() -> impl IntoView {
+fn Running(#[prop(optional)] local: bool) -> impl IntoView {
     let played = use_played();
     let network = played.part(|problem| problem.competition_network);
     let terminal =
@@ -709,7 +740,7 @@ fn Running() -> impl IntoView {
         <Show when=move || terminal.get()>
             <Terminal problem=played.id.get_value() />
         </Show>
-        <Outputs />
+        {(!local).then(||view!{<Outputs />})}
         {move || match asked.get() {
             Asked::Study => view! { <Study /> }.into_any(),
             Asked::Flag => view! { <OneAnswer /> }.into_any(),
@@ -732,10 +763,37 @@ fn Play() -> impl IntoView {
         (None, score) => format!("{score} pt"),
     };
     let status = played.part(|problem| problem.status);
+    let local = played
+        .portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     let running = played.part(|problem| {
         let session = problem.container_session.as_ref();
         session.is_none_or(|session| session.status == "running")
     });
+    if local {
+        let title = played.part(move |problem| {
+            t.text(if problem.can_be_finished() {
+                "play.step_answer"
+            } else {
+                "play.step_activity"
+            })
+        });
+        return view! {
+            <Panel title=title>
+                <div class="stack m">
+                    <Alerts now=now />
+                    <Show when=move || !running.get()><Container /></Show>
+                    <Show when=move || running.get()><Running local=true /></Show>
+                    <More title=t.at("play.details")>
+                        <Show when=move || running.get()><Container /><Outputs /></Show>
+                        <Writeup /><Facts now=now local=true /><Attacks />
+                    </More>
+                </div>
+            </Panel>
+        }
+        .into_any();
+    }
     view! {
         <Panel
             title=title
@@ -754,6 +812,7 @@ fn Play() -> impl IntoView {
             </div>
         </Panel>
     }
+    .into_any()
 }
 
 #[cfg(test)]
@@ -779,6 +838,21 @@ mod tests {
             let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
             test(&html, shown.t);
         });
+    }
+
+    #[test]
+    fn only_local_play_labels_the_location_in_plain_language() {
+        for local in [true, false] {
+            shown(
+                json!({"region": "test-location"}),
+                json!({"localPlay": local}),
+                |html, t| {
+                    assert!(html.contains("test-location"));
+                    assert_eq!(html.contains(&t.text("play.lab_location")), local);
+                    assert_eq!(html.contains(&t.text("problem_panel.region_label")), !local);
+                },
+            );
+        }
     }
 
     #[test]
