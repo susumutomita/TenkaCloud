@@ -234,6 +234,12 @@ impl Application<'_> {
             })
         });
         let host = Rc::new(host.await?);
+        if options.public.is_none()
+            && options.console_appliance.is_none()
+            && std::env::var_os("TENKACLOUD_NO_UPDATE_CHECK").is_none()
+        {
+            host.check_update(crate::command::RELEASE);
+        }
         let served = self.serve(&host, connections, stop).await;
         let stopped = host.stop(true).await;
         served.and(stopped)
@@ -420,7 +426,7 @@ impl Application<'_> {
         }
         say(format_args!(
             "TenkaCloud {} is running.",
-            env!("CARGO_PKG_VERSION")
+            crate::command::RELEASE
         ));
         // Public hosts recover keys only through a separate private terminal.
         if self.options.public.is_none() {

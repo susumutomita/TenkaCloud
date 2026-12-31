@@ -24,7 +24,7 @@ use crate::{pack, simulator, terraform};
 
 const HELP: &str = include_str!("help.txt");
 /// The tag of the release that this executable was built for.
-const RELEASE: &str = match option_env!("TENKACLOUD_RELEASE") {
+pub(crate) const RELEASE: &str = match option_env!("TENKACLOUD_RELEASE") {
     Some(tag) => tag,
     None => "unreleased",
 };
