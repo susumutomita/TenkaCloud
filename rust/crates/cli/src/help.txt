@@ -134,6 +134,8 @@ AWS, Google Cloud, Azure or any other (serve):
                                   aws (CloudFormation), google (Terraform), azure (Bicep), machine (systemd), or image
                                   (the Dockerfile of the container that the first three run). aws-lambda is what
                                   tenkacloud deploy aws applies by itself
+                                  google and azure pin this release by digest. With --custom-image, skip GHCR and
+                                  supply image when applying the template (also registryName for a private Azure registry)
   aws-operator                    Print the CloudFormation template that creates this user, which may do nothing
                                   but assume the competitors' roles. With its parameter GoogleCloud=yes the user may also
                                   vouch for one identity per organization, which Google Cloud then trusts. With

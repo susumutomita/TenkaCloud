@@ -230,7 +230,16 @@ comments describe each of them. They do not set the options for Cloudflare Acces
    tenkacloud cloud key --name my-service
    ```
 
-2. Build the container image from the executable alone. It holds no secret.
+2. **Google Cloud and Azure** use the public Linux x64 image for the installed release.
+   Print the template with `tenkacloud cloud template --for google` or
+   `tenkacloud cloud template --for azure`. The command checks the manifest digest and writes
+   it as the default. No Docker build or private registry is needed. If lookup fails,
+   `--custom-image` skips the lookup and requires you to pass `image` when applying.
+   For a private Azure Container Registry also pass `registryName`.
+   See the [steps for each platform](./docs/site/operate/deploy-paths/page.mdx#shared-service-platforms).
+
+   **Amazon ECS or a custom image only.** Build from the Linux x64 executable of this release
+   on a Linux x64 host. The image holds no secret.
 
    ```bash
    mkdir image && cp "$(command -v tenkacloud)" image/
@@ -259,14 +268,14 @@ comments describe each of them. They do not set the options for Cloudflare Acces
 | --- | --- | --- | --- |
 | Template | `--for aws`, CloudFormation | `--for google`, Terraform | `--for azure`, Bicep |
 | Runs on | ECS with Fargate and a load balancer | Cloud Run | Container Apps |
-| Registry | ECR | Artifact Registry | Container Registry |
+| Registry | ECR | Public GHCR or your Artifact Registry | Public GHCR or your Container Registry |
 | Secrets | Two of Secrets Manager; pass their ARNs | Two of Secret Manager; pass their names | `service-key` and `database-token` in a Key Vault with role-based access |
 | Addresses | Your own two names and a certificate of ACM | `run.app`, shown as outputs | `azurecontainerapps.io`, shown as outputs |
 | Limit organizers to some addresses | `OrganizersFrom` | Not in the template | `organizersFrom` |
 | Apply | `aws cloudformation deploy --capabilities CAPABILITY_NAMED_IAM` | `terraform apply` | `az deployment group create` |
 
-To replace the service with a newer one, push the image under a new tag and apply the template with
-it. Two versions run next to each other for a moment, which is safe: they share the database.
+For the public image, update the executable and generate the template again. For your own
+image, push it under a new tag. Apply the template again with the same settings. Two versions run next to each other for a moment, which is safe: they share the database.
 
 For exercises in AWS:
 
@@ -281,6 +290,7 @@ For exercises in AWS:
 
 ### Run it on a machine
 
+First [install the released Linux executable and verify the checksum](./docs/site/operate/deploy-paths/page.mdx#linux-server).
 `tenkacloud cloud template --for machine` prints a systemd unit for a server of Sakura Cloud, EC2 or
 any other Linux machine. Its comments say which file holds the settings, and how a proxy such as
 Caddy ends TLS in front of it. `tenkacloud help` lists the options of `cloud serve`; each of them can
