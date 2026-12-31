@@ -26,6 +26,111 @@
     }
   },
   "paths": {
+    "/events/{eventId}/entrance": {
+      "get": {
+        "operationId": "entranceDesk",
+        "summary": "See team counts, people and the active invitation",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "present",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Omit the guest list and private roster from the presentation."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entrance state, active invitation, team counts and authorized presentation fields. Before opening, returns whether AWS accounts are in use."
+          },
+          "422": {
+            "description": "Invalid input."
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageEntrance",
+        "summary": "Open, close, replace, draw, move, remove, transfer or start",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current entrance state or exchange result."
+          },
+          "422": {
+            "description": "Invalid input."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "close",
+                      "replace",
+                      "draw",
+                      "move",
+                      "remove",
+                      "transfer",
+                      "start"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["choose", "roster", "draw"]
+                  },
+                  "roster": {
+                    "type": "string"
+                  },
+                  "person": {
+                    "type": "string"
+                  },
+                  "team": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer"
+                  },
+                  "count": {
+                    "type": "integer"
+                  },
+                  "confirmEmpty": {
+                    "type": "boolean"
+                  },
+                  "confirmAccounts": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["action"]
+              }
+            }
+          }
+        }
+      }
+    },
     "/events/{eventId}/internet-access": {
       "get": {
         "operationId": "getInternetAccess",

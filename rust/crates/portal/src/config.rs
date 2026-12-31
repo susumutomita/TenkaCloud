@@ -6,6 +6,7 @@ use serde::Deserialize;
 pub struct Config {
     pub base: String,
     /// The host offers the private local play presentation.
+    pub local_organizer: Option<String>,
     pub local_play: bool,
     pub in_page: bool,
     pub browser_catalog: bool,
@@ -25,6 +26,8 @@ struct Runtime {
     role: String,
     #[serde(default)]
     api_base_url: String,
+    #[serde(default)]
+    local_organizer: Option<String>,
     #[serde(default)]
     local_play: bool,
     #[serde(default)]
@@ -53,6 +56,14 @@ impl Config {
         }
         Ok(Self {
             base,
+            local_organizer: runtime.local_organizer.filter(|address| {
+                runtime.local_play
+                    && !runtime.in_page
+                    && origin.starts_with("http://127.0.0.1:")
+                    && address
+                        .strip_prefix("http://127.0.0.1:")
+                        .is_some_and(|port| port.parse::<u16>().is_ok())
+            }),
             local_play: runtime.local_play,
             in_page: runtime.local_play && runtime.in_page,
             browser_catalog: runtime.browser_catalog,

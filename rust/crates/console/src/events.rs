@@ -438,7 +438,8 @@ mod tests {
         let steps = page(|_| ());
         let place = |text: &str| steps.find(text).expect(text);
         assert!(place("AWS アカウントを接続する") < place("イベントを作成する"));
-        assert!(place("イベントを作成する") < place("チームに鍵を配る"));
+        assert!(place("イベントを作成する") < place("参加者を招待する"));
+        assert!(!steps.contains("チームに鍵を配る"));
         assert!(steps.contains("http://127.0.0.1:4320"));
         // Where nothing runs on AWS, no account is needed.
         assert!(!page(|config| config.region = None).contains("AWS アカウント"));

@@ -18,6 +18,7 @@ pub mod disruptions;
 pub mod divisions;
 pub mod domain;
 pub mod engine;
+mod entrance;
 pub mod environments;
 pub mod error;
 pub mod front;

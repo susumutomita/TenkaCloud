@@ -41,3 +41,32 @@
     border-top: 1px solid #b6bec9;
   }
 }
+
+.room-stage {
+  position: fixed;
+  inset: 0;
+  background: white;
+  color: #16191f;
+  z-index: 10000;
+  text-align: center;
+  overflow: auto;
+  padding: 2rem;
+}
+.room-count {
+  border-radius: 16px;
+  background: #e9f3ff;
+  color: #033160;
+  padding: 4px 12px;
+}
+.room-link { overflow-wrap: anywhere; }
+.room-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.room-results p {
+  margin: 0;
+  padding: 6px;
+  background: #e9f3ff;
+}

@@ -299,3 +299,49 @@ fn a_match_of_another_version_goes_on_only_if_its_battle_can_read_it() -> Result
     }
     Ok(())
 }
+
+#[test]
+fn empty_teams_are_not_opponents_or_ranked() {
+    run(async {
+        let database = Rc::new(LocalDatabase::memory()?);
+        let platform = TestPlatform::start();
+        let h = Host::with_battle(DUEL, Rc::new(CURRENT), &database, &platform).await?;
+        let slugs = (0..40).map(|i| format!("t-{i}")).collect::<Vec<_>>();
+        let (event, teams) = h
+            .create(
+                &[DUEL],
+                &slugs.iter().map(String::as_str).collect::<Vec<_>>(),
+            )
+            .await?;
+        h.deploy(&event).await?;
+        let path = format!("/events/{event}/entrance");
+        let open = json!({"action":"open","mode":"roster","roster":(0..40).map(|i|format!("Person {i}\tTeam {i}")).collect::<Vec<_>>().join("\n")});
+        let door = h.admin("POST", &path, Some(open)).await?.body;
+        for i in 0..27 {
+            let data = json!({"name":format!("Person {i}"),"ticket":door["link"],"clientId":format!("{i:032}")});
+            let ask = support::request("POST", "/portal/entrance", "", Some(data));
+            assert_eq!(h.host.participant(ask).await?.status, 200);
+        }
+        h.admin(
+            "POST",
+            &path,
+            Some(json!({"action":"start","confirmEmpty":true})),
+        )
+        .await?;
+        h.play(&teams[0], "GET", "/portal/me/coordination/projection", None)
+            .await?;
+        h.host.flush_matches()?;
+        let state: Value =
+            serde_json::from_str(&h.store.coordination(&event, DUEL)?.expect("created"))?;
+        let scores = state["state"]["scores"].as_object().expect("match");
+        assert_eq!(scores.len(), 27);
+        assert!(!scores.contains_key(&teams[27].team_id));
+        let board = h
+            .play(&teams[0], "GET", "/portal/leaderboard", None)
+            .await?;
+        assert_eq!(board.body["entries"].as_array().expect("board").len(), 27);
+        assert_eq!(h.store.teams(&event)?.len(), 40);
+        assert!(h.play(&teams[27], "GET", "/portal/me", None).await.is_err());
+        Ok(())
+    })
+}

@@ -58,6 +58,7 @@ fn screen(parts: &[String]) -> Screen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
     Wait,
+    Join,
     Login,
     Setup,
     Inside,
@@ -71,6 +72,9 @@ fn step(portal: Portal, router: Router) -> Step {
         let session = session.as_ref()?;
         Some(session.named)
     });
+    if path == "/join" || path.starts_with("/join/") {
+        return Step::Join;
+    }
     match (portal.ready.get(), named, &*path) {
         (false, ..) => Step::Wait,
         (true, None, "/login") => Step::Login,
@@ -102,13 +106,42 @@ fn App() -> impl IntoView {
     {
         return view! {<crate::play::Starting ticket=ticket />}.into_any();
     }
+    if let Some(key) = tenkacloud_ui::sign_in::take_fragment("inspect")
+        && !portal.config().organizations
+        && !portal.config().in_page
+        && portal.config().keys
+    {
+        portal.ready.set(false);
+        leptos::task::spawn_local(async move {
+            if let Err(failure) = portal.sign_in(&key).await {
+                portal.error.set(Some(failure.to_string()));
+            }
+            portal.ready.set(true);
+        });
+    }
+    if !portal.config().in_page
+        && portal.session.get_untracked().is_none()
+        && router.path() == "/"
+        && tenkacloud_ui::browser::Kept::Always
+            .get("TenkaCloud.person")
+            .is_some()
+    {
+        router.replace("/join");
+    }
+    if tenkacloud_ui::browser::Kept::Tab
+        .get(crate::entrance::PENDING)
+        .is_some()
+    {
+        router.replace("/join");
+    }
     let step = Memo::new(move |_| step(portal, router));
     Effect::new(move || {
-        if !portal.ready.get_untracked() {
+        if !router.path().starts_with("/join") && !portal.ready.get_untracked() {
             leptos::task::spawn_local(portal.resume());
         }
     });
     (move || match step.get() {
+        Step::Join => view! {<crate::entrance::Join/>}.into_any(),
         Step::Wait => ().into_any(),
         Step::Login => view! { <Login /> }.into_any(),
         Step::Setup => view! { <Setup /> }.into_any(),

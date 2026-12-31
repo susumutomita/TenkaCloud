@@ -8,6 +8,7 @@ pub mod app;
 mod catalog;
 pub mod config;
 mod create;
+mod entrance;
 mod event;
 mod events;
 mod invitations;

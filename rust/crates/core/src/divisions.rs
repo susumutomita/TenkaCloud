@@ -167,6 +167,9 @@ impl HostingDomain {
         actor: DivisionActor,
         request: &ApiRequest,
     ) -> Result<ParticipantIdentity> {
+        if crate::entrance::absent(&team) {
+            bail!(403, "This team did not enter the competition.");
+        }
         let read_only = match (team.division, actor) {
             (None | Some(TeamDivision::Human), DivisionActor::Human)
             | (Some(TeamDivision::Pair), _) => false,

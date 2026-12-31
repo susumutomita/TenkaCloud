@@ -334,7 +334,7 @@ pub fn Login() -> impl IntoView {
         let config = config.get_value();
         let ended = move || {
             let text = if config.keys {
-                "login.session_ended_body"
+                "join.again"
             } else {
                 "login.session_ended_member"
             };
@@ -373,14 +373,19 @@ pub fn Login() -> impl IntoView {
                 })}
             {(config.organizations && config.keys)
                 .then(|| view! { <div class="or">{t.at("organization_sign_in.or")}</div> })}
-            {config
-                .keys
-                .then(|| view! { <KeyForm key=key done=move |()| router.replace("/") /> })}
+            {config.local_organizer.clone().map(|url|view!{<a class="submit" href=url>{t.at("join.host")}</a>})}
+            {(!config.in_page && config.local_organizer.is_none() && !config.organizations).then(||view!{<crate::entrance::Join embedded=true/>})}
+            {config.keys.then(|| view! {
+                <details open=move||!key.get().is_empty() || config.in_page>
+                    <summary>{t.at("join.key")}</summary>
+                    <KeyForm key=key done=move |()| router.replace("/") />
+                </details>
+            })}
         }
     };
     view! {
         <div class="tc-login">
-            <div class="auth">
+            <div class="auth" class:venue=config.with_value(|c| !c.in_page && !c.organizations)>
                 <Stage />
                 <main class="panel">
                     <div class="topbar">

@@ -286,7 +286,7 @@ impl HostingDomain {
     }
 
     fn create_match(&self, event: &HostedEvent, problem: &Problem) -> Result<LocalMatch> {
-        let teams = self.store.teams(&event.event_id)?;
+        let teams = self.store.competing(&event.event_id)?;
         assert_roster(std::slice::from_ref(problem), teams.len())?;
         let mut team_ids: Vec<&String> = teams.iter().map(|team| &team.team_id).collect();
         team_ids.sort();
@@ -478,7 +478,7 @@ impl HostingDomain {
 
     /// What the ledger holds of the current match for every team.
     fn earned(&self, event: &HostedEvent, problem: &Problem) -> Result<Map<String, Value>> {
-        let teams = self.store.teams(&event.event_id)?.into_iter();
+        let teams = self.store.competing(&event.event_id)?.into_iter();
         let earned = teams.map(|team| {
             let entries = team.score_events.iter();
             let entries = entries.filter(|entry| {
@@ -585,7 +585,7 @@ impl HostingDomain {
     fn roster(&self, event: &HostedEvent) -> Result<Vec<String>> {
         Ok(self
             .store
-            .teams(&event.event_id)?
+            .competing(&event.event_id)?
             .into_iter()
             .map(|team| team.team_id)
             .collect())

@@ -33,6 +33,7 @@ pub struct ListenerOptions {
     /// Native ingress already rejects spoofed source addresses; headers are never identities.
     pub vpn: Option<Rc<dyn VpnAuthorizer>>,
     pub files: Rc<dyn WebFiles>,
+    pub local_organizer: Option<String>,
     pub participant_origin: Option<String>,
     /// Presentation only; never changes role, origin checks, or authorization.
     pub local_play: bool,
@@ -76,6 +77,9 @@ impl Listener {
         let mut config = self
             .site
             .configuration(has_aws, region, self.options.local_play);
+        if let Some(organizer) = &self.options.local_organizer {
+            config["localOrganizer"] = organizer.clone().into();
+        }
         if self.updates.borrow().is_some() {
             config["updateCheck"] = true.into();
         }

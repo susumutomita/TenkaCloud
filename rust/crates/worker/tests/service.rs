@@ -71,8 +71,8 @@ fn set_up(
 }
 
 /// `stacks` has the problems of an operator with an AWS account.
-fn open(
-    shared: &Rc<Shared>,
+fn open<R: tenkacloud_replica::Remote + 'static>(
+    shared: &Rc<R>,
     clock: &Rc<Clock>,
     role: &str,
     transport: Rc<dyn Transport>,
@@ -1047,4 +1047,105 @@ fn anybody_plays_alone_for_a_while_and_leaves_nothing_behind() {
         Ok(())
     });
     result.unwrap_or_else(|error: Fault| panic!("{error}"));
+}
+
+#[path = "../../replica/tests/support/d1.rs"]
+pub mod d1;
+#[path = "../../replica/tests/support/turso.rs"]
+pub mod turso;
+
+async fn venue<R: tenkacloud_replica::Remote + 'static>(db: Rc<R>, clock: Rc<Clock>) -> Result<()> {
+    create_organization(&*db, "venue").await?;
+    let service = |role| {
+        open(
+            &db,
+            &clock,
+            role,
+            Simulator::new(Rc::clone(&clock) as _),
+            &[],
+            json!({}),
+        )
+    };
+    let admin = service("admin")?;
+    let portal = service("participant")?;
+    let organization = admin.organization("venue").await?;
+    let key = organization
+        .run(async |host| host.rotate_organizer_key())
+        .await?;
+    let signed = ask(&admin, "", "POST", "/api/host/login", json!({"key":key})).await;
+    let signed = told(&signed);
+    let token = signed["idToken"].as_str().expect("signed in");
+    let manage = async |path: &str, body: Value| {
+        let reply = ask(&admin, token, "POST", path, body).await;
+        assert!((200..300).contains(&reply.status), "{}", reply.status);
+        told(&reply)
+    };
+    let participant =
+        async |token: &str, path: &str, body: Value| ask(&portal, token, "POST", path, body).await;
+    let entry = "/api/portal/entrance";
+    for mode in ["choose", "roster", "draw"] {
+        let teams = (0..40)
+            .map(|i| json!({"internalSlug":format!("t-{i}")}))
+            .collect::<Vec<_>>();
+        let event = manage(
+            "/api/events",
+            json!({"name":mode,"teams":teams,"problems":[{"problemId":DUEL}]}),
+        )
+        .await;
+        let path = format!(
+            "/api/events/{}/entrance",
+            event["eventId"].as_str().expect("created")
+        );
+        let roster = (0..120)
+            .map(|i| format!("Visitor {i}\t組{}", i % 40))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let room = manage(&path, json!({"action":"open","mode":mode,"roster":roster})).await;
+        let start = std::time::Instant::now();
+        for i in 0..120 {
+            let body = json!({"ticket":room["link"],"name":format!("Visitor {i}"),"clientId":format!("{i:032}")});
+            let reply = participant("", entry, body.clone()).await;
+            assert_eq!(reply.status, 200);
+            if i == 0 {
+                assert_eq!(participant("", entry, body).await.status, 200);
+            }
+            let session = told(&reply);
+            if mode == "choose" {
+                let team = &room["teams"][i % 40]["id"];
+                let chosen = participant(
+                    session["token"].as_str().expect("session"),
+                    "/api/portal/person",
+                    json!({"action":"choose","team":team}),
+                )
+                .await;
+                assert_eq!(chosen.status, 200);
+            }
+        }
+        if mode == "draw" {
+            manage(&path, json!({"action":"draw","count":40})).await;
+        }
+        let summary = told(&ask(&admin, token, "GET", &path, Value::Null).await);
+        assert_eq!(summary["people"].as_array().expect("people").len(), 120);
+        let teams = summary["teams"].as_array().expect("teams");
+        assert_eq!(teams.len(), 40);
+        for team in teams {
+            assert_eq!(team["count"], 3);
+        }
+        eprintln!("{mode} {:?}", start.elapsed());
+        assert!(start.elapsed().as_secs() < 60);
+    }
+    let wrong = json!({"ticket":"00000000","organization":"venue"});
+    for _ in 0..200 {
+        assert_eq!(participant("", entry, wrong.clone()).await.status, 422);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_venue_on_d1() {
+    serving(async |s| venue(Rc::new(d1::open(&d1::Database::new()?)), s.clock).await);
+}
+#[test]
+fn a_venue_on_turso() {
+    serving(async |s| venue(Rc::new(turso::double(&turso::Server::new()?)?), s.clock).await);
 }

@@ -766,7 +766,7 @@ impl HostingDomain {
     }
 
     /// Refuses at creation what could only fail while the environments are being prepared.
-    fn assert_instances(&self, problems: &[Problem], teams: usize) -> Result<()> {
+    pub(crate) fn assert_instances(&self, problems: &[Problem], teams: usize) -> Result<()> {
         for problem in problems {
             let maximum = self.engine.maximum_instances(&problem.definition)?;
             if let Some(maximum) = maximum.filter(|maximum| teams > *maximum) {
@@ -1033,7 +1033,11 @@ impl HostingDomain {
         Ok(Value::Object(view))
     }
 
-    fn create_teams(&self, event: &HostedEvent, requested: &[Value]) -> Result<Vec<Team>> {
+    pub(crate) fn create_teams(
+        &self,
+        event: &HostedEvent,
+        requested: &[Value],
+    ) -> Result<Vec<Team>> {
         let mut others = BTreeSet::new();
         for problem in &event.problems {
             others.extend(clouds::providers(&problem.definition)?);
@@ -1132,7 +1136,7 @@ impl HostingDomain {
     }
 
     pub(crate) fn event_detail(&self, event: &HostedEvent, query: &Query) -> Result<Value> {
-        let teams = self.store.teams(&event.event_id)?;
+        let teams = self.store.competing(&event.event_id)?;
         let jobs = self.store.event_jobs(&event.event_id)?;
         let mut detail = self.event_summary(event)?;
         let mut views = Vec::with_capacity(teams.len());
@@ -1154,6 +1158,9 @@ impl HostingDomain {
             }
             view.extend(self.division_organizer_view(event, team)?);
             views.push(Value::Object(view));
+        }
+        if self.store.has_entrance(&event.event_id)? {
+            detail.insert("sharedEntrance".into(), true.into());
         }
         detail.insert("teams".into(), views.into());
         detail.insert("problems".into(), problem_entries(event));
@@ -1320,12 +1327,27 @@ impl HostingDomain {
         event: &mut HostedEvent,
         body: &Map<String, Value>,
     ) -> Result<Value> {
+        if (body.contains_key("startNow") || body.contains_key("startsAt"))
+            && self.store.has_entrance(&event.event_id)?
+        {
+            bail!(409, "Start from the entrance after checking the teams.");
+        }
+        self.apply_schedule(event, body)
+    }
+    pub(crate) fn apply_schedule(
+        &self,
+        event: &mut HostedEvent,
+        body: &Map<String, Value>,
+    ) -> Result<Value> {
         let shared = self.shared();
         rules::schedule_allowed(event.status, shared, body.keys().map(String::as_str))?;
         // One clock reading: a 10-minute start must end exactly 10 minutes after it began.
         let now = self.now();
         let length_end = match_length_end(body, now)?;
-        assert_roster(&event.problems, self.store.teams(&event.event_id)?.len())?;
+        assert_roster(
+            &event.problems,
+            self.store.competing(&event.event_id)?.len(),
+        )?;
         self.assert_match_schedule(event, body)?;
         if truthy(body.get("startNow")) {
             event.starts_at = Some(iso(now));

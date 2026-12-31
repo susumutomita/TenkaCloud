@@ -305,3 +305,60 @@ fn a_used_invitation_and_the_last_owner_are_protected() {
         Ok(())
     });
 }
+
+#[test]
+fn a_company_event_accepts_many_identities_through_one_entrance() {
+    run(async {
+        let f = shared().await?;
+        let (event, _) = f.create(&["alpha"], &["red", "blue"]).await?;
+        let path = format!("/events/{event}/entrance");
+        let room = f
+            .admin(
+                "POST",
+                &path,
+                Some(json!({"action":"open","mode":"choose"})),
+            )
+            .await?
+            .body;
+        f.admin(
+            "PUT",
+            "/identity-provider",
+            Some(json!({"issuer":"https://id.example.org","clientId":"cup","participants":true})),
+        )
+        .await?;
+        let identity = f.host.sign_in_with(Role::Admin, None)?;
+        let owner = f
+            .admin("POST", "/invitations", Some(json!({"role":"Admin"})))
+            .await?;
+        f.host.enter(
+            Role::Admin,
+            &identity,
+            "owner",
+            owner.body["items"][0]["code"].as_str(),
+        )?;
+        for name in ["first", "second"] {
+            let body = json!({"ticket":room["link"],"clientId":"a".repeat(64),"name":name});
+            let entry = |token| {
+                f.host.participant(request(
+                    "POST",
+                    "/portal/entrance",
+                    token,
+                    Some(body.clone()),
+                ))
+            };
+            let response = entry("").await?.body;
+            assert!(response.get("token").is_none());
+            let same = response["signIn"].as_str();
+            let identity = f.host.sign_in_with(Role::Participant, same)?;
+            let (session, _) = f.host.enter(Role::Participant, &identity, name, same)?;
+            let signed = entry(&session).await?.body;
+            let personal = signed["token"].as_str().expect("session");
+            let me = f
+                .host
+                .participant(request("GET", "/portal/person", personal, None))
+                .await?;
+            assert_eq!(me.body["name"], name);
+        }
+        Ok(())
+    })
+}

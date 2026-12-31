@@ -1071,8 +1071,8 @@
     "connect_open": "Connect an account",
     "create": "Create an event",
     "create_about": "Choose the problems and the number of teams, then set up the environments.",
-    "hand": "Give each team its key",
-    "hand_about": "You find the keys in the \"Teams\" tab of the event. Participants sign in with them at {portal}."
+    "hand": "Invite participants",
+    "hand_about": "Share the invitation from Teams. Participants play at {portal}."
   },
   "next_step": {
     "draft_header": "Next: set up the environments",
@@ -1083,5 +1083,39 @@
     "to_teams": "Open Teams",
     "over_header": "The competition is over",
     "over_body": "Scoring has stopped. Remove the environments with \"Teardown now\" in \"Schedule\" when nobody needs them. Until then AWS may charge for them."
+  },
+  "room": {
+    "popup": "Allow pop-ups on this page to open the presentation.",
+    "method": "How will people join teams?",
+    "choose": "Participants choose",
+    "roster": "Use a roster",
+    "draw": "Draw teams on the day",
+    "paste": "Paste two columns (name, team)",
+    "aws": "Allow additional verified AWS accounts for new teams",
+    "open": "Open the entrance",
+    "claimed": "Name already taken",
+    "unknown": "Not on roster",
+    "late": "Late arrival",
+    "waiting": "Waiting",
+    "team": "Team",
+    "assign": "Assign",
+    "transfer": "Personal link",
+    "remove": "Remove",
+    "people": "Joined",
+    "exclude": "Exclude empty teams and start? Their environments will be kept.",
+    "empty": "Empty teams",
+    "lan": "Restart with --lan to invite other devices.",
+    "copied": "Link copied",
+    "copy": "Copy event link",
+    "show": "Present QR in a new tab",
+    "close": "Close entrance",
+    "replace": "Replace link",
+    "count": "Number of teams",
+    "size": "People per team",
+    "lottery": "Draw teams",
+    "again": "Redraw",
+    "hide": "Hide",
+    "code": "Event code",
+    "inspect": "Open participant screen"
   }
 }

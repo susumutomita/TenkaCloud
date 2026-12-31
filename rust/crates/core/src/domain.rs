@@ -392,6 +392,7 @@ impl HostingDomain {
         principal: OrganizerPrincipal,
     ) -> Result<ApiResponse> {
         match parts {
+            ["entrance"] => return self.room_admin(&mut event, request),
             ["internet-access", rest @ ..] => {
                 return self.internet_route(&event, rest, request).await;
             }

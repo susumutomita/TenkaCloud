@@ -256,11 +256,15 @@
   color: var(--ink-3);
   margin-bottom: 12px;
 }
-.tc-login .form-wrap h2 {
+.tc-login .form-wrap > h2 {
   font-size: 30px;
   font-weight: 600;
   letter-spacing: -0.03em;
   margin: 0 0 8px;
+}
+.tc-login .form-wrap .stack h2 {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .tc-login .form-wrap .event {
   font-size: 14px;
@@ -418,6 +422,10 @@
   justify-content: center;
   gap: 9px;
   transition: opacity 0.15s, transform 0.05s;
+}
+.tc-login .form-wrap a.submit {
+  margin-bottom: 24px;
+  text-decoration: none;
 }
 .tc-login .submit:hover:not(:disabled) {
   opacity: 0.88;
@@ -612,6 +620,9 @@
   }
   .tc-login .stage {
     padding: 32px 28px 40px;
+  }
+  .tc-login .auth.venue .stage .center {
+    display: none;
   }
   .tc-login .stage .center {
     margin: 28px 0 0;

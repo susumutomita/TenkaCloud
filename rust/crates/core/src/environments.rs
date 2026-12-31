@@ -979,6 +979,7 @@ impl HostingDomain {
         }
         self.store.transaction(|| {
             self.tick_match(event, true)?;
+            self.store.clear_room(&event.event_id)?;
             event.status = EventStatus::Teardown;
             // Play stops here even when it was scheduled to go on, so nothing later is a gap.
             if event.starts_at.is_some() && event.ends().is_none_or(|ends| ends > self.now()) {

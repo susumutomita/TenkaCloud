@@ -81,6 +81,9 @@ pub struct Member {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<OrganizerRole>,
     pub teams: Vec<Place>,
+    /// Event membership before or independently of a team assignment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entrances: Vec<String>,
     pub created_at: i64,
     pub signed_in_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -99,7 +102,7 @@ impl Member {
         self.revoked_at.is_none()
             && match door {
                 Role::Admin => self.role.is_some(),
-                Role::Participant => !self.teams.is_empty(),
+                Role::Participant => !self.teams.is_empty() || !self.entrances.is_empty(),
             }
     }
 }

@@ -504,6 +504,7 @@ fn AcceptedNotice() -> impl IntoView {
 
 #[component]
 fn NextAction() -> impl IntoView {
+    let router = tenkacloud_ui::router::use_router();
     let t = use_t();
     let watched = use_watched();
     let environments = use_environments();
@@ -525,7 +526,11 @@ fn NextAction() -> impl IntoView {
             })
         })
     };
-    let action = move || match choice() {
+    let action = move || {
+        match choice() {
+        Action::Start if watched.event.with(|e|e.shared_entrance) => view!{
+        <Button kind=Kind::Primary off=watched.off() press=move|()|router.go(&format!("/events/{}/invite",watched.id()))>{t.at("event_create.invite_people")}</Button>
+        }.into_any(),
         Action::Start => view! {
             <Button kind=Kind::Primary off=watched.off() busy=watched.is_busy("start") press=start>
                 {t.at("event_create.start_event")}
@@ -564,6 +569,7 @@ fn NextAction() -> impl IntoView {
         }
         .into_any(),
         _ => ().into_any(),
+    }
     };
     view! {
         {action}

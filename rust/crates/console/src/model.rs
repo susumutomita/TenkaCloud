@@ -294,6 +294,8 @@ pub struct ScheduleError {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Event {
+    #[serde(default)]
+    pub shared_entrance: bool,
     pub event_id: String,
     #[serde(default)]
     pub local_play: bool,

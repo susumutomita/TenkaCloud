@@ -450,6 +450,14 @@ impl LocalHost {
                 ),
                 vpn: self.vpn.clone().map(|vpn| vpn as Rc<dyn VpnAuthorizer>),
                 files: Rc::clone(&files),
+                local_organizer: if local_play {
+                    let address = admin.local_addr().map_err(|error| {
+                        tenkacloud_core::error::Fault::internal(error.to_string())
+                    })?;
+                    Some(format!("http://127.0.0.1:{}", address.port()))
+                } else {
+                    None
+                },
                 participant_origin: None,
                 local_play,
             },
@@ -466,6 +474,7 @@ impl LocalHost {
                 behind_proxy: public.is_some_and(|public| public.behind_proxy),
                 vpn: None,
                 files,
+                local_organizer: None,
                 participant_origin: Some(self.participant_origin.clone()),
                 local_play,
             },

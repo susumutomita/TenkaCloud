@@ -223,6 +223,22 @@ impl Portal {
             .await
     }
 
+    pub(crate) async fn enter_person(self, session: &Value) -> Result<(), Failure> {
+        self.enter(
+            Token::Key(session["token"].as_str().unwrap_or_default().to_owned()),
+            session["expiresAt"].as_i64().unwrap_or_default(),
+        )
+        .await?;
+        self.session.update(|s| {
+            if let Some(s) = s {
+                s.named = true;
+                s.keep(Kept::for_host(self.config().in_page));
+            }
+        });
+        self.ready.set(true);
+        Ok(())
+    }
+
     /// Finds out whom the cookie of this browser stands for.
     pub async fn resume(self) {
         let api = self.api_with(Token::Cookie);
@@ -303,6 +319,10 @@ impl Portal {
             }
         });
         Kept::for_host(self.config().in_page).remove(SESSION);
+        if !ended && !self.config().in_page {
+            Kept::Always.remove("TenkaCloud.person");
+            Kept::Always.remove("TenkaCloud.joinId");
+        }
         self.forget();
         self.member.set(None);
         self.ended.set(ended);

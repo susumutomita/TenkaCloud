@@ -55,6 +55,12 @@ struct Action<'a> {
 
 impl HostingDomain {
     pub async fn participant(&self, request: ApiRequest) -> Result<ApiResponse> {
+        if request.path == "/portal/entrance" && request.method == "POST" {
+            return self.store.transaction(|| self.enter_room(&request));
+        }
+        if request.path == "/portal/person" {
+            return self.store.transaction(|| self.person_action(&request));
+        }
         if request.path.starts_with("/portal/registration/") {
             bail!(404, "Unknown participant endpoint.");
         }
@@ -142,6 +148,13 @@ impl HostingDomain {
                 )
             }
         };
+        if login_key.starts_with("seat_") {
+            return self.admit(
+                self.seat_team(&request.token)?,
+                DivisionActor::Human,
+                request,
+            );
+        }
         let (team, actor) = self.store.authenticate_actor(&login_key)?;
         self.assert_key_accepted(actor)?;
         self.admit(team, actor, request)

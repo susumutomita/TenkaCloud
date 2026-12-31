@@ -5,6 +5,7 @@ pub mod browser;
 pub mod catalog;
 pub mod changes;
 pub mod chart;
+pub mod entrance;
 #[rustfmt::skip]
 pub mod cloudscape;
 pub mod editor;

@@ -13,6 +13,7 @@ mod container;
 mod division;
 mod emulator;
 mod endpoints;
+mod entrance;
 mod failure;
 mod home;
 mod links;

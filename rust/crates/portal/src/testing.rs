@@ -24,6 +24,7 @@ pub fn screen(view: Value, test: impl FnOnce(Screen)) {
         t.speak(Locale::Ja);
         Router::at("/");
         let portal = Portal::provide(Config {
+            local_organizer: None,
             local_play: true,
             in_page: false,
             browser_catalog: false,

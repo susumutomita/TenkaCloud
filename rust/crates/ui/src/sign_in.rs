@@ -64,7 +64,7 @@ pub async fn sign_out(base: &str, door: Door) -> Result<(), Failure> {
 }
 
 /// Leaves for the sign-in page of the organization, or says why that is not possible.
-async fn leave(base: &str, door: Door, text: &str) -> Result<(), String> {
+pub async fn leave(base: &str, door: Door, text: &str) -> Result<(), String> {
     let (organization, body) = match text.strip_prefix(INVITATION) {
         Some(rest) => {
             let organization = rest.split('-').next().unwrap_or_default().to_owned();

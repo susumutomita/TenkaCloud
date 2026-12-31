@@ -432,7 +432,13 @@ impl Service {
         };
         let practices =
             self.deployment.practice.is_some() && (&*request.method, &*request.path) == TAKE_SEAT;
-        let claimed = if practices {
+        let claimed = if request.path == "/portal/entrance" && request.token.is_empty() {
+            body("ticket").and_then(claimed_tenant).or_else(|| {
+                body("organization")
+                    .filter(|s| valid_tenant(s))
+                    .map(str::to_owned)
+            })
+        } else if practices {
             Some(PRACTICE.to_owned())
         } else {
             credential.and_then(claimed_tenant)

@@ -144,6 +144,7 @@ pub struct HostStore {
     pinned: Option<RefCell<HashMap<String, Definition>>>,
     /// Seals the keys of teams, where others keep the rows.
     keys: Option<Sealer>,
+    pub(crate) entrance_keys: Option<Sealer>,
 }
 
 /// Everything that signs somebody in for this team.
@@ -198,7 +199,8 @@ impl HostStore {
     /// derived from `master_key`. Not the format of a host's own file.
     pub fn open_referring(database: Rc<dyn SqlDatabase>, master_key: &str) -> Result<Self> {
         let keys = Sealer::new(master_key, TEAM_KEYS)?;
-        let store = Self::open_with(database, Some((RefCell::default(), keys)))?;
+        let mut store = Self::open_with(database, Some((RefCell::default(), keys)))?;
+        store.entrance_keys = Some(Sealer::new(master_key, b"TenkaCloud event entrance v1")?);
         store.database.exec(
             "CREATE TABLE host_definitions(id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;",
         )?;
@@ -217,6 +219,7 @@ impl HostStore {
             startup: RefCell::default(),
             pinned,
             keys,
+            entrance_keys: None,
         };
         store.database.exec(
             "PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
@@ -488,6 +491,7 @@ impl HostStore {
 
     /// Removes an event whose environments are gone, with everything that was recorded of it.
     pub(crate) fn forget_event(&self, id: &str) -> Result<()> {
+        self.clear_room(id)?;
         // What refers to a row goes before it.
         for table in [
             "host_requests",

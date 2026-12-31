@@ -1043,7 +1043,13 @@ fn Created(created: RwSignal<Option<Event>>, automatic: RwSignal<bool>) -> impl 
         }.into_any()
     };
     let proceed = move |()| {
-        if invited.get_untracked() {
+        if let Some(event) = created.get_untracked()
+            && event.teams.len() > 1
+            && event.scoring_authority.is_none()
+            && crate::entrance::available(console)
+        {
+            router.go(&format!("/events/{}/invite", event.event_id));
+        } else if invited.get_untracked() {
             leave()
         } else {
             invited.set(true)

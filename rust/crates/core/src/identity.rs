@@ -357,7 +357,9 @@ impl HostingDomain {
             // Whether there is such an organization is not for strangers to know.
             return Err(no_identity());
         };
-        if let Some(code) = invitation {
+        if let Some(code) = invitation
+            && (door != Role::Participant || self.room_for_identity(code)?.is_none())
+        {
             self.usable(door, code)?;
         }
         Ok(identity)
@@ -442,6 +444,29 @@ impl HostingDomain {
     }
 
     fn join(&self, door: Role, id: MemberId, known: Option<Member>, code: &str) -> Result<Member> {
+        if door == Role::Participant
+            && let Some(event) = self.room_for_identity(code)?
+        {
+            let now = self.now();
+            let mut member = known.unwrap_or_else(|| Member {
+                member_id: id.to_string(),
+                label: None,
+                role: None,
+                teams: Vec::new(),
+                entrances: Vec::new(),
+                created_at: now,
+                signed_in_at: now,
+                revoked_at: None,
+                cloud_access_until: None,
+            });
+            if member.revoked_at.is_some() || member.teams.iter().any(|p| p.event_id == event) {
+                return Err(no_membership());
+            }
+            if !member.entrances.contains(&event) {
+                member.entrances.push(event);
+            }
+            return Ok(member);
+        }
         let mut invitation = self.usable(door, code)?;
         let now = self.now();
         let mut member = match known {
@@ -456,6 +481,7 @@ impl HostingDomain {
             Some(member) if member.revoked_at.is_some() => Member {
                 revoked_at: None,
                 role: None,
+                entrances: Vec::new(),
                 teams: Vec::new(),
                 ..member
             },
@@ -464,6 +490,7 @@ impl HostingDomain {
                 member_id: id.to_string(),
                 label: None,
                 role: None,
+                entrances: Vec::new(),
                 teams: Vec::new(),
                 created_at: now,
                 signed_in_at: now,
@@ -481,6 +508,9 @@ impl HostingDomain {
                 let event = self.current_event(&team.event_id)?;
                 if event.event_id != place.event_id || event.status == EventStatus::Ended {
                     return Err(unusable());
+                }
+                if member.entrances.contains(&place.event_id) {
+                    return Err(no_membership());
                 }
                 membership::join_team(&mut member, place)?;
                 format!("{}/{}", place.event_id, place.team_id)

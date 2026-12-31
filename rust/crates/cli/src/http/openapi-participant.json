@@ -26,11 +26,103 @@
       "participantSession": {
         "type": "http",
         "scheme": "bearer",
-        "description": "token from POST /portal/session; expires after twelve hours"
+        "description": "token from POST /portal/session or /portal/entrance; expires after twelve hours"
       }
     }
   },
   "paths": {
+    "/portal/entrance": {
+      "post": {
+        "operationId": "enterEvent",
+        "summary": "Exchange an event invitation or personal transfer for a session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "A personal session token, expiresAt, eventId and a revocable remember credential for resume only. needsName requests a name after entering a code. signIn requests a company account."
+          },
+          "422": {
+            "description": "Invalid input."
+          },
+          "429": {
+            "description": "Short code failure limit reached for this organization."
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ticket": {
+                    "type": "string"
+                  },
+                  "organization": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "description": "Random browser identifier of at least 32 characters. Required with the name for the shared entrance."
+                  }
+                },
+                "required": ["ticket"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/portal/person": {
+      "get": {
+        "operationId": "seeTeam",
+        "summary": "See my team, teammates and available choices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Current entrance state or exchange result."
+          },
+          "422": {
+            "description": "Invalid input."
+          }
+        }
+      },
+      "post": {
+        "operationId": "updateSeat",
+        "summary": "Choose a team, request a one-use transfer or resume a seat",
+        "description": "Only action resume accepts the remember credential instead of a session. It checks event status and current membership again.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Current entrance state or exchange result."
+          },
+          "422": {
+            "description": "Invalid input."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "team": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/portal/session": {
       "post": {
         "operationId": "startSession",
@@ -118,7 +210,7 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "Authorize with the token from POST /portal/session. An expired session returns 401 with kind session_expired. There is no join mutation. Poll problems[].containerSession.status for on-demand Docker readiness: stopped, starting, running, stopping or error. Start a stopped environment through container/start and wait for running before submitting. Host session tokens are not team credentials. In an event with divisions, division tells who may operate this team, whether this credential only reads, and the host's recovery verdict. Read-only credentials receive no exercise links or stack outputs. For a server-marked local challenge, localPlay is true and localPlayFinished reports whether scoring is complete or time has ended. Omission identifies an ordinary event. In the ai division every operation of a person answers 403 division_read_only, and an operation of the agent outside play answers 409."
+        "description": "Authorize with the token from POST /portal/session. An expired session returns 401 with kind session_expired. Poll problems[].containerSession.status for on-demand Docker readiness: stopped, starting, running, stopping or error. Start a stopped environment through container/start and wait for running before submitting. Host session tokens are not team credentials. In an event with divisions, division tells who may operate this team, whether this credential only reads, and the host's recovery verdict. Read-only credentials receive no exercise links or stack outputs. For a server-marked local challenge, localPlay is true and localPlayFinished reports whether scoring is complete or time has ended. Omission identifies an ordinary event. In the ai division every operation of a person answers 403 division_read_only, and an operation of the agent outside play answers 409."
       }
     },
     "/portal/me/local-play/extend": {

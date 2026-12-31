@@ -219,7 +219,22 @@ impl PortalSessionSealer {
         if !(1..=64).contains(&key.len()) || !url_safe(key) {
             return Err(Fault::internal("Unsupported team login key format."));
         }
-        let expires_at = now + PORTAL_SESSION_TTL_MS;
+        self.until(platform, key, now + PORTAL_SESSION_TTL_MS)
+    }
+
+    /// Only the entrance may exchange this for another twelve-hour session.
+    pub(crate) fn remember_person(
+        &self,
+        platform: &dyn Platform,
+        event: &str,
+        person: &str,
+        until: i64,
+    ) -> Result<String> {
+        let key = format!("back_{event}{person}");
+        self.until(platform, &key, until).map(|(token, _)| token)
+    }
+
+    fn until(&self, platform: &dyn Platform, key: &str, expires_at: i64) -> Result<(String, i64)> {
         let mut message = expires_at.to_be_bytes().to_vec();
         message.extend_from_slice(key.as_bytes());
         let sealed = self.sealer.seal(platform, &message)?;

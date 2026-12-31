@@ -716,17 +716,63 @@ fn TeamList(team_keys: bool) -> impl IntoView {
 }
 
 #[component]
+fn Inspect() -> impl IntoView {
+    let watched = use_watched();
+    let config = watched.console.config();
+    let t = use_t();
+    move || {
+        if config.organizations || config.in_page || !watched.console.team_keys() {
+            return None;
+        }
+        let key = watched.event.with(|event| {
+            event
+                .teams
+                .iter()
+                .find_map(|team| team.team_login_key.clone())
+        })?;
+        let portal = config.portal.clone();
+        let show = move |()| {
+            let encoded = tenkacloud_core::js::encode_uri_component(&key);
+            tenkacloud_ui::browser::open_apart(&format!("{portal}/login#inspect={encoded}"));
+        };
+        Some(view! {<Button press=show>{t.at("room.inspect")}</Button>})
+    }
+}
+
+#[component]
 pub fn Teams() -> impl IntoView {
     let console = use_watched().console;
     let team_keys = console.team_keys();
     // Only who may invite is told who was.
     let invited = console.config().organizations && !team_keys && console.may_change();
+    let watched = use_watched();
+    let t = use_t();
+    let router = tenkacloud_ui::router::use_router();
+    if crate::entrance::available(console)
+        && watched.event.with_untracked(|e| {
+            (e.teams.len() > 1 || e.shared_entrance)
+                && e.scoring_authority.is_none()
+                && (e.starts_at.is_none() || e.shared_entrance)
+        })
+    {
+        return view!{
+        {move||(!watched.phase.get().is_over() && !(watched.phase.get()==crate::model::Phase::Ready && watched.event.with(|e|e.shared_entrance))).then(||view!{
+        <Button off=console.read_only() press=move|()|router.go(&format!("/events/{}/invite",watched.id()))>{t.at("event_create.invite_people")}</Button>
+        })}
+        {invited.then(|| view!{<More title=t.at("members.invite_next_header")><Participants/></More>})}
+        <Inspect/>
+        <EnvironmentList/>
+        <More title=t.at("event_create.access_details")><TeamList team_keys=team_keys/></More>
+     }.into_any();
+    }
     view! {
+        <Inspect/>
         <Handout team_keys=team_keys />
         <EnvironmentList />
         {invited.then(|| view! { <Participants /> })}
         <TeamList team_keys=team_keys />
     }
+    .into_any()
 }
 
 #[cfg(test)]

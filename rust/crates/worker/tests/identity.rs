@@ -1161,3 +1161,46 @@ fn a_member_of_two_events_chooses_the_team() {
         Ok(())
     });
 }
+
+#[test]
+fn one_entrance_serves_multiple_company_accounts() {
+    world(Value::Null, async |world| {
+        let owner = world.owner("acme", ISSUER).await?;
+        let (event, _) = world.event(&owner).await;
+        let path = format!(
+            "/events/{}/entrance",
+            event["eventId"].as_str().expect("id")
+        );
+        let door = world
+            .organize(
+                &owner,
+                "POST",
+                &path,
+                json!({"action":"open","mode":"roster","roster":"GuestOne\tBlue\nGuestTwo\tGreen"}),
+            )
+            .await;
+        let entry = format!("{PORTAL}/api/portal/entrance");
+        for (who, name) in [
+            ("first", "GuestOne"),
+            ("second", "GuestTwo"),
+            ("first", "GuestOne"),
+        ] {
+            let data = json!({"ticket":door["link"],"name":name,"clientId":"x".repeat(48)});
+            let response = world
+                .ask(&Browser::default(), "POST", &entry, data.clone())
+                .await;
+            assert_eq!(response.status, 200);
+            let invitation = &told(&response)["signIn"];
+            assert!(invitation.is_string());
+            let signed = world.join(PORTAL, who, invitation).await;
+            let admitted = world.ask(&signed, "POST", &entry, data).await;
+            assert_eq!(admitted.status, 200);
+            assert!(told(&admitted)["token"].is_string());
+        }
+        let state = world.organize(&owner, "GET", &path, Value::Null).await;
+        assert_eq!(state["people"].as_array().expect("joined").len(), 2);
+        assert_ne!(state["people"][0]["team"], state["people"][1]["team"]);
+        assert!(!world.stored()?.contains("GuestOne"));
+        Ok(())
+    })
+}

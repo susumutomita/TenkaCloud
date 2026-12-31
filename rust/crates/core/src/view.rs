@@ -487,7 +487,7 @@ impl HostingDomain {
         key: &str,
         rows: impl Fn(&[Team]) -> Result<Value>,
     ) -> Result<Value> {
-        let teams = self.store.teams(&context.event.event_id)?;
+        let teams = self.store.competing(&context.event.event_id)?;
         let (own, others) = split_by_division(&context.team, teams);
         board.insert(key.to_owned(), rows(&own)?);
         if let Some(division) = context.team.division {
