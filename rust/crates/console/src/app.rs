@@ -70,6 +70,7 @@ enum Step {
     Wait,
     Login,
     Inside,
+    Invitations(String, bool),
     /// Somewhere else.
     Go(String),
 }
@@ -88,7 +89,14 @@ fn step(console: Console, router: Router) -> Step {
             let wanted = console.wanted.get_value();
             Step::Go(wanted.unwrap_or_else(|| landing(&console.config()).into()))
         }
-        (true, true, _) => Step::Inside,
+        (true, true, _) => match router.parts().as_slice() {
+            [events, id, mode]
+                if events == "events" && matches!(mode.as_str(), "project" | "print") =>
+            {
+                Step::Invitations(id.clone(), mode == "print")
+            }
+            _ => Step::Inside,
+        },
     }
 }
 
@@ -114,6 +122,9 @@ fn App() -> impl IntoView {
     move || match step.get() {
         Step::Wait => ().into_any(),
         Step::Login => view! { <Login /> }.into_any(),
+        Step::Invitations(id, print) => {
+            view! {<crate::invites::Invitations id=id print=print/>}.into_any()
+        }
         Step::Inside => view! { <Inside /> }.into_any(),
         Step::Go(path) => view! { <Redirect to=path /> }.into_any(),
     }

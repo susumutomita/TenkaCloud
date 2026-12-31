@@ -26,6 +26,7 @@ mod played;
 mod problem;
 mod problems;
 mod scores;
+mod send;
 mod setup;
 mod state;
 mod terminal;

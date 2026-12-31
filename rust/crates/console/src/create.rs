@@ -1001,6 +1001,14 @@ fn Created(created: RwSignal<Option<Event>>, automatic: RwSignal<bool>) -> impl 
             }
             .into_any();
         }
+        let distribution = created.with(|value| {
+            value
+                .as_ref()
+                .filter(|event| {
+                    !event.local_play && teams.iter().any(|team| team.team_login_key.is_some())
+                })
+                .map(|event| view! {<crate::invites::Distribution id=event.event_id.clone()/>})
+        });
         let access = teams.clone();
         let details = view! {
             <More title=t.at("event_create.access_details")>
@@ -1039,6 +1047,7 @@ fn Created(created: RwSignal<Option<Event>>, automatic: RwSignal<bool>) -> impl 
             } else {
                 view! { <Button kind=Kind::Primary busy=copying press=copy.clone()>{t.at(text)}</Button> }.into_any()
             }}
+            {distribution}
             {details}
         }.into_any()
     };
