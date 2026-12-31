@@ -17,6 +17,8 @@ pub struct Config {
     pub keys: bool,
     /// Teams can connect clouds other than AWS.
     pub other_clouds: bool,
+    /// Only the local executable offers information about available updates.
+    pub update_check: bool,
 }
 
 #[derive(Deserialize)]
@@ -40,6 +42,8 @@ struct Runtime {
     keys: Option<bool>,
     #[serde(default)]
     other_clouds: bool,
+    #[serde(default)]
+    update_check: bool,
 }
 
 /// `https://play.example`, with nothing behind it.
@@ -78,6 +82,7 @@ impl Config {
             organizations: runtime.organizations,
             keys: !runtime.organizations || runtime.keys != Some(false),
             other_clouds: runtime.other_clouds,
+            update_check: runtime.update_check && !runtime.organizations && !runtime.in_page,
             local_play,
         })
     }
@@ -131,6 +136,12 @@ mod tests {
         let config = read(json!({})).expect("config");
         assert!(config.keys && !config.organizations && !config.other_clouds);
         assert_eq!(config.region, None);
+        assert!(!config.update_check);
+        assert!(
+            read(json!({ "updateCheck": true }))
+                .expect("config")
+                .update_check
+        );
         let invite = "http://127.0.0.1:4320/login#invite=a%2Bb";
         assert_eq!(config.invite("a+b"), invite);
         for wrong in [

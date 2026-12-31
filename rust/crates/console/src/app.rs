@@ -1,10 +1,12 @@
 //! Which screen is shown, and the frame around it.
 
 use leptos::prelude::*;
+use serde::Deserialize;
 use tenkacloud_ui::browser;
 use tenkacloud_ui::cloudscape::svg;
+use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
-use tenkacloud_ui::parts::{Button, Menu, Notice, Title};
+use tenkacloud_ui::parts::{Button, Menu, Notice, Title, Tone};
 use tenkacloud_ui::router::{Redirect, Router, use_router};
 use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
 use tenkacloud_ui::time::now;
@@ -171,6 +173,63 @@ fn Unavailable() -> impl IntoView {
     }
 }
 
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AvailableUpdate {
+    installed: String,
+    available: String,
+    homebrew: bool,
+}
+
+#[component]
+fn UpdateMessage(notice: AvailableUpdate) -> impl IntoView {
+    let t = use_t();
+    let release = format!(
+        "https://github.com/susumutomita/TenkaCloud/releases/tag/{}",
+        notice.available
+    );
+    view! {
+        <Notice tone=Tone::Info>
+            <p>{move || t.fill("update.available", [
+                ("installed", notice.installed.clone()),
+                ("available", notice.available.clone()),
+            ])}</p>
+            <p>{t.at("update.after_event")}</p>
+            {if notice.homebrew {
+                view! { <p><code>"brew update && brew upgrade tenkacloud"</code></p> }.into_any()
+            } else {
+                view! {
+                    <p><a href=release
+                        target="_blank" rel="noopener noreferrer">{t.at("update.release")}</a></p>
+                }.into_any()
+            }}
+        </Notice>
+    }
+}
+
+#[component]
+fn UpdateBanner() -> impl IntoView {
+    let console = use_console();
+    let notice = RwSignal::new(None::<AvailableUpdate>);
+    if console.config().update_check {
+        Effect::new(move |_| {
+            leptos::task::spawn_local(async move {
+                if let Ok(Some(update)) = console
+                    .send::<Option<AvailableUpdate>>(Call::get("host/update-notice"))
+                    .await
+                {
+                    notice.try_set(Some(update));
+                }
+            });
+        });
+    }
+    move || {
+        notice
+            .get()
+            .map(|notice| view! { <UpdateMessage notice=notice /> })
+    }
+}
+
 #[component]
 fn Inside() -> impl IntoView {
     let t = use_t();
@@ -222,6 +281,7 @@ fn Inside() -> impl IntoView {
                 }
             }
         >
+            <UpdateBanner />
             {move || {
                 renewed.track();
                 match shown.get() {
@@ -270,6 +330,27 @@ mod tests {
 
     use super::*;
     use crate::testing::{screen, screen_of};
+
+    #[test]
+    fn update_notice_explains_how_to_update_without_restarting() {
+        screen(|_| {
+            let notice = |homebrew| AvailableUpdate {
+                installed: "v3.2.0".into(),
+                available: "v3.3.0".into(),
+                homebrew,
+            };
+            let brew = view! { <UpdateMessage notice=notice(true) /> }
+                .into_view()
+                .to_html();
+            assert!(brew.contains("v3.2.0") && brew.contains("v3.3.0"));
+            assert!(brew.contains("brew upgrade tenkacloud"));
+            let download = view! { <UpdateMessage notice=notice(false) /> }
+                .into_view()
+                .to_html();
+            assert!(download.contains("github.com/susumutomita/TenkaCloud/releases/tag/v3.3.0"));
+            assert!(!download.contains("brew upgrade tenkacloud"));
+        });
+    }
 
     #[test]
     fn the_texts_are_complete() {

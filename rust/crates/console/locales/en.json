@@ -1,4 +1,9 @@
 {
+  "update": {
+    "available": "TenkaCloud {available} is available. You are running {installed}.",
+    "after_event": "When no one is playing, stop TenkaCloud, update it, then start it again.",
+    "release": "Open the release downloads"
+  },
   "preview": {
     "cleanup_failed": "Cleanup is incomplete. Check the event before trying again.",
     "preparing": "Preparing your challenge…",

@@ -1,4 +1,9 @@
 {
+  "update": {
+    "available": "TenkaCloud {available} が利用できます。現在のバージョンは {installed} です。",
+    "after_event": "誰も遊んでいないときに TenkaCloud を止め、更新してから、もう一度起動してください。",
+    "release": "リリースのダウンロードを開く"
+  },
   "preview": {
     "cleanup_failed": "片づけが完了していません。大会の状態を確認してください。",
     "preparing": "問題を準備しています…",

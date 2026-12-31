@@ -103,6 +103,16 @@ four executables. The checks of that pull request install and start each of them
 The release workflow does not do this itself: it would need a key that can write to the other repository, and
 whoever got hold of that key could change what `brew install` runs on other people's computers.
 
+### Update notices
+
+When a released executable starts locally, it checks for a newer stable version in the background.
+Homebrew installations check the official tap; direct downloads check GitHub Releases for a binary
+for this platform. The notice appears in the terminal and in the signed-in organizer console, not
+for participants. It never downloads an executable, updates the installation, or restarts a host.
+
+An unreachable source does not hold up startup. To disable the public version lookup, set
+`TENKACLOUD_NO_UPDATE_CHECK=1` when starting the host.
+
 ## Crates
 
 | Crate | Responsibility |

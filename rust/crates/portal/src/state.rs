@@ -73,7 +73,7 @@ fn restore(kept: Option<&str>, now: i64) -> (Option<Session>, bool) {
 }
 
 impl Session {
-    fn keep(&self) {
+    fn keep(&self, storage: Kept) {
         // A cookie outlives the page by itself, and the server knows whose it is.
         let Token::Key(token) = &self.token else {
             return;
@@ -87,7 +87,7 @@ impl Session {
             team_name_set_by_competitor: self.named,
         };
         if let Ok(text) = serde_json::to_string(&stored) {
-            Kept::Always.set(SESSION, &text);
+            storage.set(SESSION, &text);
         }
     }
 }
@@ -145,12 +145,13 @@ fn renew<T: PartialEq + Send + Sync + 'static>(signal: RwSignal<T>, value: T) {
 
 impl Portal {
     pub fn provide(config: Config) -> Self {
-        let kept = Kept::Always.get(SESSION);
+        let storage = Kept::for_host(config.in_page);
+        let kept = storage.get(SESSION);
         let (session, over) = restore(kept.as_deref(), now());
-        let old = Kept::Always.get(OLD_SESSION).is_some();
-        Kept::Always.remove(OLD_SESSION);
+        let old = storage.get(OLD_SESSION).is_some();
+        storage.remove(OLD_SESSION);
         if over {
-            Kept::Always.remove(SESSION);
+            storage.remove(SESSION);
         }
         let portal = Self {
             ready: RwSignal::new(!config.organizations || session.is_some()),
@@ -200,7 +201,7 @@ impl Portal {
             event_id: view.team.event_id.clone().unwrap_or_default(),
             expires_at,
         };
-        session.keep();
+        session.keep(Kept::for_host(self.config().in_page));
         self.view.set(Some(view));
         self.ended.set(false);
         self.session.set(Some(session));
@@ -301,7 +302,7 @@ impl Portal {
                 });
             }
         });
-        Kept::Always.remove(SESSION);
+        Kept::for_host(self.config().in_page).remove(SESSION);
         self.forget();
         self.member.set(None);
         self.ended.set(ended);
@@ -322,7 +323,7 @@ impl Portal {
             if let Some(session) = session {
                 session.team_name = view.team.team_name.clone();
                 session.named = view.team.team_name_set_by_competitor;
-                session.keep();
+                session.keep(Kept::for_host(self.config().in_page));
             }
         });
         renew(self.view, Some(view));

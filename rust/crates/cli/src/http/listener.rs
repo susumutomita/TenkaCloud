@@ -2,19 +2,23 @@
 //! listener has no participant routes, and binds loopback unless a TLS-terminating proxy
 //! publishes it at an advertised origin.
 
+use std::cell::RefCell;
 use std::net::IpAddr;
 use std::rc::Rc;
 
 use hyper::header;
 use hyper::{Method, Uri};
-use tenkacloud_core::api::ApiRequest;
+use tenkacloud_core::api::{ApiRequest, ApiResponse};
 use tenkacloud_core::domain::HostingDomain;
 use tenkacloud_core::engine::VpnAuthorizer;
 use tenkacloud_core::error::{Result, refuse};
 use tenkacloud_core::fail;
 use tenkacloud_core::front::{Answer, InvalidCredentials, Role, Route, Site, guessed_credential};
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 use url::Url;
+
+use crate::updates;
 
 use super::terminal::TerminalTransport;
 use super::transport::{Reply, Request, Server, error_reply, handler, json_reply, origin, reply};
@@ -61,6 +65,7 @@ struct Listener {
     domain: Rc<HostingDomain>,
     limiter: InvalidCredentials,
     terminals: TerminalTransport,
+    updates: RefCell<Option<watch::Receiver<updates::State>>>,
 }
 
 impl Listener {
@@ -68,12 +73,13 @@ impl Listener {
         let connection = &self.domain.settings.account_connection;
         let region = connection.as_ref().map(|connection| connection.region());
         let has_aws = self.domain.engine.has_aws();
-        json_reply(
-            200,
-            &self
-                .site
-                .configuration(has_aws, region, self.options.local_play),
-        )
+        let mut config = self
+            .site
+            .configuration(has_aws, region, self.options.local_play);
+        if self.updates.borrow().is_some() {
+            config["updateCheck"] = true.into();
+        }
+        json_reply(200, &config)
     }
 
     async fn handle(self: Rc<Self>, mut request: Request) -> Result<Reply> {
@@ -114,6 +120,21 @@ impl Listener {
         let call = async |mut api: ApiRequest| {
             api.external_evaluation_trusted = trusted;
             if self.site.role == Role::Admin {
+                if api.method == "GET" && api.path == "/host/update-notice" {
+                    let Some(mut state) = self.updates.borrow().clone() else {
+                        return Err(refuse(404, "Update checks are unavailable."));
+                    };
+                    // Apply exactly the same session and key policy as other organizer calls.
+                    self.domain
+                        .admin(ApiRequest {
+                            path: "/host/me".to_owned(),
+                            ..api
+                        })
+                        .await?;
+                    return Ok(ApiResponse::ok(serde_json::json!(
+                        updates::notice(&mut state).await
+                    )));
+                }
                 return self.domain.admin(api).await;
             }
             if let Some(vpn) = &self.options.vpn {
@@ -191,6 +212,7 @@ impl HttpHost {
             domain,
             limiter: InvalidCredentials::default(),
             terminals,
+            updates: RefCell::default(),
         });
         let serving = Rc::clone(&listener);
         let server = Server::start(
@@ -215,6 +237,12 @@ impl HttpHost {
             listener,
             server,
         })
+    }
+
+    pub(crate) fn check_update(&self, release: &'static str) {
+        if self.listener.options.role == Role::Admin {
+            *self.listener.updates.borrow_mut() = updates::start(release);
+        }
     }
 
     pub async fn close(&self) -> Result<()> {
