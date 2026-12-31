@@ -156,7 +156,7 @@ jobs:
           # Keep the tested configuration, compressed layers and manifest together for publication.
           skopeo copy --dest-compress "docker-daemon:$image" "dir:$RUNNER_TEMP/image"
           manifest="$RUNNER_TEMP/image/manifest.json"
-          test "$(jq -r .config.digest "$manifest")" = "$image"
+          skopeo copy "dir:$RUNNER_TEMP/image" docker-daemon:tenkacloud:rehearsal
           digest="$(skopeo manifest-digest "$manifest")"
           echo "digest=${digest#sha256:}" >> "$GITHUB_OUTPUT"
           echo "Linux x64 image for $TENKACLOUD_RELEASE: $digest" >> "$GITHUB_STEP_SUMMARY"
@@ -181,7 +181,7 @@ jobs:
           export TENKACLOUD_SERVICE_KEY
           container="$(docker run -d --network host -e TENKACLOUD_BIND=127.0.0.1 \
             -e TURSO_DATABASE_URL -e TENKACLOUD_SERVICE_KEY \
-            -v "$PWD/rust/fixtures:/fixtures:ro" "$image" \
+            -v "$PWD/rust/fixtures:/fixtures:ro" tenkacloud:rehearsal \
             --admin-origin "$admin" --participant-origin "$participant" --catalog /fixtures/samples.json)"
           trap 'docker rm -fv "$container"; kill "$server"' EXIT
           for address in "$admin" "$participant"; do
@@ -232,6 +232,8 @@ jobs:
     needs: [checks, build, page]
     if: inputs.publish
     environment: release
+    outputs:
+      digest: ${{ steps.registry.outputs.digest }}
     concurrency: release-${{ inputs.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -258,17 +260,8 @@ jobs:
           rm -- *.sha256
           sha256sum --check SHA256SUMS
           [ "$(wc -l < SHA256SUMS)" -eq 5 ]
-      # When this job is run again, the tag may be there. It is used only if it names this commit.
-      - name: Tag the commit
-        run: |
-          tagged="$(git ls-remote "$GITHUB_SERVER_URL/$GH_REPO" "refs/tags/$VERSION")"
-          if [ -z "$tagged" ]; then
-            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA"
-          elif [ "${tagged%%[[:space:]]*}" != "$GITHUB_SHA" ]; then
-            echo "The tag $VERSION names another commit than $GITHUB_SHA: $tagged" >&2
-            exit 1
-          fi
-      - name: Send the tested image unless this version already has the same digest
+      - name: Check the version on GHCR before tagging
+        id: registry
         shell: bash
         run: |
           repository="${GH_REPO,,}"
@@ -291,26 +284,59 @@ jobs:
               fi
               ;;
             404)
-              jq -e 'any(.errors[]; .code == "MANIFEST_UNKNOWN" or .code == "NAME_UNKNOWN")' remote
-              auth="$RUNNER_TEMP/ghcr.json"
-              trap 'rm -f "$auth"' EXIT
-              printf '%s' "$GH_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
-              skopeo copy --authfile "$auth" --preserve-digests dir:image "docker://$target"
+              jq -e '.errors | length > 0 and all(.[]; .code == "MANIFEST_UNKNOWN" or .code == "NAME_UNKNOWN")' remote
+              echo "send=true" >> "$GITHUB_OUTPUT"
               ;;
             *) echo "Cannot check $target (HTTP $status)." >&2; exit 1 ;;
           esac
           echo "$target: $digest" >> "$GITHUB_STEP_SUMMARY"
-      - name: Pull the same version without signing in
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # When this job is run again, the tag may be there. It is used only if it names this commit.
+      - name: Tag the commit
+        run: |
+          tagged="$(git ls-remote "$GITHUB_SERVER_URL/$GH_REPO" "refs/tags/$VERSION")"
+          if [ -z "$tagged" ]; then
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA"
+          elif [ "${tagged%%[[:space:]]*}" != "$GITHUB_SHA" ]; then
+            echo "The tag $VERSION names another commit than $GITHUB_SHA: $tagged" >&2
+            exit 1
+          fi
+      - name: Send the tested image
+        if: steps.registry.outputs.send == 'true'
+        shell: bash
         run: |
           target="ghcr.io/${GH_REPO,,}:$VERSION"
-          skopeo copy --src-no-creds --preserve-digests "docker://$target" dir:anonymous || {
-            echo "Cannot pull $target without signing in. For the first release see Releases in rust/README.md." >&2
-            exit 1
-          }
-          cmp image/manifest.json anonymous/manifest.json
+          auth="$RUNNER_TEMP/ghcr.json"
+          trap 'rm -f "$auth"' EXIT
+          printf '%s' "$GH_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          skopeo copy --authfile "$auth" --preserve-digests dir:image "docker://$target"
       # It becomes public only when every file is uploaded.
       - name: Publish the release
         run: |
           previous="$(gh release view --json tagName --jq .tagName)"
           gh release create "$VERSION" --verify-tag --title "$VERSION" \
             --generate-notes --notes-start-tag "$previous" release/*
+
+  # A private package or a temporary outage must not hold up the executable release.
+  anonymous:
+    needs: publish
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ inputs.version }}
+      EXPECTED: ${{ needs.publish.outputs.digest }}
+    steps:
+      - name: Pull the same version without signing in
+        run: |
+          target="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          skopeo copy --src-no-creds --preserve-digests "docker://$target" dir:anonymous || {
+            echo "Cannot pull $target without signing in. For the first release see Releases in rust/README.md." >&2
+            exit 1
+          }
+          actual="$(skopeo manifest-digest anonymous/manifest.json)"
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo "$target has $actual, expected $EXPECTED." >&2
+            exit 1
+          fi
+          echo "$target is public at $actual" >> "$GITHUB_STEP_SUMMARY"
