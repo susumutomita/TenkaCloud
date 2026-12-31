@@ -188,6 +188,27 @@
     gap: 20px;
   }
 
+  .chip {
+    padding: 4px 12px;
+    font: inherit;
+    color: #0972d3;
+    background: transparent;
+    border: 1px solid #0972d3;
+    border-radius: 16px;
+    cursor: pointer;
+    &:hover {
+      box-shadow: inset 0 0 0 1px currentcolor;
+    }
+    &[aria-pressed="true"] {
+      color: #ffffff;
+      background: #0972d3;
+    }
+    &:focus-visible {
+      outline: 3px solid #0972d3;
+      outline-offset: 3px;
+    }
+  }
+
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
@@ -844,5 +865,122 @@
         padding: 0;
       }
     }
+  }
+}
+
+/* Local Play: keep the recommended challenge prominent, with secondary cards below. */
+.play-tabs {
+  display: flex;
+  width: 100%;
+  justify-content: space-around;
+  align-items: center;
+}
+.play-tabs a {
+  font-weight: 700;
+  padding: 9px 12px;
+}
+.play-tabs a[aria-current="page"] {
+  border-bottom: 3px solid currentColor;
+}
+.play-list h1 {
+  line-height: 1.2;
+  margin-bottom: 16px;
+}
+/* Local and browser Play share the featured card and the compact header. */
+.play-list .play-hero {
+  min-width: 0;
+  padding: 22px;
+  border: 2px solid #0972d3;
+}
+.play-list .play-hero h3 {
+  font-size: 24px;
+  line-height: 1.25;
+}
+.play-list .play-hero h3 a {
+  font-size: inherit !important;
+  line-height: inherit !important;
+}
+.play-hero .catalog-tags {
+  min-width: 0;
+  max-width: 100%;
+}
+.play-hero .catalog-tags .row {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-block: 4px;
+}
+.play-hero .catalog-tags .chip {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 620px) {
+  .play-list .play-hero {
+    padding: 14px;
+  }
+  .play-list .play-hero h3 {
+    font-size: 21px;
+  }
+  .bar header:has(.play-location) > div > :first-child {
+    flex-shrink: 0;
+  }
+  .bar header:has(.play-location) a > span {
+    font-size: 16px !important;
+    white-space: nowrap;
+  }
+}
+.play-search .row > :first-child {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.filter-toggle {
+  display: none;
+}
+@media (max-width: 620px) {
+  .filter-toggle {
+    display: block;
+  }
+  .play-search .catalog-filters:not(.expanded) {
+    display: none;
+  }
+  .play-list .play-hero {
+    gap: 10px;
+  }
+}
+.play-location {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.play-location button[aria-haspopup="menu"]::before {
+  content: "";
+  background: #ffb852;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+}
+.play-location.ready button[aria-haspopup="menu"]::before {
+  background: #56d88a;
+}
+@media (max-width: 688px) {
+  .play-location button[aria-haspopup="menu"] {
+    font-size: 12px !important;
+    padding-inline: 4px !important;
+  }
+  .play-location button[aria-haspopup="menu"] :is(svg, span:has(> svg)) {
+    display: none !important;
+  }
+}
+@media (max-width: 465px) {
+  .shell > .bar header:has(.play-location) > div {
+    padding-inline: 8px !important;
+    padding-inline-start: 8px !important;
+    gap: 4px;
+  }
+  .shell > .bar header:has(.play-location) .tools-opener {
+    padding-inline: 6px;
+  }
+  .play-location button[aria-haspopup="menu"] {
+    gap: 2px;
   }
 }

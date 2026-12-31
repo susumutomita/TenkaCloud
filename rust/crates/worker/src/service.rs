@@ -313,6 +313,15 @@ impl Service {
                         .configuration(region.is_some(), region, self.deployment.local_play);
                 configuration["organizations"] = (!self.deployment.local_play).into();
                 configuration["inPage"] = self.deployment.local_play.into();
+                if !self.deployment.local_play
+                    && self
+                        .deployment
+                        .simulator
+                        .as_ref()
+                        .is_some_and(|sim| sim.browser_only)
+                {
+                    configuration["browserCatalog"] = true.into();
+                }
                 configuration["otherClouds"] = self.deployment.other_clouds.into();
                 configuration["keys"] = (!self.deployment.identity_required).into();
                 let practice = self.deployment.practice.as_ref().filter(|_| {

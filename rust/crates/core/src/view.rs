@@ -277,6 +277,30 @@ impl HostingDomain {
             gate["held"] = true.into();
         }
         result.insert("eventGate".into(), gate);
+        if context.event.local_play {
+            result.insert("localPlay".into(), true.into());
+            insert_some(
+                &mut result,
+                "localPlayEndsAt",
+                context.event.ends_at.clone(),
+            );
+            let battle = context
+                .event
+                .problems
+                .iter()
+                .any(crate::organizer::local_play_battle);
+            let finished = matches!(
+                context.event.status,
+                crate::model::EventStatus::Ended
+                    | crate::model::EventStatus::Teardown
+                    | crate::model::EventStatus::Archived
+            ) || crate::rules::local::solved_play(
+                context.team.completed_problems,
+                context.event.problems.len(),
+                battle,
+            );
+            result.insert("localPlayFinished".into(), finished.into());
+        }
         Ok(Value::Object(result))
     }
 

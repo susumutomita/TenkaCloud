@@ -254,6 +254,10 @@ async fn preview_declares_local_presentation_without_changing_authentication() {
             let config: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(config["localPlay"], preview);
             assert_eq!(config["inPage"], preview);
+            assert_eq!(config.get("browserCatalog").is_some(), !preview);
+            if !preview {
+                assert_eq!(config["browserCatalog"], true);
+            }
             assert_eq!(config["organizations"], !preview);
         }
         let mut organizer = Visitor {

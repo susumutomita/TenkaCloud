@@ -69,6 +69,9 @@ pub struct HostSettings {
     /// Whether no key opens anything: everybody signs in with an identity provider, and an
     /// organization without one is closed.
     pub identity_required: bool,
+    /// Set by native hosting when both listeners belong to this computer and no public
+    /// or appliance exposure is configured. Shared hosts never enable this operation.
+    pub local_play: bool,
     /// What this organization offers to everybody, if it only holds practice.
     pub practice: Option<Practice>,
 }
@@ -85,6 +88,7 @@ impl HostSettings {
             other_clouds: None,
             tenant: None,
             identity_required: false,
+            local_play: false,
             practice: None,
         }
     }
@@ -397,7 +401,7 @@ impl HostingDomain {
             _ => {}
         }
         // Times can be postponed while others still wait for their environments.
-        if !(self.shared() && *parts == ["schedule"]) {
+        if !(self.shared() && *parts == ["schedule"] || *parts == ["local-play", "end"]) {
             self.assert_idle(&event.event_id)?;
         }
         let body = || object(request.body.as_ref());
@@ -410,6 +414,8 @@ impl HostingDomain {
             ("DELETE", ["progression-gate"]) => self
                 .store
                 .transaction(|| answered(self.configure_gate(event, None, true)?)),
+            ("POST", ["local-play", "extend"]) => self.extend_local_play(event),
+            ("POST", ["local-play", "end"]) => self.end_local_play(event),
             ("PATCH", ["schedule"]) => self
                 .store
                 .transaction(|| answered(self.schedule_event(event, body()?)?)),

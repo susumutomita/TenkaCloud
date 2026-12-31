@@ -94,7 +94,7 @@ impl Host {
         arguments.extend(["--catalog".as_ref(), catalog.as_os_str()]);
         let began = Instant::now();
         let mut terminal = Terminal::open(setup, &arguments, &[])?;
-        terminal.wait_for("Ctrl+C or tenkacloud down").await?;
+        terminal.wait_for("State: ").await?;
         let site = Site::enter(
             terminal.after("Host console: ")?,
             terminal.after("Participant portal: ")?,

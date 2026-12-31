@@ -265,6 +265,257 @@
         "description": "Local key mode only. Copy idToken to Authorize. Do not use a team key here. Credentials stay in this page's memory; refresh clears authorization."
       }
     },
+    "/host/local-play": {
+      "get": {
+        "operationId": "localPlayAttempts",
+        "summary": "Read server-owned local challenge attempts without revealing team keys",
+        "description": "Available only on a native loopback-only host. Ordinary tournament events are excluded. Requires an organizer read session.",
+        "responses": {
+          "200": {
+            "description": "Local Play attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["attempts"],
+                  "properties": {
+                    "attempts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "eventId",
+                          "problemId",
+                          "name",
+                          "createdAt",
+                          "phase",
+                          "active",
+                          "solved",
+                          "score"
+                        ],
+                        "properties": {
+                          "eventId": {
+                            "type": "string"
+                          },
+                          "problemId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "phase": {
+                            "type": "string",
+                            "enum": [
+                              "preparing",
+                              "playing",
+                              "solved",
+                              "cleaning",
+                              "ended",
+                              "failed",
+                              "cleanup_failed",
+                              "interrupted"
+                            ]
+                          },
+                          "endedByPlayer": {
+                            "type": "boolean"
+                          },
+                          "dockerUnreachable": {
+                            "type": "boolean",
+                            "description": "True when the playing challenge currently cannot reach Docker. Its session remains active."
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "solved": {
+                            "type": "boolean"
+                          },
+                          "score": {
+                            "type": "number"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "endsAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "401": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "403": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "404": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "409": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "422": {
+            "description": "Request rejected; JSON error, kind and message."
+          }
+        }
+      },
+      "post": {
+        "operationId": "beginLocalPlay",
+        "summary": "Start a single challenge on this computer",
+        "description": "Accepts one challenge ID. The host marks the created event and prepares and starts the lab independently of the browser. One active attempt per host. Requires organizer run-events and reveal-team-keys permission.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["problemId"],
+                "additionalProperties": false,
+                "properties": {
+                  "problemId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created marked event; host will prepare it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "401": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "403": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "404": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "409": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "422": {
+            "description": "Request rejected; JSON error, kind and message."
+          }
+        }
+      }
+    },
+    "/events/{eventId}/local-play/extend": {
+      "post": {
+        "operationId": "extendLocalPlay",
+        "summary": "Add 30 minutes to a running local challenge",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Changed end; cleanup deadline is updated atomically.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "401": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "403": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "404": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "409": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "422": {
+            "description": "Request rejected; JSON error, kind and message."
+          }
+        }
+      }
+    },
+    "/events/{eventId}/local-play/end": {
+      "post": {
+        "operationId": "endLocalPlay",
+        "summary": "End and remove a marked local challenge",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Cleanup accepted; scores remain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "401": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "403": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "404": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "409": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "422": {
+            "description": "Request rejected; JSON error, kind and message."
+          }
+        }
+      }
+    },
     "/host/catalog": {
       "get": {
         "operationId": "hostCatalog",
@@ -300,7 +551,7 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "An imported application problem (--application) is not in the bundled catalog, so its item also carries metadata: the public part of its metadata.json."
+        "description": "Only items can be selected. On a local host each leftOut entry may include details with the same problemId, name, runtime, metadata and content as a display item. An imported application problem (--application) is not in the bundled catalog, so its item also carries metadata: the public part of its metadata.json."
       }
     },
     "/events": {

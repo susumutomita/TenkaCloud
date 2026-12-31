@@ -106,6 +106,111 @@ pub(crate) fn assert_order(event: &HostedEvent, body: &Map<String, Value>, now: 
 }
 
 impl HostingDomain {
+    /// Native hosting checks only its explicitly marked Play records, never ordinary events.
+    /// Preparing and removing environments reuse the existing durable schedule operations.
+    pub fn local_play_tick(&self) -> Result<()> {
+        if self.shared() || !self.settings.local_play {
+            return Ok(());
+        }
+        for record in self.store.events()? {
+            if !record.local_play || record.status == EventStatus::Archived {
+                continue;
+            }
+            let mut event = self.current_event(&record.event_id)?;
+            // A failure before the clock starts must not strand a partially prepared lab.
+            if matches!(
+                event.status,
+                EventStatus::Draft | EventStatus::Deploying | EventStatus::Ready
+            ) && self.event_work(&event.event_id)?.is_none()
+            {
+                let jobs = self.store.event_jobs(&event.event_id)?;
+                let failure = event
+                    .schedule_error
+                    .as_ref()
+                    .filter(|error| error.operation == "deploy")
+                    .map(|error| error.message.clone())
+                    .or_else(|| {
+                        jobs.iter()
+                            .find(|job| {
+                                // A failed resume must keep its existing environment and score.
+                                job.status == JobStatus::Failed
+                                    && (event.status != EventStatus::Ready
+                                        || (job.runtime_ports.is_some()
+                                            && job.deployed_at.is_none()))
+                            })
+                            .map(|job| {
+                                job.error.clone().unwrap_or_else(|| {
+                                    "The challenge could not be prepared.".into()
+                                })
+                            })
+                    });
+                if let Some(message) = failure {
+                    let now = iso(self.now());
+                    event.schedule_error = Some(ScheduleError {
+                        operation: "play_prepare".into(),
+                        since: now.clone(),
+                        message,
+                        tried_at: None,
+                    });
+                    event.teardown_at = Some(now);
+                    self.save_event(&mut event)?;
+                    self.teardown_event(&mut event)?;
+                }
+            }
+            if event.starts_at.is_none()
+                && due(event.teardown_at.as_ref(), self.now()) == Some(true)
+                && matches!(
+                    event.status,
+                    EventStatus::Draft | EventStatus::Deploying | EventStatus::Ready
+                )
+            {
+                if self.event_work(&event.event_id)?.is_some() {
+                    continue;
+                }
+                self.teardown_event(&mut event)?;
+            }
+            if event.status == EventStatus::Ready && event.starts_at.is_none() {
+                self.store.transaction(|| {
+                    self.schedule_event(
+                        &mut event,
+                        &crate::object!({
+                            "startNow":true, "durationMinutes":30,
+                        }),
+                    )?;
+                    event.teardown_at = event.ends_at.clone();
+                    self.save_event(&mut event)
+                })?;
+            }
+            if event.status == EventStatus::Ready {
+                let teams = self.store.teams(&event.event_id)?;
+                let battle = event
+                    .problems
+                    .iter()
+                    .any(crate::organizer::local_play_battle);
+                if teams.first().is_some_and(|team| {
+                    crate::rules::local::solved_play(
+                        team.completed_problems,
+                        event.problems.len(),
+                        battle,
+                    )
+                }) {
+                    self.store.transaction(|| {
+                        event.teardown_at = Some(iso(self.now()));
+                        self.save_event(&mut event)
+                    })?;
+                }
+            }
+            self.keep_schedule(&mut event, &mut Next::default())?;
+            if event.status == EventStatus::Teardown
+                && self.teardown_status(&event.event_id)? == "complete"
+            {
+                self.store
+                    .transaction(|| self.archive_event(&mut event, None))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Decides, once its time has come, whether an event starts for everybody or for nobody.
     pub(crate) fn decide_start(&self, event: &mut HostedEvent) -> Result<()> {
         let now = self.now();
@@ -186,13 +291,22 @@ impl HostingDomain {
     /// and tried again until it is gone.
     fn finish_removal(&self, event: &mut HostedEvent) -> Result<()> {
         let jobs = self.store.event_jobs(&event.event_id)?;
-        if jobs.iter().any(|job| self.changing(job)) {
+        if self.event_work(&event.event_id)?.is_some() || jobs.iter().any(|job| self.changing(job))
+        {
             return Ok(());
         }
         let left = jobs.iter().filter(|job| job.status != JobStatus::Deleted);
         let left = left.count();
         if left == 0 {
-            event.schedule_error = None;
+            // Keep the preparation failure visible after the incomplete lab has been removed.
+            if !(event.local_play
+                && event
+                    .schedule_error
+                    .as_ref()
+                    .is_some_and(|error| error.operation == "play_prepare"))
+            {
+                event.schedule_error = None;
+            }
             return self.save_event(event);
         }
         let now = self.now();
@@ -224,8 +338,12 @@ impl HostingDomain {
             match done {
                 Ok(()) => {
                     event.schedule_error = None;
-                    let action = format!("event.{operation}");
-                    self.audit("schedule", &action, event_id, None)?;
+                    // Host audit records belong to shared hosting. Local Play uses the
+                    // durable event and job records, as do other native organizer operations.
+                    if self.shared() {
+                        let action = format!("event.{operation}");
+                        self.audit("schedule", &action, event_id, None)?;
+                    }
                 }
                 Err(error) => {
                     // Anything but a refusal is a failure of the host, whose log says more.

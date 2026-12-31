@@ -458,6 +458,8 @@ fn every_problem_that_can_be_scored_is_offered() {
         let offer = stack_offer(&[snapshot()], stage.hosting.features())?;
         let left_out = |id: &str, lacks: &str, reason: &str| LeftOut {
             problem_id: id.into(),
+            name: None,
+            english_name: None,
             lacks: lacks.into(),
             reason: reason.into(),
         };
