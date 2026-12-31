@@ -4,7 +4,6 @@ use leptos::prelude::*;
 use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{Button, Empty, Kind, Loading, Pairs, Panel, Title};
-use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::use_router;
 use tenkacloud_ui::time::{local, now};
 
@@ -96,13 +95,14 @@ fn Score() -> impl IntoView {
             let board = board.as_ref()?;
             Some(format!("{} / {}", board.mine()?.rank, board.entries.len()))
         });
-        let sum: Points = view.problems.iter().map(|problem| problem.score).sum();
+        let total = view.total_score;
+        let tone = if total < 0 { "bad" } else { "good" };
         let solved = view.problems.iter().filter(|problem| problem.solved());
         let big = |tone: &str, text: String| {
             view! { <div class=format!("big {tone}")>{text}</div> }.into_any()
         };
         let items = vec![
-            (t.text("home.score_total"), big("good", format!("{sum} pt"))),
+            (t.text("home.score_total"), big(tone, format!("{total} pt"))),
             (
                 t.text("home.rank_label"),
                 big("info", rank.unwrap_or("—".into())),
@@ -244,10 +244,14 @@ mod tests {
             problem("a", json!({ "score": 30 })),
             problem("b", json!({})),
         ];
-        screen(json!({ "problems": problems }), |shown| {
+        screen(json!({ "totalScore": 30, "problems": problems }), |shown| {
             shown.portal.board.set(Some(board(json!({}))));
             let html = view! { <Home /> }.to_html();
             assert!(html.contains("30 pt") && html.contains("2 / 2"), "{html}");
+        });
+        screen(json!({ "totalScore": -50, "problems": problems }), |_| {
+            let html = view! { <Score /> }.to_html();
+            assert!(html.contains(r#"class="big bad">-50 pt"#), "{html}");
         });
         screen(json!({}), |shown| {
             let html = view! { <Home /> }.to_html();

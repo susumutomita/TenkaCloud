@@ -91,5 +91,28 @@
     "col_team": "チーム",
     "col_total": "変動後の合計",
     "held": "1 つの問題の得点は、決められた下限 (ふつうは 0 pt) より下がりません。そのため、変動を足した値と合計が合わないことがあります。"
+  },
+  "card": {
+    "tag_active_aria": "タグ {tag} の絞り込みを解除",
+    "tag_inactive_aria": "タグ {tag} で絞り込む",
+    "tags_header": "タグ",
+    "difficulty_label": "難易度",
+    "search_placeholder": "問題名 / ID / 説明 / タグから検索",
+    "clear_filter": "絞り込み解除",
+    "badge_duration": "想定時間: {duration}",
+    "difficulty_placeholder": "難易度を選択",
+    "tag_placeholder_or": "テーマ・タグを選択 (いずれか含む)",
+    "badge_difficulty": "難易度: {label}",
+    "play": "この問題で遊ぶ",
+    "all_filter": "すべて",
+    "filters": "ほかの条件",
+    "tag_match_or_button": "タグ結合: OR (いずれか含む)",
+    "battle": "Battle",
+    "solved": "解いた",
+    "search": "問題を検索",
+    "theme_label": "テーマ・タグ",
+    "tag_match_and_button": "タグ結合: AND (全て含む)",
+    "tag_facet_count": "{count} 件",
+    "tag_placeholder_and": "テーマ・タグを選択 (全て含む)"
   }
 }

@@ -163,6 +163,30 @@ impl HostingDomain {
         let team = &identity.team;
         let event_id = &team.event_id;
         let method = request.method.as_str();
+        if method == "POST"
+            && matches!(
+                request.path.as_str(),
+                "/portal/me/local-play/extend" | "/portal/me/local-play/end"
+            )
+        {
+            if identity.read_only {
+                bail!(403, "A read-only session cannot change local Play.");
+            }
+            return self
+                .serial(event_id, async {
+                    // The current participant owns exactly this server-marked single-player attempt.
+                    // No organizer credential or caller-supplied event identifier is used.
+                    let team = self.store.authenticate_team(&request.token)?;
+                    let mut event = self.current_event(&team.event_id)?;
+                    self.require_local_play(&event)?;
+                    if request.path.ends_with("/extend") {
+                        self.extend_local_play(&mut event)
+                    } else {
+                        self.end_local_play(&mut event)
+                    }
+                })
+                .await;
+        }
         if request.path.starts_with(DIVISION_PATH) {
             return self.division_route(identity, request);
         }

@@ -65,19 +65,26 @@ pub fn targets(definition: &Definition) -> Result<Vec<Target>> {
 
 /// The providers a problem needs a connection to, each once.
 pub fn providers(definition: &Definition) -> Result<Vec<String>> {
-    let mut providers = Vec::new();
     match definition_kind(definition)? {
-        DefinitionKind::Cloudformation => providers.push(AMAZON.to_owned()),
-        DefinitionKind::Cloud => {
-            for target in targets(definition)? {
-                if !providers.contains(&target.provider) {
-                    providers.push(target.provider);
-                }
-            }
-        }
-        _ => {}
+        DefinitionKind::Cloudformation => Ok(vec![AMAZON.to_owned()]),
+        DefinitionKind::Cloud => Ok(distinct_providers(
+            targets(definition)?
+                .into_iter()
+                .map(|target| target.provider),
+        )),
+        _ => Ok(Vec::new()),
     }
-    Ok(providers)
+}
+
+/// Keep the author's order for both pinned and not-yet-deployable targets.
+pub fn distinct_providers(targets: impl Iterator<Item = String>) -> Vec<String> {
+    let mut providers = Vec::new();
+    for provider in targets {
+        if !providers.contains(&provider) {
+            providers.push(provider);
+        }
+    }
+    providers
 }
 
 /// How many targets have to exist before each of them, by its id. The first ones have none.

@@ -91,5 +91,28 @@
     "col_team": "Team",
     "col_total": "Total after it",
     "held": "A problem never gives less than its lowest score, usually 0 pt. This is why the total can be higher than all changes together."
+  },
+  "card": {
+    "tag_active_aria": "Remove tag {tag} from filter",
+    "tag_inactive_aria": "Filter by tag {tag}",
+    "tags_header": "Tags",
+    "difficulty_label": "Difficulty",
+    "search_placeholder": "Search by name / ID / description / tags",
+    "clear_filter": "Clear filters",
+    "badge_duration": "Estimated: {duration}",
+    "difficulty_placeholder": "Select difficulty",
+    "tag_placeholder_or": "Select themes and tags (match any)",
+    "badge_difficulty": "Difficulty: {label}",
+    "play": "Play",
+    "all_filter": "All",
+    "filters": "More filters",
+    "tag_match_or_button": "Tag mode: OR (match any)",
+    "battle": "Battle",
+    "solved": "Solved",
+    "search": "Search challenges",
+    "theme_label": "Themes and tags",
+    "tag_match_and_button": "Tag mode: AND (match all)",
+    "tag_facet_count": "{count} items",
+    "tag_placeholder_and": "Select themes and tags (match all)"
   }
 }

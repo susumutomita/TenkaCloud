@@ -176,8 +176,6 @@ fn add_scoring(definition: &mut Map<String, Value>, metadata: &Map<String, Value
         Some(kind) => fail!("its scoring ({kind}) is not supported"),
         None => fail!("it declares no scoring"),
     }
-    // Wrong answers never take away what another problem earned.
-    definition.insert("scoreFloor".into(), 0.into());
     Ok(())
 }
 

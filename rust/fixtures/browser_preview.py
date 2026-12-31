@@ -33,9 +33,22 @@ def play(context, url, lang, errors):
     assert note.evaluate("e => e.scrollWidth <= e.clientWidth")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     solo = organizer.locator("article").filter(has_text="Hello World").get_by_role(
-        "button", name="この問題で遊ぶ" if lang == "ja" else "Play this problem",
+        "button", name="この問題で遊ぶ" if lang == "ja" else "Play", exact=True,
     )
     solo.wait_for()
+    tabs = organizer.locator(".play-tabs")
+    expect(tabs).to_be_visible()
+    expect(tabs.get_by_role("link", name="遊ぶ" if lang == "ja" else "Play", exact=True)).to_be_visible()
+    hero = organizer.locator("article.play-hero")
+    expect(hero.get_by_role("link", name=re.compile(r"^Hello World"))).to_be_visible()
+    expect(hero.locator("p").first).to_have_text(re.compile(r".{10,}"))
+    expect(hero.locator(".catalog-tags button").first).to_be_visible()
+    search = organizer.locator(".play-search").get_by_role("searchbox")
+    expect(search).to_be_visible()
+    search.fill("no-match-in-preview")
+    expect(organizer.locator("article")).to_have_count(0)
+    search.fill("")
+    expect(hero).to_be_visible()
     expect(page.get_by_role("tab").nth(1)).to_have_attribute("aria-selected", "true")
     assert not organizer.get_by_text(re.compile(r"Show archived|アーカイブ済み")).count()
     solo.click()
@@ -60,6 +73,8 @@ def clean(tab, lang):
     solo.wait_for()
     assert not page.evaluate("localStorage.getItem('TenkaCloud.practice.hello-world')")
     print(lang, "Hello World, 100 points, cleaned up")
+    tabs = organizer.locator(".play-tabs")
+    tabs.get_by_role("link", name="大会を開く" if lang == "ja" else "Host an event", exact=True).click()
     organizer.get_by_text(re.compile(r"Show archived \(1\)|アーカイブ済み \(1\)")).wait_for()
     assert not page.evaluate("sessionStorage.getItem('TenkaCloud.practice.hello-world')")
 

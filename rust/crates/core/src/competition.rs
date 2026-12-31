@@ -51,6 +51,7 @@ pub struct CompetitionParts {
 
 pub struct CompetitionEngine {
     parts: CompetitionParts,
+    omitted: HashMap<String, Value>,
     catalog: Rc<Vec<Problem>>,
 }
 
@@ -184,8 +185,15 @@ impl CompetitionEngine {
         }
         Ok(Self {
             catalog: Rc::new(catalog),
+            omitted: HashMap::new(),
             parts,
         })
+    }
+
+    /// Read-only descriptions never enter the set of problems that can be deployed.
+    pub fn with_omitted_details(mut self, details: HashMap<String, Value>) -> Self {
+        self.omitted = details;
+        self
     }
 
     fn aws(&self) -> Result<&dyn RuntimeEngine> {
@@ -254,11 +262,22 @@ impl CompetitionEngine {
 
 #[async_trait(?Send)]
 impl RuntimeEngine for CompetitionEngine {
+    /// Check a retained local container on Continue. Engines without Docker do not offer it.
+    async fn container_running(&self, job: &Job) -> Result<bool> {
+        self.docker().container_running(job).await
+    }
+    /// Report a live outage only for an active local container challenge.
+    async fn docker_unreachable(&self) -> bool {
+        self.docker().docker_unreachable().await
+    }
     fn catalog(&self) -> Rc<Vec<Problem>> {
         Rc::clone(&self.catalog)
     }
     fn catalog_warnings(&self) -> Vec<String> {
         self.parts.warnings.clone()
+    }
+    fn omitted_details(&self, id: &str) -> Option<&Value> {
+        self.omitted.get(id)
     }
     fn left_out(&self) -> Vec<LeftOut> {
         self.parts.left_out.clone()

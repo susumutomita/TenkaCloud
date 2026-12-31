@@ -207,7 +207,7 @@ async fn a_visitor_holds_an_event() {
     let page = parameter(&host, link["loginUrl"].as_str().unwrap()).await;
     let found = page.find("TC{").unwrap();
     let found = &page[found..=found + page[found..].find('}').unwrap()];
-    for (flag, total) in [("TC{wrong}", 0), (found, 95)] {
+    for (flag, total) in [("TC{wrong}", -5), (found, 95)] {
         let answer = json!({ "problemId": "sample-parameter", "flag": flag });
         let told = team.ask("POST", "portal/me/submit-flag", answer).await;
         assert_eq!(told["totalScore"], total, "{told}");
@@ -254,6 +254,10 @@ async fn preview_declares_local_presentation_without_changing_authentication() {
             let config: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(config["localPlay"], preview);
             assert_eq!(config["inPage"], preview);
+            assert_eq!(config.get("browserCatalog").is_some(), !preview);
+            if !preview {
+                assert_eq!(config["browserCatalog"], true);
+            }
             assert_eq!(config["organizations"], !preview);
         }
         let mut organizer = Visitor {

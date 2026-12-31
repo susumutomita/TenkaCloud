@@ -285,6 +285,26 @@ fn a_removal_that_failed_after_the_containers_were_gone_resumes_from_the_guard()
 }
 
 #[test]
+fn a_local_docker_outage_does_not_replace_the_running_job() {
+    run(async {
+        let f = Fixture::new();
+        let job = f.pending("alpha", Extra::default());
+        f.start(&job).await.0.unwrap();
+        let port = f.web_port(&job);
+        let retained = f.ledger.job("alpha");
+        assert!(f.engine.container_running(&retained).await.unwrap());
+        f.machine.stopped.set(true);
+        assert!(!f.engine.container_running(&retained).await.unwrap());
+        f.machine.stopped.set(false);
+        f.machine.fail("probe", crate::compose::DAEMON_UNAVAILABLE);
+        assert!(f.engine.docker_unreachable().await);
+        f.machine.succeed("probe");
+        assert!(!f.engine.docker_unreachable().await);
+        assert_eq!(f.web_port(&job), port);
+    });
+}
+
+#[test]
 fn a_lost_daemon_is_reported_as_itself() {
     run(async {
         let f = Fixture::new();

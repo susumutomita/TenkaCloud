@@ -25,7 +25,14 @@ fn written(text: Option<&String>) -> Option<&String> {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamView {
+    pub total_score: Points,
     pub team: Team,
+    #[serde(default)]
+    pub local_play: bool,
+    #[serde(default)]
+    pub local_play_finished: bool,
+    #[serde(default)]
+    pub local_play_ends_at: Option<String>,
     pub problems: Vec<Problem>,
     #[serde(default)]
     pub problem_catalog: Vec<Entry>,
@@ -476,6 +483,8 @@ pub struct Entry {
     pub difficulty: u64,
     #[serde(default)]
     pub short_description: String,
+    #[serde(default)]
+    pub estimated_duration: String,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]

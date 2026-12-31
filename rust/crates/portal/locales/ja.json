@@ -99,6 +99,7 @@
     "err_char": "使えない文字が含まれています。 英数字 / 半角スペース / _ / - / 日本語のみ使用できます。"
   },
   "quests": {
+    "place_local": "TenkaCloud の中",
     "header": "問題一覧",
     "header_description": "あなたのチームに用意された問題です。各カードから、アクセス先の URL を開けます。",
     "filter_all": "すべて",
@@ -142,7 +143,7 @@
     "locked_unlock_condition": "「{gateName}」を完了すると解放",
     "gate_start_here": "最初にここから",
     "gate_completion_bonus": "完了ボーナス +{points} pt",
-    "difficulty_label": "難易度: {label}"
+    "browser_header": "問題を選んで遊ぶ"
   },
   "notifications": {
     "header": "お知らせ",
@@ -170,7 +171,7 @@
   },
   "score_events": {
     "title": "スコアイベント",
-    "description": "自チームのスコア変動履歴 (新しい順 100 件まで)",
+    "description": "自チームの直近 100 件のスコア変動を古い順に表示します",
     "refresh_latest": "最新の履歴に更新",
     "auto_refresh_label": "{intervalSec} 秒ごとに自動更新",
     "cumulative_header": "累計スコアの推移",
@@ -337,7 +338,7 @@
     "ok_alert_body": "おめでとうございます。 合計スコアは {total} pt です。",
     "wrong_with_penalty_header": "不正解 ({delta} pt) — 累計 {total} pt",
     "wrong_header": "不正解",
-    "wrong_with_penalty_body": "これまで {count} 回 不正解です。 値を確認して再度提出してください。 ペナルティは不正解 1 回あたり {penalty} pt で、 累計スコアは 0 pt 未満になりません。",
+    "wrong_with_penalty_body": "これまでに {count} 回間違えました。不正解 1 回につき {penalty} pt 引かれます。値を確認して再度提出してください。",
     "wrong_body": "値を確認して再度提出してください。",
     "wrong_verifier_message": "検証からの理由: {message}",
     "already_scored_header": "提出済み",
@@ -579,8 +580,30 @@
     "over_body": "チームの得点は {score} pt です。これ以降の答えは採点されません。"
   },
   "play": {
+    "value": "見つけた値",
+    "check": "答え合わせ",
+    "lab_location": "環境の場所",
+    "lab_details": "環境の詳細",
+    "disconnected": "この PC で TenkaCloud が動いているか確認してください。",
+    "instructions": "詳しい手順を読む",
+    "runs_on": "動かす場所：この PC",
+    "connected": "利用できます",
+    "connection_settings": "動かす場所の設定",
+    "step_lab": "1. 環境を開く",
+    "step_answer": "2. 見つけた値を入れる",
+    "step_activity": "2. 問題に取り組む",
+    "open_lab": "環境を開く",
+    "details": "問題の詳細",
+    "remaining": "のこり",
+    "end": "終わる",
+    "extend": "30 分延ばす",
+    "ten_minutes": "のこり 10 分です",
+    "nav": "遊ぶ",
+    "host": "大会を開く",
+    "all_challenges": "すべての問題",
     "activity": "問題に取り組む",
     "failed": "問題のページを起動できませんでした。",
+    "resume_failed": "Docker で環境の状態を確認できませんでした。Docker が起動していることを確かめて「もう一度」を押してください。",
     "preparing": "問題を準備しています…",
     "timeout": "準備に時間がかかっています。",
     "retry": "もう一度",

@@ -434,6 +434,30 @@ impl HostingDomain {
                 || self.changing(&job)
                 || job.operation.is_some();
             if crate::rules::hosting::already_in_state(job.status, busy, start)? {
+                // A daemon restart can stop an owned container without notifying the host.
+                // A failed query must never be treated as permission to replace it.
+                if start
+                    && event.local_play
+                    && self.settings.local_play
+                    && !self.shared()
+                    && job.unit.is_some()
+                    && job.deployed_at.is_some()
+                    && !self.engine.container_running(&job).await?
+                {
+                    let current = self.store.authenticate_team(&request.token)?;
+                    if current.team_id != team.team_id || current.event_id != team.event_id {
+                        bail!(403, "Team ownership changed.");
+                    }
+                    let current_event = self.current_event(&event.event_id)?;
+                    self.require_local_play(&current_event)?;
+                    assert_playing(&current_event, self.now())?;
+                    self.assert_progress(&current, &problem_id)?;
+                    self.assert_idle(&event.event_id)?;
+                    if self.changing(&job) || self.store.job(&job.job_id)? != job {
+                        bail!(409, "The environment changed. Try again.");
+                    }
+                    return self.accept_demand(job, true);
+                }
                 return Ok(ApiResponse::ok(json!({
                     "jobId": job.job_id,
                     "containerSession": container_session(&job),

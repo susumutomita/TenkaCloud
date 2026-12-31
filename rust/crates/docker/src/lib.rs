@@ -25,7 +25,7 @@ mod workbench;
 mod writable;
 
 pub use compose::DockerCli;
-pub use definition::docker_catalog;
+pub use definition::{docker_catalog, unavailable_docker};
 pub use engine::{DockerHosting, DockerHostingEngine, Uncontained};
 pub use problem::{ContainerProblem, Scoring, judged_problem};
 pub use remains::{RuntimeDirectory, runtime_directories};

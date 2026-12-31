@@ -57,7 +57,10 @@ def run(browser, url, lang, width, problem, preview, screenshots):
         expect(page.get_by_role("tab").nth(1)).to_have_attribute(
             "aria-selected", "true", timeout=60000,
         )
-        organizer.get_by_role("button", name=re.compile("Create event|イベントを作成")).first.wait_for()
+        organizer.locator("article.play-hero").get_by_role(
+            "button", name="この問題で遊ぶ" if lang == "ja" else "Play", exact=True,
+        ).wait_for()
+        expect(organizer.get_by_role("link", name="遊ぶ" if lang == "ja" else "Play", exact=True)).to_be_visible()
     else:
         # The first interaction occurs only after the expected screen is visible.
         expect(page.get_by_role("tab").first).to_have_attribute("aria-selected", "true", timeout=60000)
@@ -74,8 +77,11 @@ def run(browser, url, lang, width, problem, preview, screenshots):
                 timeout=60000,
             )
         else:
-            participant.get_by_role("heading", name="問題一覧" if lang == "ja" else "Problems",
-                                    exact=True).wait_for(timeout=60000)
+            if preview:
+                heading = "問題一覧" if lang == "ja" else "Problems"
+            else:
+                heading = "問題を選んで遊ぶ" if lang == "ja" else "Pick a challenge and play"
+            participant.get_by_role("heading", name=heading, exact=True).wait_for(timeout=60000)
         if problem is not None and problem not in NAMES:
             expect(page.locator("#notice")).to_contain_text(
                 "選んだ問題はこのページにはありません。" if lang == "ja"
@@ -109,14 +115,24 @@ def run(browser, url, lang, width, problem, preview, screenshots):
         # The sidebar is collapsed on phones. Use the control on the problem itself.
         back = "問題一覧へ戻る" if lang == "ja" else "Back to problems"
         participant.get_by_role("button", name=back, exact=True).click()
-        if problem == "hello-world":
-            # Once scored, this card moves to the collapsed Cleared section.
+        if problem == "hello-world" and not preview:
+            # Public Play keeps the solved challenge visible on its full catalog card.
+            card = participant.locator("article").filter(has_text="Hello World")
+            expect(card.get_by_text("解いた" if lang == "ja" else "Solved", exact=True)).to_be_visible()
+        elif problem == "hello-world":
+            # In the preview competition this card moves to the collapsed Cleared section.
             participant.get_by_role("button", name=re.compile(r"^(Cleared|解決済み) \(1\)")).click()
         for name in NAMES.values():
             participant.get_by_role("link", name=name).first.wait_for()
     elif not preview or problem is not None:
         for name in NAMES.values():
             participant.get_by_role("link", name=name).first.wait_for()
+    if preview and problem is None:
+        # Hosting remains reachable from the new organizer landing screen.
+        organizer.get_by_role(
+            "link", name="大会を開く" if lang == "ja" else "Host an event", exact=True,
+        ).click()
+        organizer.get_by_role("button", name=re.compile("Create event|イベントを作成")).first.wait_for()
     # Observe the real link navigation without contacting the live site.
     page.route(target, lambda route: route.fulfill(status=200, body="Home", content_type="text/plain"))
     home.click()
