@@ -35,7 +35,7 @@ impl Notice {
     }
 }
 
-fn version(tag: &str) -> Option<[u64; 3]> {
+pub(crate) fn version(tag: &str) -> Option<[u64; 3]> {
     let mut parts = tag.strip_prefix('v')?.split('.');
     let mut numbers = [0; 3];
     for number in &mut numbers {

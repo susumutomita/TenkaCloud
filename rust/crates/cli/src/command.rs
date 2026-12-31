@@ -192,7 +192,24 @@ fn run(arguments: &[String]) -> Result<()> {
                 clear::clear_history(data, &options, &mut write, clear::confirm, engine).await
             }));
         }
-        "cloud" => {
+        "cloud" | "deploy" | "destroy" => {
+            if matches!(
+                rest.first().map(String::as_str),
+                Some("help" | "--help" | "-h")
+            ) {
+                say(HELP);
+                return Ok(());
+            }
+            let translated;
+            let rest = if command == "cloud" {
+                rest
+            } else {
+                let Some(args) = cloud::destination::arguments(command, rest)? else {
+                    return Ok(());
+                };
+                translated = args;
+                &translated
+            };
             let home = home()?;
             return host_locally(async {
                 if !cloud::run(rest, &home, environment).await? {

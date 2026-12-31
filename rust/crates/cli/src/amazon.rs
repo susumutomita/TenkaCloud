@@ -44,12 +44,10 @@ fn told_by_cli(arguments: &[&str]) -> Result<String> {
         return Ok(String::new());
     };
     if !told.status.success() {
-        let why = String::from_utf8_lossy(&told.stderr);
-        let why = why.lines().rfind(|line| !line.trim().is_empty());
-        fail!(
-            "The AWS CLI has no key for this: {}. Sign in with it (version 2), for example with `aws login`, `aws sso login` or `aws configure`, or set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.",
-            why.unwrap_or("it does not say why").trim()
-        );
+        if String::from_utf8_lossy(&told.stderr).contains("signin:") {
+            fail!("The AWS CLI could not renew the session (signin: permission denied).");
+        }
+        fail!("The AWS CLI has no key for this. Sign in with aws login or aws sso login.");
     }
     Ok(String::from_utf8_lossy(&told.stdout).into_owned())
 }
@@ -103,6 +101,21 @@ fn region_of(named: Option<&str>, environment: impl Fn(&str) -> Option<String>) 
     let set = |name| environment(name).filter(|value| !value.is_empty());
     let named = named.map(str::to_owned);
     named.or_else(|| set("AWS_REGION").or_else(|| set("AWS_DEFAULT_REGION")))
+}
+
+pub(super) fn cli_status(
+    named: Option<&str>,
+    env: impl Fn(&str) -> Option<String>,
+) -> (bool, bool) {
+    let region = region_of(named, env).or_else(|| told_by_cli(&["get", "region"]).ok());
+    let Some(region) = region
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    else {
+        return (false, false);
+    };
+    (true, session(region).is_ok())
 }
 
 /// The key and the region that the names lead to which every tool for AWS reads.

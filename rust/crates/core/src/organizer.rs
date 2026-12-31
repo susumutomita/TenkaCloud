@@ -155,7 +155,8 @@ impl HostingDomain {
                 self.store
                     .transaction(|| {
                         let version = if startup {
-                            self.store.consume_startup_code(key, self.now())?
+                            self.store
+                                .consume_startup_code(key, self.now(), self.shared())?
                         } else {
                             self.store.verify_organizer_key(key)?
                         };

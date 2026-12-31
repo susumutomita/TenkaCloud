@@ -552,26 +552,28 @@ fn display_organizer_key(host: &LocalHost, options: &Options) -> Result<()> {
 }
 
 fn open_browser(url: String) {
-    let program = match std::env::consts::OS {
-        "macos" => "open",
-        "linux" => "xdg-open",
-        _ => return,
-    };
-    // Local users may see argv. Only expose the single-use ten-minute code, never the key.
-    // Suppress helper diagnostics since some echo their arguments.
     let _ = std::thread::Builder::new().spawn(move || {
-        use std::process::{Command, Stdio};
-        if !Command::new(program)
-            .arg(url)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-        {
+        if !launch_browser(&url) {
             warn("Open the private link above to sign in.");
         }
     });
+}
+
+/// Helpers sometimes echo their arguments. Never forward their output.
+pub(crate) fn launch_browser(url: &str) -> bool {
+    use std::process::{Command, Stdio};
+    let program = match std::env::consts::OS {
+        "macos" => "open",
+        "linux" => "xdg-open",
+        _ => return false,
+    };
+    Command::new(program)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 /// The container exercises' connections to this machine.

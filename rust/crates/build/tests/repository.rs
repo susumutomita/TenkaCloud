@@ -147,7 +147,7 @@ fn a_function_gets_an_executable_for_linux_whatever_the_operator_works_on() {
     let choices = ["SERVICE=play", "ARGS=--people 200"];
     let deploy = |system: &str| plan(&[&["deploy", system], &choices[..]].concat());
     let linux = deploy("STATIC_TARGET=x86_64-unknown-linux-musl");
-    let command = r#"tenkacloud cloud deploy --name "play" --to "aws""#;
+    let command = r#"tenkacloud deploy "aws" --name "play""#;
     assert!(
         linux.contains(&format!("release/{command}  --people 200")),
         "{linux}"
@@ -164,7 +164,7 @@ fn a_function_gets_an_executable_for_linux_whatever_the_operator_works_on() {
     let file = "docker build --file docker/host/Dockerfile --target file --output .cache/linux/ .";
     assert!(build.contains(file), "{build}");
     let workers = plan(&["deploy", "STATIC_TARGET=", "TO=cloudflare"]);
-    assert!(workers.contains(r#"release/tenkacloud cloud deploy --name "main" --to "cloudflare""#));
+    assert!(workers.contains(r#"release/tenkacloud deploy "cloudflare" --name "main""#));
     assert!(!workers.contains("docker"));
 }
 
@@ -228,6 +228,7 @@ fn the_tests_before_a_commit_follow_what_changed() {
         ("rust/crates/core/src/lib.rs", true),
         ("docs/site/reference.json", true),
         (".claude/skills/tenkacloud-setup/SKILL.md", true),
+        ("docs/agent-setup.md", true),
         (".github/workflows/ci.yml", true),
         ("Makefile", true),
     ] {
@@ -252,7 +253,9 @@ fn the_setup_instructions_name_only_targets_and_messages_that_exist() {
             }
         }
     }
-    let skill = read(".claude/skills/tenkacloud-setup/SKILL.md");
+    let pointer = read(".claude/skills/tenkacloud-setup/SKILL.md");
+    assert!(pointer.contains("../../../docs/agent-setup.md"));
+    let skill = read("docs/agent-setup.md");
     let fence = Regex::new(r"(?ms)^[ \t]*```[^\n]*\n(.*?)^[ \t]*```").unwrap();
     let mut code = captures(r"`([^`\n]+)`", &fence.replace_all(&skill, ""));
     code.extend(fence.captures_iter(&skill).map(|found| found[1].to_owned()));

@@ -12,48 +12,50 @@ TenkaCloud は、自分のクラウドアカウントで動くサービスとし
 
 | 場所 | 方法 |
 | --- | --- |
-| AWS Lambda | [`make deploy`](#aws-lambda)。使わない間の料金はほとんどかからない |
-| Cloudflare Workers | [`make deploy TO=cloudflare`](#cloudflare-workers)。Cloudflare のアカウントだけで動き、無料プランに収まるように作ってある |
+| AWS Lambda | [`tenkacloud deploy aws`](#aws-lambda)。使わない間の料金はほとんどかからない |
+| Cloudflare Workers | [`tenkacloud deploy cloudflare`](#cloudflare-workers)。Cloudflare のアカウントだけで動き、無料プランに収まるように作ってある |
 | Google Cloud、Azure、Amazon ECS、自分のサーバー | [テンプレート](#shared-service-platforms) |
 
 詳しい手順は[配備ガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md)（英語）に、だれが何に触れられるかは[アクセスの設計](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md)（英語）にあります。
 
 <h2 id="aws-lambda">AWS に置く</h2>
 
-1. [`make local` に必要なもの](/docs/getting-started/#install)、[Turso のコマンド](https://docs.turso.tech/cli/installation)（英語）、AWS CLI のバージョン 2 を入れる。macOS では Docker を起動しておく。Linux では `musl-tools` を入れる。
-2. AWS CLI でサインインする。ほかのものが入っていないアカウントを使う。
-3. 次を実行する。
+1. まだ入れていなければ `brew install susumutomita/tap/tenkacloud` を実行します。
+2. ほかのものが入っていない AWS アカウントを用意します。
+3. 次のコマンドを実行します。足りない AWS CLI と Turso CLI は、同意すれば Homebrew で入ります。ブラウザーでサインインします。
 
 ```sh
-make deploy
+tenkacloud deploy aws
 ```
 
-初回は、ブラウザーで Turso にもサインインします。コマンドは、アカウント、リージョン、データベースの場所、作るもの、料金の目安を表示します。同意するまで何も作りません。数分たつと、主催者と参加者のアドレス、主催者キー、サービスの鍵が入ったファイルの場所が出ます。**このファイルは必ずバックアップしてください。** なくすと、元に戻す方法はありません。
+初回は、ブラウザーで Turso にもサインインします。コマンドは、アカウント、リージョン、データベースの場所、作るもの、料金の目安を表示します。同意するまで何も作りません。数分たつと、主催者と参加者のアドレス、本人の端末でだけ主催者キー、サービスの鍵が入ったファイルの場所が出ます。**このファイルは必ずバックアップしてください。** なくすと、元に戻す方法はありません。
+
+Mac では、料金に同意した後で同じ版の Linux 用ファイルを取り、チェックサムを確かめます。初回はサインインした主催者画面が開きます。
 
 次に、[各チームの AWS アカウントをつなぎます](/docs/operate/run-an-event/#connect-a-competitor-account)。
 
 | したいこと | コマンド |
 | --- | --- |
-| 最新の問題や新しい版を使う | もう一度 `make deploy`。データとアドレスは残り、終わっていない大会の問題は変わらない |
-| 100 人を超えて使う | `make deploy ARGS="--people 300"` |
-| 料金の上限を変える | `make deploy ARGS="--dollars 20"` |
+| 最新の問題や新しい版を使う | `brew upgrade tenkacloud` の後に `tenkacloud deploy aws`。データとアドレスは残り、終わっていない大会の問題は変わらない |
+| 100 人を超えて使う | `tenkacloud deploy aws --people 300` |
+| 料金の上限を変える | `tenkacloud deploy aws --dollars 20` |
 | 会社のアカウントでサインインする | [Google、Microsoft Entra ID、Okta、SAML をつなぐ](/docs/operate/company-sign-in/) |
-| 削除する | `make destroy`。データベースと鍵のファイルは残る |
+| 削除する | `tenkacloud destroy aws`。データベースと鍵のファイルは残る |
 
-**料金の上限**は、初めは 12 時間で 5 米ドルです。見積もりがこれを超えると、もう一度 `make deploy` を実行するまで、両方のアドレスが閉じます。AWS からの報告は数分遅れるので、攻撃を受けたときは上限より多くかかることがあります。AWS Budgets でも予算を設定してください。
+**料金の上限**は、初めは 12 時間で 5 米ドルです。見積もりがこれを超えると、もう一度 `tenkacloud deploy aws` を実行するまで、両方のアドレスが閉じます。AWS からの報告は数分遅れるので、攻撃を受けたときは上限より多くかかることがあります。AWS Budgets でも予算を設定してください。
 
 <h2 id="cloudflare-workers">Cloudflare に置く</h2>
 
-1. [`make local` に必要なもの](/docs/getting-started/#install)を入れる。Linux では `musl-tools` も入れる。
+1. まだ入れていなければ `brew install susumutomita/tap/tenkacloud` を実行します。
 2. Cloudflare で、自分のアカウント用の [API トークンを作る](https://dash.cloudflare.com/profile/api-tokens)。権限は **Workers Scripts: Edit** と **D1: Edit** の 2 つ。
 3. ターミナルで `CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` を設定する。
-4. 配備して、組織を作る。データベースも 1 つ目のコマンドが作る。2 つ目のコマンドが、組織の主催者キーを 1 回だけ表示する。
+4. 次を実行し、アカウントと料金を確認します。初回はデータベースと組織 `main` も作ります。
 
 ```sh
-make deploy TO=cloudflare
-rust/target/release/tenkacloud cloud create --name main --organization main
+tenkacloud deploy cloudflare
 ```
 
+主催者の画面が開きます。削除するときは `tenkacloud destroy cloudflare` の注意を読み、同意する場合のみ案内に従います。
 ここでも鍵のファイルをバックアップしてください。[AWS の問題を使うには、あと 2 つの指定が要ります](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#aws-exercises)（英語）。
 
 **無料プラン**で受け付けられる要求は、1 日に 10 万件までです。Battle なら、50 人で約 1 時間 40 分、100 人で約 50 分遊べます。使い切ると、日本時間の午前 9 時まで、だれも使えなくなります。この時間は 1 台のコンピューターでの試験から計算したもので、本物の無料アカウントではまだ試していません。[すべての上限](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)（英語）
@@ -74,7 +76,7 @@ rust/target/release/tenkacloud cloud create --name main --organization main
 <h2 id="shared-service-practice">だれでも練習できるようにする</h2>
 
 ```sh
-make deploy ARGS="--practice-battle crypto-battle --practice-seats 20"
+tenkacloud deploy aws --practice-battle crypto-battle --practice-seats 20
 ```
 
 参加者のアドレスを開いた人は、キーなしで、この Battle を 30 分間 1 人で遊べます。同時に遊べるのは 20 人までです。1 人で遊べる Battle を選んでください。時間は `--practice-minutes` で変えられます。
@@ -106,7 +108,7 @@ Google Cloud では、サービスアカウントを使うことを、チーム�
 tenkacloud cloud export --to aws --name main --organization main --output main.export
 ```
 
-ここでの `tenkacloud` は、macOS では `rust/target/local/tenkacloud`、Linux では `rust/target/release/tenkacloud` です。Cloudflare では `--to aws` を外し、上で使った 2 つの変数を設定します。Turso にデータがあるときは、代わりに Turso の 2 つの変数を設定します。ファイルには組織のすべてのデータが入ります。使えるのは、同じ鍵を持つサービスだけです。
+ここでの `tenkacloud` は、macOS では `tenkacloud`、Linux では `tenkacloud` です。Cloudflare では `--to aws` を外し、上で使った 2 つの変数を設定します。Turso にデータがあるときは、代わりに Turso の 2 つの変数を設定します。ファイルには組織のすべてのデータが入ります。使えるのは、同じ鍵を持つサービスだけです。
 
 元に戻すときは、この鍵を使うサービスの空のデータベースを上と同じ方法で指定して、次を実行します。AWS と D1 では、`--name main` なども上と同じように付けます。
 
@@ -124,4 +126,4 @@ tenkacloud cloud restore --input main.export
 
 <h2 id="previous-aws-hosting">2026 年 12 月より前の AWS 開催を消す</h2>
 
-以前の版は、Cognito、DynamoDB、Step Functions を使って AWS で開催していました。今の `make destroy` では消えません。新しいサービスへの移行もないので、先に大会を終わらせてください。その後、[配備したときの版を使って削除します](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting)（英語）。
+以前の版は、Cognito、DynamoDB、Step Functions を使って AWS で開催していました。今の `tenkacloud destroy aws` では消えません。新しいサービスへの移行もないので、先に大会を終わらせてください。その後、[配備したときの版を使って削除します](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#previous-aws-hosting)（英語）。
