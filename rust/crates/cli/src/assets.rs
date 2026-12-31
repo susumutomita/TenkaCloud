@@ -40,6 +40,10 @@ pub fn simulator() -> Option<&'static Simulator> {
     SIMULATOR.as_ref()
 }
 
+pub fn rust_simulator() -> Option<&'static Simulator> {
+    RUST_SIMULATOR.as_ref()
+}
+
 struct Embedded;
 
 fn embedded(path: &str) -> Option<&'static [u8]> {

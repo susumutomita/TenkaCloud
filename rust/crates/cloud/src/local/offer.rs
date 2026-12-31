@@ -539,6 +539,29 @@ fn place(
     Some(checked())
 }
 
+/// Return only local AWS stacks, before deciding which child processes to start.
+pub fn stack_directories(snapshots: &[Snapshot]) -> Result<Vec<std::path::PathBuf>> {
+    let mut stacks = Vec::new();
+    for source in snapshots {
+        for directory in problem_directories(&source.problem_root)? {
+            if !directory.join("metadata.json").exists() {
+                continue;
+            }
+            let id = directory
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            if matches!(
+                place(id, &read_metadata(&directory)?, &Features::default()),
+                Some(Ok(Place::Stack))
+            ) {
+                stacks.push(directory);
+            }
+        }
+    }
+    Ok(stacks)
+}
+
 /// The problems of the selected catalogs that need a cloud: on AWS all of them, on a Simulator
 /// those whose stack it can create, and in other clouds those of a host that operates them.
 pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackOffer> {

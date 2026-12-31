@@ -139,6 +139,15 @@ impl ManagedSimulator {
         platform: &Rc<dyn Platform>,
         stop: &Stop,
     ) -> Result<Self> {
+        Self::start_for(launch, platform, stop, crate::Backend::Go).await
+    }
+
+    pub async fn start_for(
+        launch: Launch<'_>,
+        platform: &Rc<dyn Platform>,
+        stop: &Stop,
+        owner: crate::Backend,
+    ) -> Result<Self> {
         const CANCELLED: &str = "The start of TenkaCloudSimulator was cancelled.";
         if stop.requested() {
             fail!("{CANCELLED}");
@@ -150,7 +159,7 @@ impl ManagedSimulator {
                 binary.display()
             );
         }
-        let directory = resolve(launch.data_directory)?.join("simulator");
+        let directory = resolve(launch.data_directory)?.join(owner.directory());
         prepare_state(&directory)?;
         let battle = launch
             .battle_bundle
