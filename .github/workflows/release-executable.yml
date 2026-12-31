@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       publish:
-        description: Tag the commit and publish. Otherwise the executables are only built and tried.
+        description: Tag the commit and publish. Otherwise just build and try the executables and image.
         type: boolean
         default: true
 
@@ -139,6 +139,63 @@ jobs:
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
 
+      - name: Build once and hold a Battle on the Linux x64 image
+        if: matrix.os == 'ubuntu-latest'
+        id: image
+        shell: bash
+        run: |
+          skopeo --version
+          work="$(mktemp -d)"
+          mkdir "$work/context"
+          cp rust/crates/cli/src/cloud/templates/Dockerfile rust/target/release/tenkacloud "$work/context/"
+          docker build --platform linux/amd64 --iidfile "$work/id" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$TENKACLOUD_RELEASE" "$work/context"
+          image="$(cat "$work/id")"
+          # Keep the tested configuration, compressed layers and manifest together for publication.
+          skopeo copy --dest-compress "docker-daemon:$image" "dir:$RUNNER_TEMP/image"
+          manifest="$RUNNER_TEMP/image/manifest.json"
+          skopeo copy "dir:$RUNNER_TEMP/image" docker-daemon:tenkacloud:rehearsal
+          digest="$(skopeo manifest-digest "$manifest")"
+          echo "digest=${digest#sha256:}" >> "$GITHUB_OUTPUT"
+          echo "Linux x64 image for $TENKACLOUD_RELEASE: $digest" >> "$GITHUB_STEP_SUMMARY"
+
+          # Reuse the local libSQL server and the two-organization acceptance test.
+          export TENKACLOUD_HOME="$work/home" TURSO_DATABASE_URL=http://127.0.0.1:8080
+          .cache/workers-runtime/sqld --no-welcome --db-path "$work/db" --http-listen-addr 127.0.0.1:8080 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 8 --retry-connrefused "$TURSO_DATABASE_URL/health"
+          rust/target/release/tenkacloud cloud key --name trial
+          organizer() {
+            script -qec "rust/target/release/tenkacloud cloud create --organization $1" /dev/null |
+              tr -d '\r' | sed -n 's/^Organizer key (shown once): //p'
+          }
+          TENKACLOUD_ORGANIZER_KEY="$(organizer rehearsal)"
+          TENKACLOUD_NEIGHBOR_KEY="$(organizer neighbor)"
+          export TENKACLOUD_ORGANIZER_KEY TENKACLOUD_NEIGHBOR_KEY
+          admin=http://127.0.0.1:5174
+          participant=http://127.0.0.1:5175
+          TENKACLOUD_SERVICE_KEY="$(cat "$TENKACLOUD_HOME/cloud/trial.key")"
+          export TENKACLOUD_SERVICE_KEY
+          container="$(docker run -d --network host -e TENKACLOUD_BIND=127.0.0.1 \
+            -e TURSO_DATABASE_URL -e TENKACLOUD_SERVICE_KEY \
+            -v "$PWD/rust/fixtures:/fixtures:ro" tenkacloud:rehearsal \
+            --admin-origin "$admin" --participant-origin "$participant" --catalog /fixtures/samples.json)"
+          trap 'docker rm -fv "$container"; kill "$server"' EXIT
+          for address in "$admin" "$participant"; do
+            curl -fsS --retry 8 --retry-connrefused "$address/healthz"
+          done
+          make tenkacloud-acceptance ARGS="--service $admin $participant"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: image-${{ steps.image.outputs.digest }}
+          path: ${{ runner.temp }}/image/
+          if-no-files-found: error
+          compression-level: 0
+
   # The files with which a website lets its visitors hold an event in their own browser.
   page:
     needs: plan
@@ -175,26 +232,65 @@ jobs:
     needs: [checks, build, page]
     if: inputs.publish
     environment: release
+    outputs:
+      digest: ${{ steps.registry.outputs.digest }}
+    concurrency: release-${{ inputs.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       actions: read
       contents: write
+      packages: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ inputs.version }}
     steps:
-      - name: Collect the executables and the page
+      - name: Collect the executables, the page and the tested image
+        shell: bash
         run: |
+          skopeo --version
           gh run download "$GITHUB_RUN_ID" --dir built
+          digest="$(skopeo manifest-digest built/image-*/manifest.json)"
+          mv "built/image-${digest#sha256:}" image
           mkdir release
-          mv built/*/* release/
+          mv built/executable-*/* built/page/* release/
           cd release
           cat -- *.sha256 > SHA256SUMS
           rm -- *.sha256
           sha256sum --check SHA256SUMS
           [ "$(wc -l < SHA256SUMS)" -eq 5 ]
+      - name: Check the version on GHCR before tagging
+        id: registry
+        shell: bash
+        run: |
+          repository="${GH_REPO,,}"
+          target="ghcr.io/$repository:$VERSION"
+          digest="$(skopeo manifest-digest image/manifest.json)"
+          # Only a missing manifest permits a push. Authentication or transport errors must stop us.
+          token="$(curl -fsS -u "$GITHUB_ACTOR:$GH_TOKEN" \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:$repository:pull,push" |
+            jq -er '.token | select(length > 0)')"
+          echo "::add-mask::$token"
+          status="$(curl -sS -o remote -w '%{http_code}' -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.index.v1+json' \
+            "https://ghcr.io/v2/$repository/manifests/$VERSION")"
+          case "$status" in
+            200)
+              existing="$(skopeo manifest-digest remote)"
+              if [[ "$existing" != "$digest" ]]; then
+                echo "$target already has $existing. Refusing to replace it with $digest." >&2
+                exit 1
+              fi
+              ;;
+            404)
+              jq -e '.errors | length > 0 and all(.[]; .code == "MANIFEST_UNKNOWN" or .code == "NAME_UNKNOWN")' remote
+              echo "send=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *) echo "Cannot check $target (HTTP $status)." >&2; exit 1 ;;
+          esac
+          echo "$target: $digest" >> "$GITHUB_STEP_SUMMARY"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       # When this job is run again, the tag may be there. It is used only if it names this commit.
       - name: Tag the commit
         run: |
@@ -205,9 +301,42 @@ jobs:
             echo "The tag $VERSION names another commit than $GITHUB_SHA: $tagged" >&2
             exit 1
           fi
+      - name: Send the tested image
+        if: steps.registry.outputs.send == 'true'
+        shell: bash
+        run: |
+          target="ghcr.io/${GH_REPO,,}:$VERSION"
+          auth="$RUNNER_TEMP/ghcr.json"
+          trap 'rm -f "$auth"' EXIT
+          printf '%s' "$GH_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          skopeo copy --authfile "$auth" --preserve-digests dir:image "docker://$target"
       # It becomes public only when every file is uploaded.
       - name: Publish the release
         run: |
           previous="$(gh release view --json tagName --jq .tagName)"
           gh release create "$VERSION" --verify-tag --title "$VERSION" \
             --generate-notes --notes-start-tag "$previous" release/*
+
+  # A private package or a temporary outage must not hold up the executable release.
+  anonymous:
+    needs: publish
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ inputs.version }}
+      EXPECTED: ${{ needs.publish.outputs.digest }}
+    steps:
+      - name: Pull the same version without signing in
+        run: |
+          target="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          skopeo copy --src-no-creds --preserve-digests "docker://$target" dir:anonymous || {
+            echo "Cannot pull $target without signing in. For the first release see Releases in rust/README.md." >&2
+            exit 1
+          }
+          actual="$(skopeo manifest-digest anonymous/manifest.json)"
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo "$target has $actual, expected $EXPECTED." >&2
+            exit 1
+          fi
+          echo "$target is public at $actual" >> "$GITHUB_STEP_SUMMARY"

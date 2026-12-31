@@ -35,7 +35,8 @@ export function previewRoute(address, screen, ownOrigin) {
 }
 
 /** Private Play records belong to the last in-memory host, not the next one. */
-export function clearOldPlays(storage) {
+export function clearOldPlays() {
+  const storage = sessionStorage;
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
   for (const key of keys) if (key?.startsWith("TenkaCloud.practice.")) storage.removeItem(key);
 }

@@ -323,9 +323,9 @@ fn the_pinned_actions_are_verified_and_never_repaired() {
     }
 }
 
-/// A tag and a release stay for good, so nothing makes them before all the rest has succeeded.
+/// Only the anonymous pull runs after the release. Every build and test must succeed first.
 #[test]
-fn a_release_is_tagged_and_published_last() {
+fn a_release_is_checked_before_tagging_and_pulled_after_publication() {
     let release = workflow("release-executable.yml");
     let jobs = release["jobs"].as_object().unwrap();
     assert_eq!(jobs["checks"]["uses"], "./.github/workflows/ci.yml");
@@ -344,11 +344,32 @@ fn a_release_is_tagged_and_published_last() {
         }
     }
     let others = jobs.keys().map(String::as_str);
-    assert_eq!(before, others.filter(|job| *job != "publish").collect());
+    let required = others.filter(|job| !matches!(*job, "publish" | "anonymous"));
+    assert_eq!(before, required.collect());
+    let pull = &jobs["anonymous"];
+    assert_eq!(pull["needs"], "publish");
+    assert_eq!(pull["permissions"], serde_json::json!({}));
+    assert!(pull.get("environment").is_none());
+    assert_eq!(
+        pull["env"]["EXPECTED"],
+        "${{ needs.publish.outputs.digest }}"
+    );
+    let script = steps(pull)[0]["run"].as_str().unwrap();
+    assert!(script.contains("--src-no-creds") && script.contains("$EXPECTED"));
+    let order = [
+        "Check the version on GHCR",
+        "Tag the commit",
+        "Send the tested image",
+        "Publish the release",
+    ]
+    .map(|name| step(&jobs["publish"], "name", name).unwrap().0);
+    assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
     assert_eq!(jobs["publish"]["if"], "inputs.publish");
     for (name, job) in jobs {
-        let writes = job["permissions"]["contents"] == "write";
-        assert_eq!(writes, name == "publish", "{name}");
+        for scope in ["contents", "packages"] {
+            let writes = job["permissions"][scope] == "write";
+            assert_eq!(writes, name == "publish", "{name} {scope}");
+        }
     }
     assert_eq!(
         release["permissions"],

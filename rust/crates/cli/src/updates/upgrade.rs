@@ -9,7 +9,8 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tenkacloud_core::db::SqlDatabase;
+use tenkacloud_core::db::{SqlDatabase, text};
+use tenkacloud_core::model::scoring_ended;
 use tenkacloud_files::{create_new, read_private, secure_directory};
 use tenkacloud_sqlite::LocalDatabase;
 
@@ -38,7 +39,7 @@ impl Checked {
         (self.source == FORMULA
             && self.platform == target
             && self.installed == current
-            && time.checked_sub(self.at)? <= 86400
+            && self.at <= time
             && version(&self.available)? > version(current)?)
         .then_some(self.available.as_str())
     }
@@ -73,18 +74,8 @@ fn interactive() -> bool {
     io::stdin().is_terminal()
         && io::stdout().is_terminal()
         && io::stderr().is_terminal()
-        && ![
-            RESTART,
-            "CI",
-            "GITHUB_ACTIONS",
-            "INVOCATION_ID",
-            "JOURNAL_STREAM",
-            "NOTIFY_SOCKET",
-            "LAUNCH_JOBKEY_LABEL",
-            "TENKACLOUD_HOST_REQUIRE_PUBLIC",
-        ]
-        .iter()
-        .any(|key| env::var_os(key).is_some())
+        && env::var_os("CI").is_none()
+        && env::var_os("GITHUB_ACTIONS").is_none()
 }
 
 /// Resolve both commands from the running installation, not PATH or the cache.
@@ -104,12 +95,15 @@ fn idle(data: &Path) -> Option<ControllerLock> {
     let path = data.join("hosting.sqlite");
     assert_host_database(&path).ok()?;
     let db = LocalDatabase::open_read_only(&path).ok()?;
-    let rows = db.query(
-        "SELECT 1 FROM host_events WHERE json_extract(body,'$.status') IS NOT 'ARCHIVED' LIMIT 1",
-        &[],
-    ).ok()?;
+    let rows = db.query("SELECT body FROM host_events", &[]).ok()?;
     db.close().ok()?;
-    rows.is_empty().then_some(lock)
+    for row in rows {
+        let event = serde_json::from_str(text(&row, 0).ok()?).ok()?;
+        if !scoring_ended(&event) {
+            return None;
+        }
+    }
+    Some(lock)
 }
 
 fn consent(current: &str, next: &str) -> bool {
@@ -125,6 +119,14 @@ fn consent(current: &str, next: &str) -> bool {
             answer.trim().to_ascii_lowercase().as_str(),
             "y" | "yes" | "はい"
         )
+}
+
+fn installed_release(output: &[u8], next: &str) -> Option<[u64; 3]> {
+    let line = std::str::from_utf8(output)
+        .ok()?
+        .strip_prefix("tenkacloud ")?;
+    let installed = version(line.split_once(',')?.0)?;
+    (installed >= version(next)?).then_some(installed)
 }
 
 fn run(prefix: &Path, brew: &Path, old: &Path, next: &str) -> &'static str {
@@ -143,14 +145,12 @@ fn run(prefix: &Path, brew: &Path, old: &Path, next: &str) -> &'static str {
     let verified = Command::new(&new)
         .arg("--version")
         .output()
-        .is_ok_and(|output| {
-            output.status.success()
-                && output
-                    .stdout
-                    .starts_with(format!("tenkacloud {next},").as_bytes())
-        });
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| installed_release(&output.stdout, next))
+        .is_some();
     if !verified {
-        return "the installed version differs from the offer";
+        return "the installed version could not be verified or is older than the offer";
     }
     let _error = Command::new(new)
         .args(env::args_os().skip(1))
@@ -160,7 +160,7 @@ fn run(prefix: &Path, brew: &Path, old: &Path, next: &str) -> &'static str {
 }
 
 pub(crate) fn offer(data: &Path, current: &str) -> Option<()> {
-    if !interactive() {
+    if env::var_os(RESTART).is_some() || !interactive() {
         return None;
     }
     let exe = env::current_exe().ok()?.canonicalize().ok()?;
@@ -171,8 +171,10 @@ pub(crate) fn offer(data: &Path, current: &str) -> Option<()> {
     if official(prefix)? != exe {
         return None;
     }
-    let brew = prefix.join("bin/brew").canonicalize().ok()?;
-    if brew != prefix.join("bin/brew") && brew != prefix.join("Homebrew/bin/brew") {
+    // Validate the target, but let Homebrew infer its prefix from the original path.
+    let brew = prefix.join("bin/brew");
+    let target = brew.canonicalize().ok()?;
+    if target != brew && target != prefix.join("Homebrew/bin/brew") {
         return None;
     }
     let data = tenkacloud_files::resolve(data).ok()?;
@@ -222,20 +224,52 @@ mod tests {
         let lock = ControllerLock::acquire(data).expect("exclusive");
         assert!(idle(data).is_none());
         drop(lock);
-        for state in ["DRAFT", "DEPLOYING", "READY", "TEARDOWN", "UNKNOWN"] {
-            db.exec(&format!(r#"DELETE FROM host_events; INSERT INTO host_events VALUES('{{"status":"{state}"}}');"#)).expect("event");
-            assert!(idle(data).is_none());
+        for state in [
+            "DRAFT",
+            "DEPLOYING",
+            "READY",
+            "UNKNOWN",
+            "ENDED",
+            "TEARDOWN",
+            "ARCHIVED",
+        ] {
+            let event = serde_json::json!({
+                "eventId":"event", "name":"Sample", "status":state, "createdAt":"2026-01-01T00:00:00Z",
+                "updatedAt":"2026-01-01T00:00:00Z", "expiresAt":2100000000, "scoringLocked":false,
+                "scoreboardFreezeMinutes":0, "problems":[]
+            });
+            db.exec(&format!(
+                "DELETE FROM host_events; INSERT INTO host_events VALUES('{event}');"
+            ))
+            .expect("event");
+            assert_eq!(
+                idle(data).is_some(),
+                matches!(state, "ENDED" | "TEARDOWN" | "ARCHIVED")
+            );
         }
         db.exec("UPDATE host_events SET body='malformed'")
             .expect("invalid");
         assert!(idle(data).is_none());
-        db.exec(r#"UPDATE host_events SET body='{"status":"ARCHIVED"}'"#)
-            .expect("ended");
-        assert!(idle(data).is_some());
     }
 
     #[test]
-    fn require_a_recent_matching_tap_result() {
+    fn a_newer_release_is_also_an_upgrade() {
+        for (installed, valid) in [
+            ("v3.2.0", true),
+            ("v3.10.0", true),
+            ("v3.1.9", false),
+            ("v3.2.1-rc1", false),
+        ] {
+            let line = format!("tenkacloud {installed}, for problem packs");
+            assert_eq!(
+                installed_release(line.as_bytes(), "v3.2.0").is_some(),
+                valid
+            );
+        }
+    }
+
+    #[test]
+    fn a_matching_offer_does_not_expire() {
         let mut result = Checked {
             source: FORMULA.into(),
             platform: "linux-x64".into(),
@@ -246,7 +280,7 @@ mod tests {
         let check = |r: &Checked| r.offers("v3.2.0", "linux-x64", 101).is_some();
         assert!(check(&result));
         assert!(result.offers("v3.2.0", "linux-x64", 99).is_none());
-        assert!(result.offers("v3.2.0", "linux-x64", 86501).is_none());
+        assert!(result.offers("v3.2.0", "linux-x64", 86501).is_some());
         assert!(result.offers("v3.2.0", "macos-arm64", 101).is_none());
         for tag in ["v3.2.0", "v3.1.0", "v4.0.0-rc1"] {
             result.available = tag.into();

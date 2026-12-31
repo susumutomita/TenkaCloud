@@ -38,9 +38,14 @@ def check(root, server, old, new):
     link = bin_dir / "tenkacloud"
     link.symlink_to(old)
     log = root / "calls"
-    brew = bin_dir / "brew"
+    brew = root / "Homebrew" / "bin" / "brew"
+    brew.parent.mkdir(parents=True)
+    entry = bin_dir / "brew"
+    entry.symlink_to("../Homebrew/bin/brew")
     brew.write_text("""#!/bin/sh
 set -eu
+prefix="$(dirname "$(dirname "$0")")"
+[ -d "$prefix/Cellar/tenkacloud" ] || exit 12
 echo "$*" >> "$TEST_LOG"
 case "$*" in
 update) exit 0 ;;
@@ -55,6 +60,9 @@ update) exit 0 ;;
 esac
 """)
     brew.chmod(0o700)
+    # Calling the resolved program changes the prefix inferred from argv[0].
+    assert subprocess.run([entry.resolve(), "update"], env={"PATH": os.defpath}).returncode == 12
+    print("resolved brew selects the wrong Cellar", flush=True)
     data = root / "data with spaces"
     cache = data / "update-check.json"
     args = ["start", "--data", str(data), "--no-simulator", "--no-browser", "--admin-port", "18174",
@@ -115,10 +123,13 @@ esac
     for answer in ("n", "EOF", "maybe"):
         start("declined", answer)
     start("ci", CI="true")
-    start("service", INVOCATION_ID="fixture")
+    start("interactive", "n", INVOCATION_ID="fixture", JOURNAL_STREAM="fixture",
+          NOTIFY_SOCKET="fixture", LAUNCH_JOBKEY_LABEL="fixture")
+    cache.write_text(json.dumps(saved | {"at": 1}))
+    start("old offer", "n")
     start("disabled", TENKACLOUD_NO_UPDATE_CHECK="1")
     start("loop guard", TENKACLOUD_AFTER_UPGRADE="1")
-    for value in ({"source": "other"}, {"available": "v3.1.0"}, {"at": 1}):
+    for value in ({"source": "other"}, {"available": "v3.1.0"}, {"available": "v3.0.9"}):
         cache.write_text(json.dumps(saved | value))
         start("unusable result")
     cache.write_text("malformed")
@@ -144,8 +155,19 @@ esac
         db.execute("CREATE TABLE fixture_marker(value TEXT)")
         db.execute("INSERT INTO fixture_marker VALUES ('preserved')")
     db.close()
+    event = dict(eventId="test", name="Test", createdAt="2026-01-01T00:00:00Z",
+                 updatedAt="2026-01-01T00:00:00Z", expiresAt=2100000000,
+                 scoringLocked=False, scoreboardFreezeMinutes=0, problems=[])
+    for state in ("DRAFT", "ENDED", "TEARDOWN", "ARCHIVED"):
+        with sqlite3.connect(database) as db:
+            db.execute("INSERT OR REPLACE INTO host_events VALUES (?,?)",
+                       ("test", json.dumps(event | {"status": state})))
+        db.close()
+        start(state, None if state == "DRAFT" else "n")
     start("failure", "yes")
     start("unchanged", "y")
+    # The tap can advance between the previous check and brew update.
+    cache.write_text(json.dumps(saved | {"available": "v3.1.1"}))
     start("success", "はい")
     assert link.resolve() == new
     with sqlite3.connect(database) as db:
