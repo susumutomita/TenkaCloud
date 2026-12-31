@@ -11,8 +11,10 @@ from pathlib import Path
 from publish_pr_previews import pages, request
 
 RELEASES = "repos/susumutomita/TenkaCloud/releases?per_page=100"
-# The tap installs each release on all systems before users get it. Those are downloads too.
+# The tap tests each release on all systems before users get it. These steps of its test ask GitHub for
+# the archive once each. GitHub counts every request, even one for the headers alone.
 TAP = "repos/susumutomita/homebrew-tap"
+TAP_STEPS = ("Install", "Check the formula")
 ARCHIVE = re.compile(r"tenkacloud-(v\d+\.\d+\.\d+)-(macos|linux)-(?:x64|arm64)\.tar\.gz")
 FORMULA_VERSION = re.compile(r'(?:releases/download/v|version ")(\d+\.\d+\.\d+)')
 COLUMNS = ["date", "version", "system", "downloads", "checks"]
@@ -73,13 +75,14 @@ def downloads(releases):
 
 
 def checked_systems(jobs):
-    """One system for each installation. A repeated run lists the jobs that it kept a second time."""
-    installed = {
-        (job["name"], job["started_at"])
+    """One system for each request. A repeated run lists the jobs that it kept a second time."""
+    requests = {
+        (job["name"], job["started_at"], step["name"])
         for job in jobs
-        if any(step["name"] == "Install" and step["conclusion"] == "success" for step in job["steps"])
+        for step in job["steps"]
+        if step["name"] in TAP_STEPS and step["conclusion"] == "success"
     }
-    return ["macos" if "macos" in name else "linux" for name, _ in installed]
+    return ["macos" if "macos" in name else "linux" for name, *_ in requests]
 
 
 def record(rows, day, counts, checks):
@@ -195,7 +198,10 @@ def tap_checks(since):
         formula = request(f"{TAP}/contents/Formula/tenkacloud.rb?ref={run['head_sha']}")
         version = "v" + FORMULA_VERSION.search(base64.b64decode(formula["content"]).decode()).group(1)
         jobs = pages(f"{TAP}/actions/runs/{run['id']}/jobs?filter=all&per_page=100", "jobs")
-        checks.update((version, system) for system in checked_systems(jobs))
+        systems = checked_systems(jobs)
+        if run["conclusion"] == "success" and not systems:
+            raise SystemExit(f"The test of the tap has other steps now, see TAP_STEPS: {run['html_url']}")
+        checks.update((version, system) for system in systems)
     return checks
 
 

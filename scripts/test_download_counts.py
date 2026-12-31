@@ -8,11 +8,11 @@ from download_counts import PAGES, chart, checked_systems, downloads, page, reco
 MAC, LINUX = ("v3.3.0", "macos"), ("v3.3.0", "linux")
 
 
-def job(name, started, conclusion="success"):
+def job(name, started, **steps):
     return {
         "name": f"install ({name})",
         "started_at": started,
-        "steps": [{"name": "Install", "conclusion": conclusion}],
+        "steps": [{"name": name.replace("_", " "), "conclusion": steps[name]} for name in steps],
     }
 
 
@@ -27,15 +27,16 @@ class DownloadCountsTest(unittest.TestCase):
         assets = [{"name": f"tenkacloud-v3.3.0-{name}", "download_count": n} for name, n in names.items()]
         self.assertEqual(downloads([{"assets": assets}]), {MAC: 5, LINUX: 5})
 
-    def test_a_check_counts_once_per_installation(self):
+    def test_a_check_counts_once_per_request(self):
+        whole = {"Install": "success", "Start": "success", "Check_the_formula": "success"}
         jobs = [
-            job("macos-latest", "1"),
-            job("macos-latest", "1"),  # Kept by a repeated run.
-            job("macos-latest", "2"),
-            job("macos-15-intel", "1", "failure"),
-            job("ubuntu-latest", "1"),
+            job("macos-latest", "1", **whole),
+            job("macos-latest", "1", **whole),  # Kept by a repeated run.
+            job("macos-latest", "2", Install="success", Start="failure", Check_the_formula="skipped"),
+            job("macos-15-intel", "1", Install="failure"),
+            job("ubuntu-latest", "1", **whole),
         ]
-        self.assertEqual(sorted(checked_systems(jobs)), ["linux", "macos", "macos"])
+        self.assertEqual(sorted(checked_systems(jobs)), ["linux"] * 2 + ["macos"] * 3)
 
     def test_the_page_shows_what_each_day_added_without_checks(self):
         rows = record([], "2026-12-31", {MAC: 10, LINUX: 9}, Counter({MAC: 4}))
