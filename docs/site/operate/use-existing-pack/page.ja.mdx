@@ -19,6 +19,12 @@ TenkaCloud は、`catalog-sources.json` に書かれた問題を出します。�
 
 選べない問題は、主催者の **Problems** ページに理由と一緒に出ます。
 
+<h2 id="register-local">自分の問題を登録する</h2>
+
+`tenkacloud pack add ./my-problems` でフォルダーを検査して登録します。`tenkacloud` を起動すると、標準の問題と並んで選べます。起動のたびにフォルダーを読み直し、読めないものがあれば端末に表示します。`--catalog` を指定したときは登録した問題を使いません。
+
+`tenkacloud pack list` で登録したフォルダーを確認できます。`tenkacloud pack remove ./my-problems` で登録を外しても、元のファイルは残ります。変更を反映するにはこの PC のホストを起動し直してください。登録したフォルダーのプラグインとパネルのスクリプトは無効です。
+
 <h2 id="catalog-source-schema">ほかの取得元を指定する</h2>
 
 `config/my-catalogs.json` のようなファイルを書きます。

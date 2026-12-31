@@ -163,11 +163,17 @@ impl CatalogStore {
     }
 
     pub fn download_with(&self, selection: &Selection, git: &dyn GitRemote) -> Acquired {
-        self.download_checked(selection, git, None)
+        self.download_checked(selection, git, None, false)
     }
 
     pub fn download_for_host(&self, selection: &Selection, check: OfferCheck) -> Acquired {
-        self.download_checked(selection, &HttpsGit, Some(check))
+        self.download_checked(selection, &HttpsGit, Some(check), false)
+    }
+
+    /// Add to the selected editions without fetching their sources again. The new
+    /// selection is published only after checking IDs against every earlier edition.
+    pub fn append_for_host(&self, selection: &Selection, check: OfferCheck) -> Acquired {
+        self.download_checked(selection, &HttpsGit, Some(check), true)
     }
 
     fn download_checked(
@@ -175,6 +181,7 @@ impl CatalogStore {
         selection: &Selection,
         git: &dyn GitRemote,
         check: Option<OfferCheck>,
+        append: bool,
     ) -> Acquired {
         self.mutate(|| {
             let mut imported = Vec::new();
@@ -211,7 +218,14 @@ impl CatalogStore {
             if !rejected.is_empty() {
                 return Err(AcquisitionError::Problems(rejected));
             }
-            self.activate(imported)
+            if append {
+                let mut revisions = self.selection()?.sources;
+                revisions.extend(imported.iter().map(|item| item.revision.clone()));
+                self.select(revisions)?;
+                Ok(imported)
+            } else {
+                self.activate(imported)
+            }
         })
     }
 

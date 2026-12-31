@@ -37,5 +37,6 @@ Ask one question only if essential information is missing. Prefer a small local 
 ## Finish
 
 Run `tenkacloud pack validate .` after every change and `tenkacloud pack test .`. Fix every error.
+For a local registration requested by the author, run `tenkacloud pack add .` after review.
 Make sure a newcomer can name the first action. Give one line with the local start command and title.
 Do not deploy to a real cloud, publish, push or write credentials.

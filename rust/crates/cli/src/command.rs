@@ -39,7 +39,7 @@ fn state_environment(name: &str) -> Option<String> {
 }
 
 /// Where this user's hosts and catalogs live unless `--data` says otherwise.
-fn home() -> Result<PathBuf> {
+pub(crate) fn home() -> Result<PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
     if let Some(home) = set("TENKACLOUD_HOME") {
         return std::path::absolute(&home)
@@ -154,13 +154,22 @@ fn run(arguments: &[String]) -> Result<()> {
         "mcp" => return mcp::run(rest, environment),
         "start" => {
             let home = home()?;
-            let options = Options::parse(rest, &home, &environment)?;
+            let mut options = Options::parse(rest, &home, &environment)?;
             if options.help {
                 say(HELP);
                 return Ok(());
             }
             allow_many_connections();
             let assets = Assets::embedded();
+            if let Some(embedded) = &assets
+                && options.public.is_none()
+                && options.console_appliance.is_none()
+                && options.hostname == "127.0.0.1"
+                && options.vpn_peer_path.is_none()
+                && !options.competition_network
+            {
+                pack::registered(&home, embedded.catalog, &mut options.catalog)?;
+            }
             return host_locally(application::start(&options, &Installation { home, assets }));
         }
         "down" | "reset" => {

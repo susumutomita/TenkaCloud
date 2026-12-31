@@ -601,3 +601,35 @@ fn an_archive_starts_an_empty_store_offline_and_a_damaged_one_changes_nothing() 
     assert!(source.store.build_archive().is_err());
     assert_eq!(f.selected(), selected);
 }
+
+#[test]
+fn a_local_addition_preserves_the_standard_selection_and_rejects_duplicate_ids() {
+    let f = Fixture::new();
+    f.select(&git(&["standard"]), &Remote::named()).unwrap();
+    let original = f.store.selected().unwrap();
+    let folder = directory();
+    edit_json(problem(folder.path(), "own").join("metadata.json"), |m| {
+        m["instructions"] = json!("Open the exercise and submit the displayed value.")
+    });
+    let add = |path| {
+        let selection = tenkacloud_catalog::Selection::directory(path).unwrap();
+        f.store.append_for_host(&selection, |_, _| Ok(Vec::new()))
+    };
+    add(folder.path()).unwrap();
+    assert_eq!(f.problems(), ["standard", "own"]);
+    let selected = f.selected();
+    let duplicate = directory();
+    edit_json(
+        problem(duplicate.path(), "standard").join("metadata.json"),
+        |m| m["instructions"] = json!("Open the exercise and submit the displayed value."),
+    );
+    let error = add(duplicate.path()).unwrap_err().to_string();
+    assert!(error.contains("Sources 1 and 3"), "{error}");
+    assert_eq!(f.selected(), selected);
+    assert!(add(folder.path()).is_err());
+    assert_eq!(f.selected(), selected);
+    assert_eq!(
+        f.store.selected().unwrap()[0].revision,
+        original[0].revision
+    );
+}

@@ -32,7 +32,7 @@
     "example": "例：アプリがどのバージョンで動いているかを確認する",
     "copy": "Claude Code や Codex に渡す文をコピー",
     "paste": "空のフォルダーで Claude Code か Codex に貼り付けてください。最後に遊び方が表示されます。",
-    "prompt": "下の題材で、手元で遊べる TenkaCloud の問題を1つ作ってください。my-problems がなければ `tenkacloud pack init my-problems`（Docker の場合は `--runtime docker/compose` を追加）で用意します。my-problems/AGENTS.md を読み、既存の問題を上書きせず新しい問題を追加してください。my-problems の中で `tenkacloud pack validate .` と `tenkacloud pack test .` が通るまで直してください。確認なしで配備や生成コードの実行はしないでください。最後に、元のフォルダーでの `tenkacloud start --catalog my-problems` と選ぶ問題名を1行で教えてください。\n題材：{topic}"
+    "prompt": "下の題材で、手元で遊べる TenkaCloud の問題を1つ作ってください。my-problems がなければ `tenkacloud pack init my-problems`（Docker の場合は `--runtime docker/compose` を追加）で用意します。my-problems/AGENTS.md を読み、既存の問題を上書きせず新しい問題を追加してください。my-problems の中で `tenkacloud pack validate .` と `tenkacloud pack test .` が通るまで直してください。確認なしで配備や生成コードの実行はしないでください。ファイルを確認し、スクリプトを有効にせず `tenkacloud pack add .` で登録してください。登録に失敗したら既存の登録は残し、理由を教えてください。成功したら、誰も遊んでいないときに `tenkacloud` を起動し直す手順と選ぶ問題名を1行で教えてください。\n題材：{topic}"
   },
   "solo": {
     "finished": "終わりました",

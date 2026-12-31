@@ -32,7 +32,7 @@
     "example": "Example: Check which version of an app is running",
     "copy": "Copy instructions for Claude Code or Codex",
     "paste": "Paste into Claude Code or Codex in an empty folder. It will tell you how to play.",
-    "prompt": "Create one local TenkaCloud challenge about the topic below. If my-problems is absent, run `tenkacloud pack init my-problems` (append `--runtime docker/compose` for Docker). Read my-problems/AGENTS.md, then add a new challenge there without overwriting existing work. From my-problems, fix issues until `tenkacloud pack validate .` and `tenkacloud pack test .` pass. Do not deploy or execute generated code without approval. Finish with one line telling me how to play from the original folder using `tenkacloud start --catalog my-problems` and the challenge title.\nTopic: {topic}"
+    "prompt": "Create one local TenkaCloud challenge about the topic below. If my-problems is absent, run `tenkacloud pack init my-problems` (append `--runtime docker/compose` for Docker). Read my-problems/AGENTS.md, then add a new challenge there without overwriting existing work. From my-problems, fix issues until `tenkacloud pack validate .` and `tenkacloud pack test .` pass. Do not deploy or execute generated code without approval. Review the files and run `tenkacloud pack add .` without enabling scripts. If registration fails, explain the error and leave existing registrations intact. On success, give me one line with the challenge title and how to start `tenkacloud` again when nobody is playing.\nTopic: {topic}"
   },
   "solo": {
     "finished": "Finished",

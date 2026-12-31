@@ -19,6 +19,12 @@ TenkaCloud offers the problems that `catalog-sources.json` names. At first these
 
 The **Problems** page of the organizer lists the problems that cannot be chosen, with the reason.
 
+<h2 id="register-local">Register your own problems</h2>
+
+Run `tenkacloud pack add ./my-problems` to check and register a folder. Start `tenkacloud` to see the problems alongside the standard ones. Each start reads the folder again. If a folder cannot be read, the terminal tells you which one to fix. An explicit `--catalog` ignores these registrations.
+
+Use `tenkacloud pack list` to see the folders. To stop offering a folder, run `tenkacloud pack remove ./my-problems`. Your files stay in place. Restart your local host to apply changes. Plugin and panel scripts in registered folders stay disabled.
+
 <h2 id="catalog-source-schema">Name other sources</h2>
 
 Write a file such as `config/my-catalogs.json`:
