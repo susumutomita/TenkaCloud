@@ -14,7 +14,11 @@ TenkaCloud は、自分のクラウドアカウントで動くサービスとし
 | --- | --- |
 | AWS Lambda | [`tenkacloud deploy aws`](#aws-lambda)。使わない間の料金はほとんどかからない |
 | Cloudflare Workers | [`tenkacloud deploy cloudflare`](#cloudflare-workers)。Cloudflare のアカウントだけで動き、無料プランに収まるように作ってある |
-| Google Cloud、Azure、Amazon ECS、自分のサーバー | [テンプレート](#shared-service-platforms) |
+| Google Cloud | [Terraform で Cloud Run に置く](#google-run) |
+| Azure | [Bicep で Container Apps に置く](#azure-apps) |
+| さくらのクラウド | [サーバーにリリース版を入れる](#sakura-server) |
+| 自分の Linux サーバー | [systemd と Caddy で起動する](#linux-server) |
+| Amazon ECS | [CloudFormation テンプレート](#shared-service-platforms) |
 
 詳しい手順は[デプロイガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md)（英語）に、だれが何に触れられるかは[アクセスの設計](https://github.com/susumutomita/TenkaCloud/blob/main/docs/architecture/cloud-access.md)（英語）にあります。
 
@@ -62,16 +66,287 @@ tenkacloud deploy cloudflare
 
 **データを Turso に置くとき**は、Turso にレプリカのない新しい空のデータベースを作り、どのコマンドでも `TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` も設定します。
 
-<h2 id="shared-service-platforms">ほかのクラウドや自分のサーバーに置く</h2>
+<h2 id="shared-service-platforms">テンプレートを選ぶ</h2>
 
-`tenkacloud cloud template` が出すテンプレートを、そのクラウドの道具で適用します。TenkaCloud に、そのクラウドの認証情報を渡すことはありません。[すべての手順](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#run-it-in-another-cloud)（英語）
+[Google Cloud](#google-run)、[Azure](#azure-apps)、[さくらのクラウド](#sakura-server)、[自分の Linux サーバー](#linux-server)から選びます。Amazon ECS は[デプロイガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#run-it-in-another-cloud)（英語）をご覧ください。
 
-| 場所 | テンプレート | 道具 |
-| --- | --- | --- |
-| Google Cloud Run | `--for google` | Terraform |
-| Azure Container Apps | `--for azure` | Bicep |
-| Amazon ECS | `--for aws` | CloudFormation |
-| Linux のサーバー | `--for machine` | systemd と、HTTPS を受け持つプロキシ |
+<h2 id="google-run">Google Cloud Run</h2>
+
+**要るもの**
+
+公開イメージのあるリリースを入れます。Mac なら `brew install susumutomita/tap/tenkacloud` です。Docker やソースの取得は不要です。 専用ディレクトリと Terraform 1.9 以降を使います。gcloud で課金、Cloud Run、IAM、Secret Manager が有効なプロジェクトを選び、`gcloud auth application-default login` を実行します。 Bash で、レプリカのない空の Turso データベースの URL と書き込みトークンを環境変数 `TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` に設定します。以降も同じシェルを使い、値は公開しません。
+
+**デプロイ**
+
+サービスの鍵を一度だけ作り、表示されたファイルを安全な場所にバックアップします。
+
+```bash
+export TENKACLOUD_HOME="$HOME/.tenkacloud-host-google"
+tenkacloud cloud key --name workshop
+```
+
+Secret Manager に書き込みトークンを `database-token`、鍵ファイルの中身を `service-key` として保存します。テンプレートは同じ版の GHCR 公開イメージのマニフェストを照合し、digest で固定します。
+
+```bash
+export TF_VAR_project="$(gcloud config get-value project)"
+export TF_VAR_database_url="$TURSO_DATABASE_URL"
+export TF_VAR_database_token_secret=database-token
+export TF_VAR_service_key_secret=service-key
+tenkacloud cloud template --for google > google.tf.new &&
+  mv google.tf.new google.tf &&
+  terraform init && terraform validate && terraform apply
+```
+
+取得できないときは通信と公開状況を確認します。GHCR に問い合わせず自前の Linux x64 イメージを使う場合は `--for google` の直後に `--custom-image` を加え、適用前に環境変数 `TF_VAR_image` で指定します。
+
+**最初の大会**
+
+`tenkacloud cloud create --name workshop --organization main` を一度実行します。一度だけ表示される主催者キーを控えます。出力された admin と participant の URLを HTTPS で開きます。主催者として[1 チームの大会を作り](/docs/operate/run-an-event/)、参加者側で参加し、得点を確認します。サービス停止前に大会を終了し、問題環境の片づけを終えます。
+
+**更新**
+
+TenkaCloud を更新し、テンプレートを出し直し、同じ設定、秘密、DB で再適用します。戻せるように旧テンプレートを保管します。
+
+**削除**
+
+使わない月は Cloud Run のサービス定義に `deletion_protection = false` を加えて適用し、同じディレクトリで `terraform destroy` の対象を確認して削除します。再適用用に秘密、DB、状態ファイルを残します。完全に廃止する場合は秘密と DB も別途削除します。
+
+**料金**
+
+採点と予定実行のため主催者側を 1 台（1 vCPU、1 GiB）常時動かします。2026 年 12 月の東京の定価で無料枠を引くと、大会がない月も約 47 米ドルです。通信、ログ、Turso は別途かかる場合があります。
+
+<h2 id="azure-apps">Azure Container Apps</h2>
+
+**要るもの**
+
+公開イメージのあるリリースを入れます。Mac なら `brew install susumutomita/tap/tenkacloud` です。Docker やソースの取得は不要です。 Bicep が使える Azure CLI で `az login` し、サブスクリプションを選びます。リソースグループに RBAC 対応の専用 Key Vault を用意します。ロール割り当てと Container Apps、Log Analytics の作成権限が必要です。 Bash で、レプリカのない空の Turso データベースの URL と書き込みトークンを環境変数 `TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` に設定します。以降も同じシェルを使い、値は公開しません。
+
+**デプロイ**
+
+サービスの鍵を一度だけ作り、表示されたファイルを安全な場所にバックアップします。
+
+```bash
+export TENKACLOUD_HOME="$HOME/.tenkacloud-host-azure"
+tenkacloud cloud key --name workshop
+```
+
+Key Vault に書き込みトークンを `database-token`、鍵ファイルの中身を `service-key` として保存します。テンプレートは同じ版の GHCR 公開イメージのマニフェストを照合し、digest で固定します。
+
+```bash
+read -rp 'Resource group: ' group
+read -rp 'Key Vault: ' vault
+tenkacloud cloud template --for azure > azure.bicep.new &&
+  mv azure.bicep.new azure.bicep &&
+  az deployment group create --resource-group "$group" --template-file azure.bicep \
+    --parameters keyVaultName="$vault" databaseUrl="$TURSO_DATABASE_URL" \
+    --query properties.outputs
+```
+
+取得できないときは通信と公開状況を確認します。GHCR に問い合わせず自前の Linux x64 イメージを使う場合は `--for azure` の直後に `--custom-image` を加え、`--parameters` に `image` を指定します。同じグループの非公開 Azure レジストリでは `registryName` も指定します。既定では非公開レジストリも取得権限の付与も不要です。自前のレジストリから移行する場合は、以前の AcrPull ロール割り当てを確認し、不要なものを削除します。
+
+**最初の大会**
+
+`tenkacloud cloud create --name workshop --organization main` を一度実行します。一度だけ表示される主催者キーを控えます。出力された admin と participant の URLを HTTPS で開きます。主催者として[1 チームの大会を作り](/docs/operate/run-an-event/)、参加者側で参加し、得点を確認します。サービス停止前に大会を終了し、問題環境の片づけを終えます。
+
+**更新**
+
+TenkaCloud を更新し、テンプレートを出し直し、同じ設定、秘密、DB で再適用します。戻せるように旧テンプレートを保管します。
+
+**削除**
+
+使わない月は Azure ポータルの Container Apps で `tenkacloud-admin` と `tenkacloud-participant` を停止します。次回は両方を起動します。廃止時はグループの中身を確認して専用リソースを削除します。Turso は別途削除します。
+
+**料金**
+
+主催者と参加者を各 1 台（各 0.5 vCPU、1 GiB）維持します。2026 年 12 月の東日本の定価で無料枠を引くと、待機料金の適用時間により月約 22〜73 米ドルです。公開イメージならレジストリ代の約 5 米ドルは不要です。ログや Turso は別途かかる場合があります。
+
+<h2 id="sakura-server">さくらのクラウドのサーバー</h2>
+
+**要るもの**
+
+さくらのクラウドで Linux サーバーとディスクを作ります。パケットフィルターで TCP 80 と 443 を許可し、SSH は自分の IP からだけ許可します。 2 つの DNS 名を向け、5174 と 5175 は公開しません。sudo が使えるユーザーで SSH 接続します。x64 または arm64 で systemd、Caddy、curl、jq、tar、sha256sum が必要です。以下の手順は新しいサーバーの Caddyfile を置き換えます。 Bash で、レプリカのない空の Turso データベースの URL と書き込みトークンを環境変数 `TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` に設定します。以降も同じシェルを使い、値は公開しません。
+
+**デプロイ**
+
+現行リリースを取得してチェックサムを照合します。途中で失敗したら先へ進みません。
+
+```bash
+(
+  set -eu
+  case "$(uname -m)" in
+    x86_64) cpu=x64 ;;
+    aarch64) cpu=arm64 ;;
+    *) exit 1 ;;
+  esac
+  cd "$(mktemp -d)"
+  repo=susumutomita/TenkaCloud
+  tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" | jq -er .tag_name)
+  base="https://github.com/$repo/releases/download/$tag"
+  dir="tenkacloud-$tag-linux-$cpu"
+  curl -fSLO "$base/$dir.tar.gz"
+  curl -fSLO "$base/SHA256SUMS"
+  grep -F "  $dir.tar.gz" SHA256SUMS | sha256sum -c -
+  tar -xzf "$dir.tar.gz" "$dir/tenkacloud"
+  sudo install -m 755 "$dir/tenkacloud" /usr/local/bin/tenkacloud
+)
+```
+
+サービスの鍵を一度だけ作り、表示されたファイルを安全な場所にバックアップします。
+
+```bash
+export TENKACLOUD_HOME="$HOME/.tenkacloud-host-sakura"
+tenkacloud cloud key --name workshop
+```
+
+https:// を除いた 2 つの DNS 名を入力します。Caddy が証明書を取得し、ローカルの各ポートに転送します。
+
+```bash
+read -rp 'Admin DNS name: ' admin
+read -rp 'Participant DNS name: ' play
+(
+  set -eu
+  umask 077
+  key=$(cat "$TENKACLOUD_HOME/cloud/workshop.key")
+  test -n "$key"
+  test -n "$admin" && test -n "$play" && test "$admin" != "$play" || exit 1
+  cd "$(mktemp -d)"
+  tenkacloud cloud template --for machine > tenkacloud.service
+  sudo install -m 644 tenkacloud.service /etc/systemd/system/
+  sudo install -d -m 700 /etc/tenkacloud
+  {
+    printf 'TENKACLOUD_ADMIN_ORIGIN=https://%s\n' "$admin"
+    printf 'TENKACLOUD_PARTICIPANT_ORIGIN=https://%s\n' "$play"
+    printf 'TURSO_DATABASE_URL=%s\n' "$TURSO_DATABASE_URL"
+    printf 'TURSO_AUTH_TOKEN=%s\n' "$TURSO_AUTH_TOKEN"
+    printf 'TENKACLOUD_SERVICE_KEY=%s\n' "$key"
+  } | sudo tee /etc/tenkacloud/service.env >/dev/null
+  sudo chmod 600 /etc/tenkacloud/service.env
+  sudo tee /etc/caddy/Caddyfile >/dev/null <<EOF
+$admin {
+  reverse_proxy 127.0.0.1:5174
+}
+$play {
+  reverse_proxy 127.0.0.1:5175
+}
+EOF
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now tenkacloud
+  sudo systemctl enable --now caddy
+  sudo systemctl reload caddy
+  curl -fsS --retry 5 --retry-all-errors "https://$admin/healthz"
+  curl -fsS --retry 5 --retry-all-errors "https://$play/healthz"
+)
+```
+
+**最初の大会**
+
+`tenkacloud cloud create --name workshop --organization main` を一度実行します。一度だけ表示される主催者キーを控えます。入力した 2 つの DNS 名を HTTPS で開きます。主催者として[1 チームの大会を作り](/docs/operate/run-an-event/)、参加者側で参加し、得点を確認します。サービス停止前に大会を終了し、問題環境の片づけを終えます。
+
+**更新**
+
+大会終了後に取得と照合のブロックを再実行し、`sudo systemctl restart tenkacloud` を実行します。DB、service.env、鍵は引き継ぎます。
+
+**削除**
+
+`sudo systemctl disable --now tenkacloud` を実行し、サービス定義、プロキシ設定、DNS レコードを削除します。DB を廃止するまで鍵の控えを残します。
+
+**料金**
+
+停止後もサーバー、ディスク、通信、Turso の料金が残る場合があります。必要なデータを退避し、不要なサーバーとディスクをさくらのコントロールパネルから削除します。
+
+<h2 id="linux-server">自分の Linux サーバー</h2>
+
+**要るもの**
+
+専用の Linux サーバーに TCP 80 と 443 を転送します。SSH は自分の IP からだけ許可します。 2 つの DNS 名を向け、5174 と 5175 は公開しません。sudo が使えるユーザーで SSH 接続します。x64 または arm64 で systemd、Caddy、curl、jq、tar、sha256sum が必要です。以下の手順は新しいサーバーの Caddyfile を置き換えます。 Bash で、レプリカのない空の Turso データベースの URL と書き込みトークンを環境変数 `TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` に設定します。以降も同じシェルを使い、値は公開しません。
+
+**デプロイ**
+
+現行リリースを取得してチェックサムを照合します。途中で失敗したら先へ進みません。
+
+```bash
+(
+  set -eu
+  case "$(uname -m)" in
+    x86_64) cpu=x64 ;;
+    aarch64) cpu=arm64 ;;
+    *) exit 1 ;;
+  esac
+  cd "$(mktemp -d)"
+  repo=susumutomita/TenkaCloud
+  tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" | jq -er .tag_name)
+  base="https://github.com/$repo/releases/download/$tag"
+  dir="tenkacloud-$tag-linux-$cpu"
+  curl -fSLO "$base/$dir.tar.gz"
+  curl -fSLO "$base/SHA256SUMS"
+  grep -F "  $dir.tar.gz" SHA256SUMS | sha256sum -c -
+  tar -xzf "$dir.tar.gz" "$dir/tenkacloud"
+  sudo install -m 755 "$dir/tenkacloud" /usr/local/bin/tenkacloud
+)
+```
+
+サービスの鍵を一度だけ作り、表示されたファイルを安全な場所にバックアップします。
+
+```bash
+export TENKACLOUD_HOME="$HOME/.tenkacloud-host-linux"
+tenkacloud cloud key --name workshop
+```
+
+https:// を除いた 2 つの DNS 名を入力します。Caddy が証明書を取得し、ローカルの各ポートに転送します。
+
+```bash
+read -rp 'Admin DNS name: ' admin
+read -rp 'Participant DNS name: ' play
+(
+  set -eu
+  umask 077
+  key=$(cat "$TENKACLOUD_HOME/cloud/workshop.key")
+  test -n "$key"
+  test -n "$admin" && test -n "$play" && test "$admin" != "$play" || exit 1
+  cd "$(mktemp -d)"
+  tenkacloud cloud template --for machine > tenkacloud.service
+  sudo install -m 644 tenkacloud.service /etc/systemd/system/
+  sudo install -d -m 700 /etc/tenkacloud
+  {
+    printf 'TENKACLOUD_ADMIN_ORIGIN=https://%s\n' "$admin"
+    printf 'TENKACLOUD_PARTICIPANT_ORIGIN=https://%s\n' "$play"
+    printf 'TURSO_DATABASE_URL=%s\n' "$TURSO_DATABASE_URL"
+    printf 'TURSO_AUTH_TOKEN=%s\n' "$TURSO_AUTH_TOKEN"
+    printf 'TENKACLOUD_SERVICE_KEY=%s\n' "$key"
+  } | sudo tee /etc/tenkacloud/service.env >/dev/null
+  sudo chmod 600 /etc/tenkacloud/service.env
+  sudo tee /etc/caddy/Caddyfile >/dev/null <<EOF
+$admin {
+  reverse_proxy 127.0.0.1:5174
+}
+$play {
+  reverse_proxy 127.0.0.1:5175
+}
+EOF
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now tenkacloud
+  sudo systemctl enable --now caddy
+  sudo systemctl reload caddy
+  curl -fsS --retry 5 --retry-all-errors "https://$admin/healthz"
+  curl -fsS --retry 5 --retry-all-errors "https://$play/healthz"
+)
+```
+
+**最初の大会**
+
+`tenkacloud cloud create --name workshop --organization main` を一度実行します。一度だけ表示される主催者キーを控えます。入力した 2 つの DNS 名を HTTPS で開きます。主催者として[1 チームの大会を作り](/docs/operate/run-an-event/)、参加者側で参加し、得点を確認します。サービス停止前に大会を終了し、問題環境の片づけを終えます。
+
+**更新**
+
+大会終了後に取得と照合のブロックを再実行し、`sudo systemctl restart tenkacloud` を実行します。DB、service.env、鍵は引き継ぎます。
+
+**削除**
+
+`sudo systemctl disable --now tenkacloud` を実行し、サービス定義、プロキシ設定、DNS レコードを削除します。DB を廃止するまで鍵の控えを残します。
+
+**料金**
+
+電気、サーバー、通信、Turso の料金がかかります。不要なホスティングは別途停止します。
 
 <h2 id="shared-service-practice">だれでも練習できるようにする</h2>
 

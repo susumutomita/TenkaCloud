@@ -3,6 +3,7 @@
 
 pub(crate) mod destination;
 mod hosting;
+mod image;
 mod lambda;
 mod linux;
 mod moving;
@@ -83,7 +84,8 @@ const VALUES: [&str; 28] = [
     "page",
     "problems",
 ];
-const FLAGS: [&str; 10] = [
+const FLAGS: [&str; 11] = [
+    "custom-image",
     "close",
     "moved",
     "take-over",
@@ -1006,8 +1008,10 @@ pub async fn run(
         "template" => match required("for")? {
             "aws-lambda" => say(hosting::TEMPLATE.trim_end()),
             "aws" => say(include_str!("cloud/templates/aws.yaml").trim_end()),
-            "google" => say(include_str!("cloud/templates/google.tf").trim_end()),
-            "azure" => say(include_str!("cloud/templates/azure.bicep").trim_end()),
+            platform @ ("google" | "azure") => {
+                let template = image::template(platform, options.flag("custom-image"))?;
+                say(template.trim_end());
+            }
             "machine" => say(include_str!("cloud/templates/tenkacloud.service").trim_end()),
             "image" => say(include_str!("cloud/templates/Dockerfile").trim_end()),
             _ => fail!(

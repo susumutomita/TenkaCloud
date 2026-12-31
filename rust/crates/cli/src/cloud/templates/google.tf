@@ -32,8 +32,9 @@ variable "name" {
 }
 
 variable "image" {
-  description = "The image that \"tenkacloud cloud template image\" builds, in an Artifact Registry of the project."
+  description = "Linux x64 image. Override with your own image if needed."
   type        = string
+  # release-image
 }
 
 variable "database_url" {
