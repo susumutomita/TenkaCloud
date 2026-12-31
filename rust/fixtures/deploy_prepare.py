@@ -120,6 +120,10 @@ def check(home, url, lang):
     code, out = run(aws, *install, INSTALL="yes", SET_REGION="no")
     assert code and out.index("Running aws login") < out.index("--region"), out
     (home / "signed").unlink()
+    code, out = run(aws, VERSION="1.40.0", SSO="sso_session")
+    assert code and "Update to AWS CLI version 2" in out, out
+    code, out = run(aws)
+    assert code and out.index("aws login") < out.index("--region"), out
     code, out = run(aws, VERSION="2.31.9")
     assert code and "2.32.0 or later" in out, out
     (home / "region").write_text("configured")

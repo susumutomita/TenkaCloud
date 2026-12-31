@@ -103,7 +103,7 @@ pub(super) fn install_turso() -> Result<()> {
     install("tursodatabase/tap/turso")
 }
 
-fn login() -> Result<()> {
+fn login(missing_region: bool) -> Result<()> {
     // Let the CLI select the same profile and config file as export-credentials.
     let sso = ["sso_session", "sso_start_url"].iter().any(|key| {
         Command::new("aws")
@@ -111,25 +111,33 @@ fn login() -> Result<()> {
             .output()
             .is_ok_and(|out| out.status.success() && !out.stdout.trim_ascii().is_empty())
     });
+    let Ok(version) = Command::new("aws").arg("--version").output() else {
+        fail!("Cannot start the AWS CLI. Check the installation.");
+    };
+    let installed = [&version.stdout, &version.stderr].iter().find_map(|bytes| {
+        String::from_utf8_lossy(bytes)
+            .split_whitespace()
+            .filter_map(|part| part.strip_prefix("aws-cli/"))
+            .filter_map(|v| crate::updates::version(&format!("v{v}")))
+            .next()
+    });
+    if sso && installed.is_some_and(|v| v[0] < 2) {
+        fail!("Update to AWS CLI version 2 to use aws sso login.");
+    }
     let (args, instruction): (&[&str], _) = if sso {
         (&["sso", "login"], "aws sso login")
     } else {
-        let Ok(version) = Command::new("aws").arg("--version").output() else {
-            fail!("Cannot start the AWS CLI. Check the installation.");
-        };
-        let old = [&version.stdout, &version.stderr].iter().any(|bytes| {
-            String::from_utf8_lossy(bytes)
-                .split_whitespace()
-                .filter_map(|part| part.strip_prefix("aws-cli/"))
-                .filter_map(|v| crate::updates::version(&format!("v{v}")))
-                .any(|v| v < [2, 32, 0])
-        });
-        if old {
+        if installed.is_some_and(|v| v < [2, 32, 0]) {
             fail!("Update the AWS CLI to 2.32.0 or later to use aws login.");
         }
         (&["login"], "aws login")
     };
     if !interactive() {
+        if missing_region {
+            fail!(
+                "Sign in with {instruction} in your own terminal. If the region is still unset, retry with --region or AWS_REGION."
+            );
+        }
         fail!("Sign in with {instruction} in your own terminal, then try again.");
     }
     say(format_args!(
@@ -181,10 +189,10 @@ pub(super) fn aws(region: Option<&str>, env: impl Fn(&str) -> Option<String>) ->
         session = status();
     }
     if !key && !matches!(session, Some(Ok(()))) {
-        if let Some(Err(reason)) = session {
+        if let Some(Err(reason)) = &session {
             say(reason);
         }
-        login()?;
+        login(session.is_none())?;
         let Some(signed_in) = status() else {
             fail!("{}", Need::Region.explain());
         };
