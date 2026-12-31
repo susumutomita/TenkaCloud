@@ -239,9 +239,9 @@ impl HttpHost {
         })
     }
 
-    pub(crate) fn check_update(&self, release: &'static str) {
+    pub(crate) fn check_update(&self, release: &'static str, data: &std::path::Path) {
         if self.listener.options.role == Role::Admin {
-            *self.listener.updates.borrow_mut() = updates::start(release);
+            *self.listener.updates.borrow_mut() = updates::start(release, data);
         }
     }
 
