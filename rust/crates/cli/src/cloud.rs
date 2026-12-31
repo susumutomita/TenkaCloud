@@ -919,7 +919,15 @@ pub async fn run(
     if options.flag("help") {
         return Ok(false);
     }
-    if !matches!(command.as_str(), "build" | "template" | "aws-operator") {
+    // Database operations with an explicit Turso address do not select a service.
+    // In particular, keys for other services on this computer are unrelated.
+    let needs_service = match command.as_str() {
+        "build" | "template" | "aws-operator" => false,
+        "deploy" | "remove" | "key" | "identity" | "invite-owner" => true,
+        "create" if options.value("issuer").is_some() => true,
+        _ => set(&environment, "TURSO_DATABASE_URL").is_none(),
+    };
+    if needs_service {
         options.default_value("name", || destination::default_name(home))?;
     }
     let required = |name: &str| match options.value(name) {
@@ -1190,6 +1198,22 @@ mod tests {
         fn elapsed(&self, _milliseconds: u64) -> LocalBoxFuture<'static, ()> {
             Box::pin(std::future::pending())
         }
+    }
+
+    #[tokio::test]
+    async fn an_explicit_database_does_not_select_a_service_or_imply_consent() {
+        let home = tempfile::tempdir().unwrap();
+        let directory = home.path().join("cloud");
+        std::fs::create_dir(&directory).unwrap();
+        for name in ["first.key", "second.key"] {
+            std::fs::write(directory.join(name), []).unwrap();
+        }
+        let args = ["delete", "--organization", "acme"].map(String::from);
+        let direct = |name: &str| (name == "TURSO_DATABASE_URL").then(|| "https://db.test".into());
+        let refusal = run(&args, home.path(), direct).await.unwrap_err();
+        assert!(refusal.to_string().contains("Confirm with:"), "{refusal}");
+        let unnamed = run(&args, home.path(), |_| None).await.unwrap_err();
+        assert!(unnamed.to_string().contains("--name"), "{unnamed}");
     }
 
     #[tokio::test]
