@@ -6,6 +6,8 @@ workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/detect-suspicious-comments.yml': []
+    '.github/workflows/download-counts.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/issue-pr-format.yml': []
     '.github/workflows/preview-build.yml':
         - 'actions/checkout@v7.0.1'
