@@ -146,6 +146,8 @@ fn run(arguments: &[String]) -> Result<()> {
         Some((command, rest)) => (command.as_str(), rest),
         None => ("start", arguments),
     };
+    let cloud_reset = command == "reset"
+        && matches!(rest.first().map(String::as_str), Some("aws" | "cloudflare"));
     match command {
         "help" | "--help" | "-h" => say(HELP),
         "version" | "--version" => say(format_args!(
@@ -163,7 +165,7 @@ fn run(arguments: &[String]) -> Result<()> {
             let assets = Assets::embedded();
             return host_locally(application::start(&options, &Installation { home, assets }));
         }
-        "down" | "reset" => {
+        "down" | "reset" if !cloud_reset => {
             let options = Options::parse(rest, &home()?, &state_environment)?;
             if options.help {
                 say(HELP);
@@ -192,7 +194,7 @@ fn run(arguments: &[String]) -> Result<()> {
                 clear::clear_history(data, &options, &mut write, clear::confirm, engine).await
             }));
         }
-        "cloud" | "deploy" | "destroy" => {
+        "cloud" | "deploy" | "destroy" | "reset" => {
             if matches!(
                 rest.first().map(String::as_str),
                 Some("help" | "--help" | "-h")
