@@ -263,6 +263,7 @@ impl LeftOut {
     }
     pub(crate) fn says(&self, t: T) -> String {
         t.text(match &*self.lacks {
+            "account" => "problems.left_out_account",
             "amazon" => "problems.left_out_amazon",
             "clouds" => "problems.left_out_clouds",
             "docker" => "problems.left_out_docker",

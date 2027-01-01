@@ -9,19 +9,21 @@ mod linux;
 mod moving;
 mod page;
 mod prepare;
+mod problems;
 mod serving;
 mod signin;
 mod terms;
 mod turso;
 mod zip;
 
+use problems::{Asked, Change, Reach, Selected};
 use signin::{Action, again};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use serde_json::{Value, json};
-use tenkacloud_battle::{BundleLoader, coordination_catalog, keep_playable};
-use tenkacloud_cloud::{Features, OPERATOR_TEMPLATE, PublicProbe, stack_offer};
+use tenkacloud_battle::BundleLoader;
+use tenkacloud_cloud::{OPERATOR_TEMPLATE, PublicProbe};
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::coordination::carries_a_plugin;
 use tenkacloud_core::domain::HostSettings;
@@ -30,9 +32,7 @@ use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
 use tenkacloud_core::identity::Identity;
 use tenkacloud_core::js::{iso, sha256_hex};
-use tenkacloud_core::model::LeftOut;
 use tenkacloud_core::practice::{PRACTICE, Practice};
-use tenkacloud_docker::docker_catalog;
 use tenkacloud_files::{io_fault, persistent_key, private_directory};
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
@@ -46,7 +46,6 @@ use tenkacloud_worker::{
 };
 
 use crate::assets::Assets;
-use crate::catalogs::Catalogs;
 use crate::cloudflare::{Cloudflare, Outside, Told};
 use crate::http::web::{WebFiles, read};
 use crate::local::KeyDisplay;
@@ -86,7 +85,9 @@ const VALUES: [&str; 28] = [
     "page",
     "problems",
 ];
-const FLAGS: [&str; 11] = [
+const FLAGS: [&str; 13] = [
+    "standard-problems-only",
+    "allow-fewer-problems",
     "custom-image",
     "close",
     "moved",
@@ -172,77 +173,47 @@ impl Bundle {
     }
 }
 
-/// The problems a service without containers of its own can offer.
-fn catalog(catalogs: &Catalogs, other_clouds: bool) -> Result<Catalog> {
-    let editions = &catalogs.editions;
-    let everything = Features {
-        amazon: true,
-        other_clouds,
-        ..Features::default()
-    };
-    let offer = stack_offer(editions, &everything)?;
-    let (mut stacks, mut left_out) = (offer.problems, offer.left_out);
-    keep_playable(&mut stacks, &mut left_out);
-    let (battles, not_offered) = coordination_catalog(editions)?;
-    left_out.extend(not_offered);
-    left_out.iter().for_each(say);
-    let exercises = docker_catalog(editions)?;
-    if !exercises.is_empty() {
-        let names: Vec<&str> = exercises.iter().map(|each| &*each.problem_id).collect();
-        say(format_args!(
-            "Not offered: {}, because they need Docker, which this service does not run. Host them with tenkacloud on a machine of your own.",
-            names.join(", ")
-        ));
-        left_out.extend(names.into_iter().map(|id| LeftOut {
-            problem_id: id.into(),
-            name: None,
-            english_name: None,
-            lacks: "docker".into(),
-            reason: "it needs Docker, which this service does not run".into(),
-        }));
-    }
-    Ok(Catalog {
-        battles,
-        stacks,
-        left_out,
-    })
-}
-
-/// Both Workers of the service with the catalog, which can be `named`: the organizer's, then the
-/// participants'. Battles `in_use` keep their code, even if the catalog has another version now.
-fn bundles(
-    home: &Path,
-    named: Option<&Path>,
-    in_use: &[String],
-    terms: Option<&Terms<'_>>,
-    other_clouds: bool,
-) -> Result<[(Role, Bundle); 2]> {
-    let Some(assets) = Assets::embedded() else {
-        fail!("This executable was compiled without the web interfaces and the service.");
-    };
-    let catalogs = Catalogs::select(home, assets.catalog, named)?;
+/// Both Workers of the service with these problems: the organizer's, then the participants'.
+/// Battles `in_use` keep their code, even if the catalog has another version now.
+fn bundles(assets: &Assets, selected: &Selected, in_use: &[String]) -> Result<[(Role, Bundle); 2]> {
+    let Selected {
+        catalogs, catalog, ..
+    } = selected;
     let web = &*catalogs.web(&assets.web)?;
-    let catalog = catalog(&catalogs, other_clouds)?;
-    if let Some(terms) = terms {
-        terms.practiced(&catalog)?;
-    }
     let stacks = catalog.stacks.iter();
     let sharing = stacks.filter(|stack| carries_a_plugin(stack));
     let offered = catalog.battles.iter().chain(sharing);
     let offered = offered.map(|battle| &*battle.definition);
     let battles = battle_module(offered.chain(in_use.iter().map(String::as_str)))?;
-    let bundle = |role| Bundle::new(web, role, &catalog, &battles);
+    let bundle = |role| Bundle::new(web, role, catalog, &battles);
     Ok([
         (Role::Admin, bundle(Role::Admin)?),
         (Role::Participant, bundle(Role::Participant)?),
     ])
 }
 
-fn build(home: &Path, named: Option<&Path>, output: &Path, other_clouds: bool) -> Result<()> {
+fn embedded() -> Result<Assets> {
+    match Assets::embedded() {
+        Some(assets) => Ok(assets),
+        None => {
+            fail!("This executable was compiled without the web interfaces and the service.")
+        }
+    }
+}
+
+fn build(home: &Path, problems: &Asked<'_>, output: &Path, other_clouds: bool) -> Result<()> {
     if output.exists() {
         fail!("{} already exists. Name a new directory.", output.display());
     }
-    for (role, bundle) in bundles(home, named, &[], None, other_clouds)? {
+    let assets = embedded()?;
+    // Whoever deploys these files decides what the service may enter.
+    let reach = Reach {
+        amazon: true,
+        other_clouds,
+    };
+    let selected = problems.select(home, assets.catalog, reach)?;
+    say(&selected.list);
+    for (role, bundle) in bundles(&assets, &selected, &[])? {
         bundle.write(&output.join(role.as_str()))?;
     }
     say(format_args!("Wrote the service to {}.", output.display()));
@@ -261,6 +232,7 @@ pub fn transport_to(address: &str) -> Rc<dyn Transport> {
 /// The service with this name in the operator's account.
 struct Deployed {
     name: String,
+    account: String,
     cloudflare: Rc<Cloudflare>,
 }
 
@@ -280,6 +252,7 @@ impl Deployed {
         Ok(Self {
             name: name.to_owned(),
             cloudflare: Rc::new(Cloudflare::new(transport, api.as_deref(), &account, token)?),
+            account,
         })
     }
     fn script(&self, role: Role) -> String {
@@ -291,13 +264,13 @@ impl Deployed {
         format!("tenkacloud-{}", self.name)
     }
 
-    /// Where the service keeps what it stores: what the environment names, or else D1, which is
-    /// created the first time. Never another one than before, where its organizations are not.
-    async fn database(
+    /// Where the service keeps what it stores: what the environment names, or else D1, unless that
+    /// is still to be created. Never another one than before, where its organizations are not.
+    async fn known_database(
         &self,
         deployed: &[Told],
         environment: impl Fn(&str) -> Option<String>,
-    ) -> Result<Database> {
+    ) -> Result<Option<Database>> {
         if set(&environment, "TURSO_DATABASE_URL").is_some() {
             if bound(deployed).is_some() {
                 fail!(
@@ -305,11 +278,12 @@ impl Deployed {
                     self.name
                 );
             }
-            return Database::connect(environment);
+            return Database::connect(environment).map(Some);
         }
-        if let Some(database) = self.d1(deployed).await? {
-            return Ok(database);
-        }
+        self.d1(deployed).await
+    }
+
+    async fn create_database(&self) -> Result<Database> {
         let name = self.database_name();
         let id = self.cloudflare.create_database(&name).await?;
         say(format_args!("Created the database {name} in D1."));
@@ -342,7 +316,8 @@ impl Deployed {
         Ok(deployed)
     }
 
-    /// Creates the service, or replaces its code and settings. What it stored stays.
+    /// Creates the service, or replaces its code and settings, once the operator agreed to what
+    /// that means. What it stored stays.
     async fn deploy(
         &self,
         home: &Path,
@@ -352,8 +327,12 @@ impl Deployed {
     ) -> Result<()> {
         let Wanted { domains, terms, .. } = wanted;
         let Terms {
-            aws, protection, ..
+            aws,
+            protection,
+            problems,
+            ..
         } = terms;
+        let assets = embedded()?;
         if let Some(aws) = aws {
             aws.check().await?;
         }
@@ -375,7 +354,27 @@ impl Deployed {
                 replaced = Some(account.to_owned());
             }
         }
-        let database = &self.database(&before, environment).await?;
+        let known = self.known_database(&before, environment).await?;
+        let selected = problems.select(home, assets.catalog, terms.reach(false))?;
+        terms.practiced(&selected.catalog)?;
+        say(&selected.list);
+        let offer = problems.deployed(&selected, options);
+        let change = match &known {
+            Some(database) if !before.is_empty() => Change::of(&*database.remote, &offer).await?,
+            _ => Change::None,
+        };
+        say(format_args!(
+            "Cloudflare account {}: deploy two Workers for {}. The free plan has usage limits. Paid plans can charge for requests, storage and database operations.",
+            self.account, self.name
+        ));
+        if !change.agreed(options)? {
+            say("Nothing was changed.");
+            return Ok(());
+        }
+        let database = &match known {
+            Some(database) => database,
+            None => self.create_database().await?,
+        };
         let key = database.claim(home, &self.name).await?;
         if let Some(account) = replaced
             && stacks_in_use(&*database.remote).await?
@@ -386,13 +385,12 @@ impl Deployed {
         }
         terms.fit(&*database.remote, false).await?;
         let in_use = battles_in_use(&*database.remote).await?;
-        let bundles = bundles(
-            home,
-            terms.catalog,
-            &in_use,
-            Some(terms),
-            terms.other_clouds,
-        )?;
+        let editions = selected.catalogs.digests();
+        if !problems::keeps_events(&*database.remote, &editions, options).await? {
+            say("The service was not changed.");
+            return Ok(());
+        }
+        let bundles = bundles(&assets, &selected, &in_use)?;
         terms.open_practice(&*database.remote).await?;
         let (admin, participant) = match domains {
             Some((admin, participant)) => ((*admin).to_owned(), (*participant).to_owned()),
@@ -435,6 +433,7 @@ impl Deployed {
             }
             self.cloudflare.publish(&script, domains.is_none()).await?;
         }
+        problems::write_down(&*database.remote, &offer).await?;
         say(format_args!("Organizers: {}", origin(&admin)));
         say(format_args!("Participants: {}", origin(&participant)));
         say(
@@ -960,7 +959,8 @@ pub async fn run(
             if options.flag("preview") {
                 fail!("--preview requires --page.");
             }
-            build(home, named, &output, options.flag("other-clouds"))?;
+            let problems = Asked::new(&options)?;
+            build(home, &problems, &output, options.flag("other-clouds"))?;
         }
         "deploy" if to_aws(&options)? => {
             hosting::deploy(required("name")?, &options, home, &environment).await?;
@@ -971,17 +971,6 @@ pub async fn run(
         "deploy" => {
             let wanted = Wanted::new(&options, &environment)?;
             let deployed = Deployed::new(required("name")?, &environment)?;
-            let account = set(&environment, "CLOUDFLARE_ACCOUNT_ID").ok_or_else(|| {
-                tenkacloud_core::error::Fault::internal("Missing Cloudflare account.")
-            })?;
-            say(format_args!(
-                "Cloudflare account {account}: deploy two Workers for {}. The free plan has usage limits. Paid plans can charge for requests, storage and database operations.",
-                deployed.name
-            ));
-            if !options.flag("yes") && !crate::clear::confirm("Go on? [y/N] ")? {
-                say("Nothing was changed.");
-                return Ok(true);
-            }
             deployed
                 .deploy(home, &environment, &wanted, &options)
                 .await?;
@@ -1151,6 +1140,7 @@ mod tests {
             let cloudflare = Cloudflare::new(transport, None, &"a".repeat(32), "t".to_owned())?;
             Ok(Deployed {
                 name: name.to_owned(),
+                account: "a".repeat(32),
                 cloudflare: Rc::new(cloudflare),
             })
         }
@@ -1265,7 +1255,11 @@ mod tests {
                 "TURSO_DATABASE_URL" => address.map(str::to_owned),
                 _ => None,
             };
-            let database = service.database(&deployed, environment).await?;
+            let known = service.known_database(&deployed, environment).await?;
+            let database = match known {
+                Some(database) => database,
+                None => service.create_database().await?,
+            };
             Ok::<_, Fault>(database.address().to_owned())
         };
         assert_eq!(chosen("d1", None).await?, "its own");

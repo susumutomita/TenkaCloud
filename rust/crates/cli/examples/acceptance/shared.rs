@@ -829,6 +829,105 @@ fn worker(files: &Path, role: &str, metadata: &Value) -> Result<String> {
     ))
 }
 
+/// Gives the deployed Workers the AWS problems too, which only a service with accounts there gets.
+async fn simulated_problems(setup: &Setup, platform: &Cloudflare) -> Result<()> {
+    let built = setup.home.path().join("with-aws");
+    let arguments = ["cloud", "build", "--catalog", SAMPLES, "--other-clouds"];
+    let mut arguments = arguments.map(OsStr::new).to_vec();
+    arguments.extend([OsStr::new("--output"), built.as_os_str()]);
+    setup.run_aside(&arguments, &[]).await?;
+    for role in ROLES {
+        let file = Path::new("modules/catalog.txt");
+        let deployed = platform.files.join(script(role)).join(file);
+        std::fs::copy(built.join(role).join(file), deployed).map_err(io)?;
+    }
+    Ok(())
+}
+
+/// Has the operator add problems of their own, and deploy them without naming any others.
+async fn own_problems(
+    setup: &Setup,
+    workerd: &Path,
+    platform: &Cloudflare,
+    (rows, database): (&str, Option<&str>),
+) -> Result<()> {
+    println!("problems of the operator's own are deployed");
+    let folder = setup.home.path().join("my-problems");
+    let battle = Path::new("battles").join(BATTLE);
+    copy(
+        &Path::new(SAMPLES).with_extension("").join(&battle),
+        &folder.join(&battle),
+    )?;
+    let aws = setup.home.path().join("my-aws-problems");
+    for (step, folder, more) in [
+        ("init", &aws, None),
+        ("add", &aws, None),
+        ("add", &folder, Some("--allow-code")),
+    ] {
+        let mut arguments = vec!["pack".as_ref(), step.as_ref(), folder.as_os_str()];
+        arguments.extend(more.map(OsStr::new));
+        setup.run_aside(&arguments, &[]).await?;
+    }
+    let mut environment = platform::environment(&platform.address);
+    environment.extend(database.map(|address| ("TURSO_DATABASE_URL", address)));
+    let again = async |options: &[&str]| {
+        let deploy = ["deploy", "cloudflare", "--yes", "--name", SERVICE];
+        let arguments: Vec<&OsStr> = deploy.iter().chain(options).map(OsStr::new).collect();
+        setup.run_aside(&arguments, &environment).await
+    };
+    let said = again(&[]).await?;
+    if !said.contains("first-secret  AWS problems need --aws-account") {
+        fail!("The deployment does not say what it cannot run: {said}");
+    }
+    let place = setup.home.path().to_string_lossy();
+    for role in ROLES {
+        let catalog = platform
+            .files
+            .join(script(role))
+            .join("modules/catalog.txt");
+        if std::fs::read_to_string(catalog)
+            .map_err(io)?
+            .contains(&*place)
+        {
+            fail!("The service knows where the operator keeps the problems.");
+        }
+    }
+    // Another computer does not have them. They do not go away without a word.
+    let refused = again(&["--standard-problems-only"]).await;
+    let told = refused.err().map(|told| told.to_string());
+    let told = told.unwrap_or_default();
+    if !told.contains(BATTLE) || !told.contains("--allow-fewer-problems") {
+        fail!("Problems went away without a word: {told}");
+    }
+    let service = Service::workers(setup, workerd, platform, rows.to_owned(), None, "own")?;
+    let _running = service.start().await?;
+    let site = service.enter(&service.create("own").await?).await?;
+    let read = async |path: &str| site.organize("GET", path, Value::Null).await;
+    let offered = read("/api/host/catalog").await?;
+    let own = offered["items"].as_array().into_iter().flatten();
+    let own = own.filter(|problem| problem["registered"] == true);
+    let own: Vec<&Value> = own.map(|problem| &problem["problemId"]).collect();
+    expect("  organizers find it", &json!(own), &json!([BATTLE]))?;
+    let left_out = offered["leftOut"].as_array().into_iter().flatten();
+    let mut left_out = left_out.filter(|problem| problem["problemId"] == "first-secret");
+    let lacks = left_out.next().map(|problem| &problem["lacks"]);
+    expect(
+        "  and what the other one needs",
+        &json!(lacks),
+        &json!("account"),
+    )?;
+    let told = read("/api/host/catalog/sources").await?;
+    expect("  no browser adds more", &told["canAdd"], &json!(false))?;
+    let sources = told["sources"].as_array().into_iter().flatten();
+    let folders = sources.filter(|source| source["kind"] == "folder");
+    let folders: Vec<&Value> = folders.map(|source| &source["location"]).collect();
+    expect(
+        "  its folder",
+        &json!(folders),
+        &json!(["my-aws-problems", "my-problems"]),
+    )
+}
+
 /// Plays one script in this process and inside a Worker, each on a database of its own.
 async fn decide_alike(
     setup: &Setup,
@@ -969,6 +1068,10 @@ async fn hold(
     let named = servers.sqld.as_ref().map(|_| &*database.address);
     deploy(setup, &platform, named, &options).await?;
     let first = platform.script(&script("admin"))?.metadata;
+    if simulator.is_some() {
+        // It stands in for the AWS accounts that the deployment itself cannot enter.
+        simulated_problems(setup, &platform).await?;
+    }
     let service = Service::workers(
         setup,
         workerd,
@@ -986,6 +1089,8 @@ async fn hold(
     }
     println!("deployed again, and removed");
     let guarded = [
+        // Without --other-clouds one of the samples goes.
+        "--allow-fewer-problems",
         "--require-identity",
         "--access-team",
         "company",
@@ -1011,6 +1116,7 @@ async fn hold(
         other => fail!("The protection was dropped without a word: {other:?}"),
     }
     deploy(setup, &platform, named, &["--drop-protection"]).await?;
+    own_problems(setup, workerd, &platform, (&database.address, named)).await?;
     for role in ROLES {
         let again = platform.script(&script(role))?.metadata;
         let key = |metadata: &Value| {

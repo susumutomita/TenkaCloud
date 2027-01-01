@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 
 use async_trait::async_trait;
-use tenkacloud_core::db::{Row, SqlValue, text};
+use tenkacloud_core::db::{Row, SqlValue, integer, text};
 use tenkacloud_core::error::{Fault, Result, refuse_as};
 use tenkacloud_core::params;
 use tenkacloud_https::message::Transport;
@@ -24,7 +24,9 @@ pub(crate) const VALUES: usize = 100;
 /// one [`Lease`](crate::Lease) under which that happens until `held_until`. The table of operations
 /// says what the operator did to which organization, also after it was deleted. Before the
 /// generation `base` the organization was another one, if any: whoever knows that one starts over.
-pub const SCHEMA: [&str; 6] = [
+/// The table of the offer has the one answer to what the service can hold events with since its
+/// latest deployment, `at` which time (in Unix seconds) that was.
+pub const SCHEMA: [&str; 7] = [
     "CREATE TABLE IF NOT EXISTS tenkacloud_organizations(
        id TEXT PRIMARY KEY, schema INTEGER NOT NULL,
        base INTEGER NOT NULL, generation INTEGER NOT NULL, writers TEXT NOT NULL,
@@ -45,6 +47,9 @@ pub const SCHEMA: [&str; 6] = [
     "CREATE TABLE IF NOT EXISTS tenkacloud_operations(
        id INTEGER PRIMARY KEY, at INTEGER NOT NULL,
        organization TEXT NOT NULL, operation TEXT NOT NULL, generation INTEGER
+     ) STRICT",
+    "CREATE TABLE IF NOT EXISTS tenkacloud_offer(
+       id INTEGER PRIMARY KEY CHECK(id=1), at INTEGER NOT NULL, body TEXT NOT NULL
      ) STRICT",
 ];
 
@@ -186,6 +191,34 @@ pub async fn create_organization(remote: &dyn Remote, id: &str) -> Result<bool> 
     ));
     let answer = remote.batch(statements).await?;
     Ok(answer.last().is_some_and(|rows| !rows.is_empty()))
+}
+
+/// Writes down what the service offers from now on. The time stays while that is the same.
+pub async fn record_offer(remote: &dyn Remote, body: &str) -> Result<()> {
+    let mut statements = schema();
+    statements.push(Statement::new(
+        "INSERT INTO tenkacloud_offer(id,at,body) VALUES(1,unixepoch(),?)
+         ON CONFLICT(id) DO UPDATE SET at=excluded.at,body=excluded.body WHERE body<>excluded.body",
+        params![body],
+    ));
+    remote.batch(statements).await?;
+    Ok(())
+}
+
+/// What the service offers, and since when. Nothing if an earlier version deployed it. This changes
+/// nothing, not even the tables.
+pub async fn recorded_offer(remote: &dyn Remote) -> Result<Option<(i64, String)>> {
+    let known = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tenkacloud_offer'";
+    let known = remote.batch(vec![Statement::new(known, &[])]).await?;
+    if known.iter().all(Vec::is_empty) {
+        return Ok(None);
+    }
+    let offer = Statement::new("SELECT at,body FROM tenkacloud_offer", &[]);
+    let answer = remote.batch(vec![offer]).await?;
+    let offer = answer.iter().flatten().next();
+    offer
+        .map(|row| Ok((integer(row, 0)?, text(row, 1)?.to_owned())))
+        .transpose()
 }
 
 /// The digests of the catalogs whose files the problems of unfinished events show. Those files have

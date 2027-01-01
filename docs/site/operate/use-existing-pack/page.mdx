@@ -23,6 +23,8 @@ The **Problems** page of the organizer lists the problems that cannot be chosen,
 
 Open **Create** and use **Add existing challenges**, or run `tenkacloud pack add ./my-problems`. Both check and register the folder. `tenkacloud` then offers the problems alongside the standard ones, also when you start it with `--lan` to host others. The screen can add problems only while TenkaCloud is open to this computer alone. Each start reads the folder again. If a folder cannot be read, the terminal tells you which one to fix. An explicit `--catalog` ignores these registrations.
 
+They also go along when you run `tenkacloud deploy` on this computer. [What a deployment says about them](/docs/operate/deploy-paths/#own-problems)
+
 Use `tenkacloud pack list` to see the sources. To stop offering a folder, run `tenkacloud pack remove ./my-problems`. Your files stay in place. On the default local host, Play refreshes within a few seconds. Look for **Your challenge**. After editing a folder, run the same add command again. Events already created keep their original challenges. If validation fails, use **Copy repair instructions** in Play to share the error with your coding assistant.
 
 Register a public Git repository with `tenkacloud pack add <HTTPS URL> --ref <40-character commit>`. Remove it with `tenkacloud pack remove <HTTPS URL>`. Plugins and panels are disabled by default. Only after reviewing and trusting the source, answer yes at the prompt or append `--allow-code` to the add command. Without a terminal, enabling code requires the flag. Permission covers future edits read from a folder at startup. Each new add asks for permission again if scripts are present.
@@ -73,7 +75,10 @@ The [single executable](https://github.com/susumutomita/TenkaCloud/blob/main/doc
 
 ```sh
 tenkacloud start --catalog config/my-catalogs.json
+tenkacloud deploy aws --catalog config/my-catalogs.json
 ```
+
+A later deployment has to name it again. Problems that you added with `tenkacloud pack add` need no such file.
 
 <h2 id="replace-catalog">Change the problems</h2>
 

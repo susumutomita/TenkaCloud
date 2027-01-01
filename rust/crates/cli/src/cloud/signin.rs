@@ -38,6 +38,7 @@ pub(super) enum Action {
     Invite,
     Configure,
     Create,
+    Deploy,
 }
 
 /// Only public identifiers go into instructions that may end up in a log.
@@ -57,15 +58,19 @@ pub(super) fn again(
         Action::Invite => "tenkacloud cloud invite-owner",
         Action::Configure => "tenkacloud cloud identity",
         Action::Create => "tenkacloud cloud create",
+        Action::Deploy => match target {
+            Some("aws") => "tenkacloud deploy aws",
+            _ => "tenkacloud deploy cloudflare",
+        },
     }
     .to_owned();
-    if action != Action::Reset
-        && let Some(provider @ ("aws" | "cloudflare")) = target
-    {
+    // The short commands name the cloud themselves, and mean this service.
+    let short = matches!(action, Action::Reset | Action::Deploy);
+    if !short && let Some(provider @ ("aws" | "cloudflare")) = target {
         command.push_str(&format!(" --to {provider}"));
     }
     if let Some(name) = given(options, "name")
-        .filter(|s| (action != Action::Reset || *s != DEFAULT_SERVICE) && checked_name(s).is_ok())
+        .filter(|s| (!short || *s != DEFAULT_SERVICE) && checked_name(s).is_ok())
     {
         command.push_str(&format!(" --name {name}"));
     }
@@ -77,7 +82,7 @@ pub(super) fn again(
     {
         command.push_str(&format!(" --region {region}"));
     }
-    if (action != Action::Reset || multiple) && organization_name(organization).is_ok() {
+    if (!short || multiple) && organization_name(organization).is_ok() {
         command.push_str(&format!(" --organization {organization}"));
     }
     if matches!(action, Action::Configure | Action::Create) {

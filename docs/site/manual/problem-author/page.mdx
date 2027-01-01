@@ -12,6 +12,8 @@ Open **Create** on this computer. Describe a learning goal and copy the instruct
 
 Review the generated files first. Docker challenges need Docker. The agent registers the folder with `tenkacloud pack add`, so the challenge appears in **Play** with the mark **Your challenge**, alongside the standard challenges, now and at each local start. See [Register your own problems](/docs/operate/use-existing-pack/#register-local).
 
+To use it in an event in your cloud, run `tenkacloud deploy aws` or `tenkacloud deploy cloudflare` on this computer. [Your own problems go along](/docs/operate/deploy-paths/#own-problems), except those that need Docker.
+
 To see only this folder, run `tenkacloud start --catalog my-problems`.
 
 Register a public Git repository with `tenkacloud pack add <HTTPS URL> --ref <40-character commit>`. Remove it with `tenkacloud pack remove <HTTPS URL>`. Plugins and panels are disabled by default. Only after reviewing and trusting the source, answer yes at the prompt or append `--allow-code` to the add command.

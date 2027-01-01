@@ -307,7 +307,10 @@ pub fn Problems() -> impl IntoView {
         offers.catalog.with(|catalog| {
             let problems = catalog.iter().flat_map(|catalog| &catalog.items);
             let found = problems.filter(|problem| search.finds(t, problem));
-            found.cloned().collect::<Vec<_>>()
+            let mut found: Vec<Problem> = found.cloned().collect();
+            // Whoever brought their own looks for these first.
+            found.sort_by_key(|problem| !problem.registered);
+            found
         })
     });
     let count = move || {
@@ -343,10 +346,24 @@ pub fn Problems() -> impl IntoView {
                 .into_any()
         }
     };
+    let console = crate::state::use_console();
+    let adding = RwSignal::new(false);
+    // Only who owns an organization of a shared service reads where its challenges come from.
+    let how = move || {
+        (console.config().organizations && console.is_owner()).then(|| {
+            view! {
+                <Button press=move |()| adding.update(|adding| *adding = !*adding)>
+                    {t.at("deployed.button")}
+                </Button>
+            }
+        })
+    };
     view! {
         <Title text=t.at("problems.header") count=Signal::derive(count)>
             {clear}
+            {how}
         </Title>
+        {move || adding.get().then(|| view! { <crate::registrations::FromDeployment /> })}
         <Filters search=search />
         <WithCatalog show=cards />
         <LeftOut />

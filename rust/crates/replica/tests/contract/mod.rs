@@ -10,7 +10,7 @@ use tenkacloud_core::params;
 use tenkacloud_core::platform::Platform;
 use tenkacloud_replica::{
     Archive, Effects, Lease, Remote, RemoteFault, Replica, Statement, Work, close,
-    create_organization, delete_organization, restore, serve,
+    create_organization, delete_organization, record_offer, recorded_offer, restore, serve,
 };
 
 struct Machine;
@@ -68,6 +68,23 @@ pub async fn contract(connect: impl Fn() -> Result<Rc<dyn Remote>>) -> Result<()
     let numbered = ask("SELECT ?2,?1,?2", params!["one", 2_i64]).await;
     let expected = params![2_i64, "one", 2_i64];
     assert_eq!(numbered.map_err(Fault::from)?, [[expected.to_vec()]]);
+
+    // A service that an earlier version deployed has no such table, and asking adds none.
+    assert_eq!(recorded_offer(&*remote).await?, None);
+    assert_eq!(recorded_offer(&*remote).await?, None);
+    record_offer(&*remote, "first").await?;
+    remote
+        .batch(vec![Statement::new(
+            "UPDATE tenkacloud_offer SET at=7",
+            &[],
+        )])
+        .await?;
+    record_offer(&*remote, "first").await?;
+    let first = recorded_offer(&*remote).await?;
+    assert_eq!(first, Some((7, "first".to_owned())));
+    record_offer(&*remote, odd).await?;
+    let second = recorded_offer(&*remote).await?;
+    assert!(second.is_some_and(|(at, body)| at > 7 && body == odd));
 
     create_organization(&*remote, "acme").await?;
     let organizations = "SELECT count(*) FROM tenkacloud_organizations";

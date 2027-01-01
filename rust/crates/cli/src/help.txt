@@ -100,7 +100,12 @@ AWS, Google Cloud, Azure or any other (serve):
                                   and --access-participant <audience tag> also has the service refuse everything that did
                                   not come through these applications of Cloudflare Access; organizers, participants or
                                   both. A later deployment names them again, or says --drop-protection
-                                  --catalog <path> offers other problems, as for start; a later deployment names it again
+                                  Your own problems, added with tenkacloud pack add on this computer, go along with the
+                                  standard ones. It lists them first, with those that it cannot run.
+                                  --standard-problems-only leaves your own out. If problems go away that the service has
+                                  now, it asks; with --yes it stops unless you add --allow-fewer-problems.
+                                  --catalog <path> offers only other problems, as for start; a later deployment names it
+                                  again
                                   --practice-battle <problem id> with --practice-seats <n> lets anybody who opens the
                                   participants' address play that Battle alone, without a key, <n> people at a time.
                                   Choose one that a single player can play. --practice-minutes <m> is how long one of them
@@ -115,8 +120,8 @@ AWS, Google Cloud, Azure or any other (serve):
                                   AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY name or that the AWS CLI is signed in to.
                                   It shows the account, what it creates and what that costs, and asks first; --yes
                                   answers for you. Its database is the one that the variables name, or that the service
-                                  has already, or a new one that it creates with the command of Turso. Of the options above --other-clouds, --require-identity, --catalog and
-                                  --practice-battle apply. Exercises in AWS accounts of the competitors need no option.
+                                  has already, or a new one that it creates with the command of Turso. Of the options above --other-clouds,
+                                  --require-identity, those for the problems and --practice-battle apply. Exercises in AWS accounts of the competitors need no option.
                                   --people <n> is how many people it is for (100). --dollars <n> is what twelve hours may
                                   cost, in US dollars and by the service's own estimate (a twentieth of the people). More
                                   closes both addresses until you deploy again, so that nobody can run up your bill.
@@ -156,7 +161,7 @@ AWS, Google Cloud, Azure or any other (serve):
 
 Other commands of tenkacloud cloud:
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
-                                  --catalog and --other-clouds choose the problems, as for deploy
+                                  --catalog, --standard-problems-only and --other-clouds choose the problems, as for deploy
                                   With --page <directory of tenkacloud-build page> write a web page instead that holds
                                   a whole event inside of the visitor's browser. --problems <id,…> names its problems
   create --organization <name>    Add an organization, and issue its organizer key in this terminal

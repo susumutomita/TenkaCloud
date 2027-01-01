@@ -1,4 +1,5 @@
-//! Manage local registrations without changing the Play list or the current event.
+//! Manage local registrations without changing the Play list or the current event, and say where
+//! those of a shared service came from.
 use crate::catalog::use_offers;
 use crate::source::Source;
 use crate::state::use_console;
@@ -6,8 +7,8 @@ use leptos::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tenkacloud_ui::http::{Call, path};
-use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Copy, Field, Line, Loading, Notice, Segments, Tone};
+use tenkacloud_ui::i18n::{T, use_t};
+use tenkacloud_ui::parts::{Button, Copy, Field, Line, Loading, Notice, Segments, Snippet, Tone};
 use tenkacloud_ui::router::Link;
 
 const ROOT: &str = "host/catalog/sources";
@@ -265,11 +266,175 @@ pub fn Existing(preview: bool) -> impl IntoView {
     }
 }
 
+/// What the latest deployment brought into a shared service, and how to bring more.
+#[derive(Deserialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Deployed {
+    deployed_at: Option<String>,
+    sources: Vec<Origin>,
+    add: Option<String>,
+    deploy: Option<String>,
+}
+
+#[derive(Deserialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Origin {
+    kind: String,
+    location: String,
+    problem_ids: Vec<String>,
+}
+
+/// A command as the service writes it, with what the reader fills in named in their language.
+fn command(t: T, text: &str) -> String {
+    let blanks = [
+        ("<folder>", "deployed.folder"),
+        ("<your catalog>", "deployed.catalog"),
+        ("<the other options of the last time>", "deployed.options"),
+    ];
+    let filled = |text: String, (blank, key): (&str, &str)| {
+        text.replace(blank, &format!("<{}>", t.text(key)))
+    };
+    blanks.into_iter().fold(text.to_owned(), filled)
+}
+
+#[component]
+fn Steps(deployed: Deployed) -> impl IntoView {
+    let t = use_t();
+    let offers = use_offers();
+    let Deployed {
+        deployed_at,
+        sources,
+        add,
+        deploy,
+    } = deployed;
+    let own = sources.into_iter().filter(|it| it.kind != "standard");
+    let row = move |origin: Origin| {
+        let link = |id: String| {
+            let name = offers.name(t, &id);
+            view! {<Link to=format!("/problems/{id}")>{name}</Link>}
+        };
+        let links = match origin.problem_ids.is_empty() {
+            true => t.at("deployed.cannot").into_any(),
+            false => {
+                let links = origin.problem_ids.into_iter().map(link);
+                links.collect_view().into_any()
+            }
+        };
+        view! {<div class="stack xs" style="overflow-wrap:anywhere">
+            <strong>{origin.location}</strong>
+            <div class="row">{links}</div>
+        </div>}
+    };
+    let own: Vec<_> = own.map(row).collect();
+    let since = deployed_at.map(|at| {
+        let at = tenkacloud_ui::time::local(&at);
+        let key = match deploy.is_some() {
+            true => "deployed.at",
+            false => "deployed.since",
+        };
+        t.fill(key, [("at", at)])
+    });
+    let here = match own.is_empty() {
+        true => view! {<p>{t.at("deployed.none")}</p>}.into_any(),
+        false => own.into_any(),
+    };
+    let snippet =
+        move |text: Option<String>| text.map(|it| view! {<Snippet text=command(t, &it)/>});
+    let remove = add.is_some().then(|| {
+        view! {<span class="small muted">{t.at("deployed.remove")}</span>}
+    });
+    let bring = match add.is_some() {
+        true => "deployed.add",
+        false => "deployed.extend",
+    };
+    let publish = match deploy.is_some() {
+        true => "deployed.deploy",
+        false => "deployed.restart",
+    };
+    view! {
+        <div class="stack s">
+            <h2>{t.at("deployed.how")}</h2>
+            <p>{t.at("deployed.who")}</p>
+        </div>
+        <ol class="steps">
+            <li><div>{t.at("deployed.make")}</div></li>
+            <li><div class="stack xs"><span>{t.at(bring)}</span>{snippet(add)}{remove}</div></li>
+            <li><div class="stack xs"><span>{t.at(publish)}</span>{snippet(deploy)}
+                <span class="small muted">{t.at("deployed.running")}</span></div></li>
+            <li><div class="stack xs"><span>{t.at("deployed.choose")}</span>
+                <span><Link to="/events">{t.at("nav.events")}</Link></span></div></li>
+        </ol>
+        <div class="stack s">
+            <h2>{t.at("deployed.heading")}</h2>
+            {here}
+            {since.map(|since| view! {<p class="small muted">{since}</p>})}
+        </div>
+    }
+}
+
+/// On the list of a shared service, nobody can add a challenge. This says who can, and how.
+#[component]
+pub fn FromDeployment() -> impl IntoView {
+    let source = Source::<Deployed>::new(use_console(), None, || Call::get(ROOT));
+    view! {
+        <div class="card stack">
+            {move || source.error().map(|error| view! {<Notice tone=Tone::Bad>{error}</Notice>})}
+            {move || match source.value.get() {
+                Some(deployed) => view! {<Steps deployed=deployed/>}.into_any(),
+                None if source.error().is_none() => view! {<Loading/>}.into_any(),
+                None => ().into_any(),
+            }}
+        </div>
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog::Offers;
     use crate::testing::{catalog, problem, screen};
+
+    #[test]
+    fn a_shared_service_says_what_was_deployed_and_how_to_deploy_more() {
+        screen(|shown| {
+            let offers = Offers::provide(shown.console);
+            offers
+                .catalog
+                .set(Some(catalog(vec![problem("mine", json!({}))])));
+            let html = |answer: Value| {
+                let deployed = serde_json::from_value(answer).expect("an answer");
+                view! { <Steps deployed=deployed /> }.to_html()
+            };
+            let standard = json!({
+                "kind": "standard", "location": "TenkaCloudChallenge", "problemIds": ["usual"],
+            });
+            let mine = json!({
+                "kind": "folder", "location": "my-problems", "problemIds": ["mine"],
+            });
+            let unusable = json!({
+                "kind": "folder", "location": "only-docker", "problemIds": [],
+            });
+            let deployed = html(json!({
+                "canAdd": false, "deployedAt": "2027-01-01T12:00:00.000Z",
+                "sources": [standard, mine, unusable],
+                "add": "tenkacloud pack add <folder>", "deploy": "tenkacloud deploy aws",
+            }));
+            assert!(deployed.contains("/problems/mine") && deployed.contains("my-problems"));
+            assert!(!deployed.contains("usual"), "{deployed}");
+            assert!(
+                deployed.contains("only-docker") && deployed.contains("選べる問題はありません")
+            );
+            assert!(deployed.contains("tenkacloud pack add &lt;問題のフォルダー&gt;"));
+            assert!(deployed.contains("tenkacloud deploy aws"));
+            assert!(deployed.contains("デプロイした日時"));
+            let started = html(json!({
+                "canAdd": false, "deployedAt": null, "sources": [standard],
+                "add": null, "deploy": null,
+            }));
+            assert!(started.contains("標準の問題だけ") && started.contains("起動し直します"));
+            assert!(!started.contains("class=\"snippet\""), "{started}");
+        });
+    }
 
     #[test]
     fn only_added_sources_are_listed_and_each_challenge_leads_to_its_page() {
