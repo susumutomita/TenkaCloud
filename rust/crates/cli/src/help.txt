@@ -99,6 +99,11 @@ AWS, Google Cloud, Azure or any other (serve):
                                   participants' address play that Battle alone, without a key, <n> people at a time.
                                   Choose one that a single player can play. --practice-minutes <m> is how long one of them
                                   lasts (30). A later deployment names them again; without them practice ends
+  tenkacloud reset aws | tenkacloud reset cloudflare   [--name <service>] [--organization <name>]
+                                  After redeploying, use your existing organizer key or company sign-in.
+                                  If you lost the key, confirm once to sign out all organizers of that organization
+                                  and display a new key only in your terminal. As for deploy, if AWS blocks the default
+                                  region and allows just one other, it uses that region. Select one with --region.
   tenkacloud deploy aws
                                   Create or update the service as one function of AWS Lambda, in the account that
                                   AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY name or that the AWS CLI is signed in to.
@@ -153,7 +158,6 @@ Other commands of tenkacloud cloud:
                                   OpenID Connect provider instead, and its first owner's invitation is shown.
                                   TENKACLOUD_OIDC_CLIENT_SECRET is the client's secret, if it has one.
                                   --participants-with-keys leaves the keys of the teams to the participants
-  reset --organization <name>     Issue a new organizer key in this terminal; revoke organizer sessions
   identity --name <service> --organization <name> --issuer <https address> --client-id <id>
                                   Have an existing organization sign in with this provider from now on
   invite-owner --name <service> --organization <name>  Invite an owner, for example when none is left

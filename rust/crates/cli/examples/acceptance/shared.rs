@@ -358,6 +358,7 @@ impl<'a> Service<'a> {
         };
         // The account itself knows the database from now on.
         amazon.without_turso()?;
+        recover(setup, &said, "aws", &amazon.environment()).await?;
         if let Some(settings) = simulator {
             let token = match &settings.token {
                 SimulatorToken::File(path) => ("TOKEN_FILE", path.to_string_lossy().into()),
@@ -662,6 +663,47 @@ fn script(role: &str) -> String {
     format!("{SERVICE}-{role}")
 }
 
+fn check_organizations(said: &str, platform: &str) -> Result<()> {
+    let direct =
+        format!("tenkacloud reset {platform} --name {SERVICE} --organization {ORGANIZATION}");
+    let invite = format!(
+        "tenkacloud cloud invite-owner --to {platform} --name {SERVICE} --organization {}",
+        members::COMPANY
+    );
+    if !said.lines().any(|s| s == direct)
+        || !said.lines().any(|s| s == invite)
+        || said.contains("Organizer key (shown once)")
+        || said.contains("#open=")
+        || said.contains("Created the organization")
+    {
+        fail!("Missing sign-in instructions for existing organizations on {platform}.");
+    }
+    Ok(())
+}
+
+/// Paste exactly the last line from the redirected first deployment back into a terminal.
+async fn recover(setup: &Setup, said: &str, target: &str, env: &[(&str, &str)]) -> Result<()> {
+    let command = said.trim_end().lines().last().unwrap_or_default();
+    if command != format!("tenkacloud reset {target} --name {SERVICE}")
+        || said.contains("Organizer key (shown once)")
+        || said.contains("#open=")
+    {
+        fail!("The redirected deployment must end with a private-terminal recovery command.");
+    }
+    let args: Vec<_> = command.split_whitespace().skip(1).map(OsStr::new).collect();
+    for yes in [false, true] {
+        let mut terminal = Terminal::open(setup, &args, env)?;
+        terminal.confirm_reset(yes).await?;
+        let shown = terminal.shown();
+        if !shown.contains("service rehearsal, organization main")
+            || (target == "aws" && !shown.contains("AWS account 111122223333 in ap-southeast-2"))
+        {
+            fail!("The confirmation did not identify the deployment.");
+        }
+    }
+    Ok(())
+}
+
 /// Has the executable deploy the service, as its operator does.
 async fn deploy(
     setup: &Setup,
@@ -682,6 +724,16 @@ async fn deploy(
     let mut environment = platform::environment(&platform.address);
     environment.extend(database.map(|address| ("TURSO_DATABASE_URL", address)));
     let said = setup.run_aside(&arguments, &environment).await?;
+    if said.contains("Created the organization main.") {
+        recover(setup, &said, "cloudflare", &environment).await?;
+    }
+    if options.contains(&"--require-identity")
+        && (!said.contains("Sign in through your company")
+            || said.contains("tenkacloud reset ")
+            || said.contains("Invitation of an owner (shown once)"))
+    {
+        fail!("A service requiring company sign-in must offer only owner invitations.");
+    }
     if said.contains(platform::TOKEN) {
         fail!("The deployment shows its token: {said}");
     }
@@ -996,6 +1048,23 @@ async fn hold(
     }
     let arguments = ["cloud", "remove", "--name", SERVICE, "--yes"].map(OsStr::new);
     setup.run_aside(&arguments, &environment).await?;
+    // The scripts are gone, but the database still contains the organizers.
+    let again = [
+        "deploy",
+        "cloudflare",
+        "--yes",
+        "--name",
+        SERVICE,
+        "--catalog",
+        SAMPLES,
+    ]
+    .map(OsStr::new);
+    let said = setup.run_aside(&again, &environment).await?;
+    check_organizations(&said, "cloudflare")?;
+    let reset = ["reset", "cloudflare", "--name", SERVICE].map(OsStr::new);
+    let mut terminal = Terminal::open(setup, &reset, &environment)?;
+    terminal.cancel_selection().await?;
+    setup.run_aside(&arguments, &environment).await?;
     if !platform.scripts().is_empty() {
         fail!("{:?} are still deployed.", platform.scripts());
     }
@@ -1128,7 +1197,8 @@ async fn close(service: &Service<'_>, options: &[&str]) -> Result<()> {
     let kept = std::fs::read(&key).map_err(io)?;
     std::fs::remove_file(&key).map_err(io)?;
     let dearer = [options, &["--dollars", "20"]].concat();
-    service.deploy_function(&dearer).await?;
+    let repeated = service.deploy_function(&dearer).await?;
+    check_organizations(&repeated, "aws")?;
     answers(200).await?;
     if std::fs::read(&key).map_err(io)? != kept {
         fail!("The service has another key on another machine.");
@@ -1257,6 +1327,9 @@ async fn play(
     site.organize("DELETE", CONNECTION, Value::Null).await?;
     if let Host::Function(amazon) = &service.host {
         improve(service, amazon, options, &site, &events[0]).await?;
+        // Both the previous session and a fresh sign-in with the original key still work.
+        site.events().await?;
+        service.enter(&key).await?.events().await?;
     }
     println!("by its schedule alone");
     unattended(&site, SCHEDULE).await?;

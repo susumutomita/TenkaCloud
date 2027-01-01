@@ -10,10 +10,12 @@ mod moving;
 mod page;
 mod prepare;
 mod serving;
+mod signin;
 mod terms;
 mod turso;
 mod zip;
 
+use signin::{Action, again};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -461,7 +463,7 @@ impl Deployed {
         finish(
             database,
             options,
-            "main",
+            hosting::FIRST,
             &origin(&admin),
             protection.identity_required,
         )
@@ -813,29 +815,22 @@ async fn finish(
     origin: &str,
     identity_required: bool,
 ) -> Result<()> {
-    if organizations(&*database.remote)
-        .await?
-        .iter()
-        .any(|(name, _)| name != PRACTICE)
-    {
+    let existing = signin::organizations_for_host(database, identity_required).await?;
+    if !existing.is_empty() {
+        say(signin::guidance(options, &existing));
         return Ok(());
     }
     if identity_required {
-        let service = options.value("name").unwrap_or("main");
-        let provider = if to_aws(options)? {
-            "aws"
-        } else {
-            "cloudflare"
-        };
-        say(format_args!(
-            "Add your organization with: tenkacloud cloud create --to {provider} --name {service} --organization {name} --issuer <https address> --client-id <id>"
-        ));
+        let command = again(options, Action::Create, name, true);
+        say(format_args!("Add your organization with: {command}"));
         return Ok(());
     }
     if !create_organization(&*database.remote, name).await? {
-        if state(&*database.remote, name).await?.is_none() {
+        let existing = signin::organizations_for_host(database, identity_required).await?;
+        if !existing.iter().any(|entry| entry.name == name) {
             fail!("Restore the deleted organization from its export or use a different name.");
         }
+        say(signin::guidance(options, &existing));
         return Ok(());
     }
     note(&*database.remote, name, "created").await?;
@@ -847,7 +842,7 @@ async fn finish(
         })
         .await?;
     say(format_args!("Created the organization {name}."));
-    let recover = again(options, None, name);
+    let recover = again(options, Action::Reset, name, false);
     if let Ok(mut display) = KeyDisplay::open(recover.clone()) {
         display.show(&key)?;
     }
@@ -855,16 +850,15 @@ async fn finish(
         url.scheme() == "https"
             && url.origin().ascii_serialization() == origin.trim_end_matches('/')
     });
-    if !trusted
-        || !crate::application::launch_browser(&format!(
+    let opened = trusted
+        && crate::application::launch_browser(&format!(
             "{}/#open={code}",
             origin.trim_end_matches('/')
-        ))
-    {
-        say(format_args!(
-            "Open the organizer address. For a new private key, run in your own terminal: {recover}"
         ));
-    }
+    say(signin::guidance(
+        options,
+        &[signin::Entry::created(name, opened)],
+    ));
     Ok(())
 }
 
@@ -894,21 +888,6 @@ async fn add_organization(
     Ok(())
 }
 
-/// What issues the next key, or the next invitation where a service's organization needs one, for
-/// whoever gave these options.
-fn again(options: &Arguments, service: Option<&str>, organization: &str) -> String {
-    let command = match service {
-        Some(_) => "invite-owner",
-        None => "reset",
-    };
-    let named = ["to", "name", "region"].iter().filter_map(|name| {
-        let value = terms::given(options, name)?;
-        Some(format!(" --{name} {value}"))
-    });
-    let named: String = named.collect();
-    format!("tenkacloud cloud {command}{named} --organization {organization}")
-}
-
 pub async fn run(
     arguments: &[String],
     home: &Path,
@@ -928,12 +907,15 @@ pub async fn run(
     // In particular, keys for other services on this computer are unrelated.
     let needs_service = match command.as_str() {
         "build" | "template" | "aws-operator" => false,
+        "reset" if options.value("to").is_some() => true,
         "deploy" | "remove" | "key" | "identity" | "invite-owner" => true,
         "create" if options.value("issuer").is_some() => true,
         _ => set(&environment, "TURSO_DATABASE_URL").is_none(),
     };
     if needs_service {
-        options.default_value("name", || destination::default_name(home))?;
+        options.default_value("name", || {
+            destination::default_name(home, command == "reset")
+        })?;
     }
     let required = |name: &str| match options.value(name) {
         Some(value) if !value.is_empty() => Ok(value),
@@ -1034,7 +1016,16 @@ pub async fn run(
             let identity = provider(&options, &environment).await?;
             let service = identity.as_ref().map(|_| required("name")).transpose()?;
             // Obtained before any change: redirected output must not lose the new key.
-            let display = KeyDisplay::open(again(&options, service, name))?;
+            let display = KeyDisplay::open(again(
+                &options,
+                if service.is_some() {
+                    Action::Invite
+                } else {
+                    Action::Reset
+                },
+                name,
+                true,
+            ))?;
             let database = Database::of(&options, environment).await?;
             let key = match service {
                 Some(service) => Some(database.service_key(home, service).await?),
@@ -1042,21 +1033,12 @@ pub async fn run(
             };
             add_organization(&database, name, key.as_deref(), identity, display).await?;
         }
-        "reset" => {
-            let name = required("organization")?;
-            let display = KeyDisplay::open(again(&options, None, name))?;
-            let database = Database::of(&options, environment).await?;
-            database.reset(name, display).await?;
-            note(&*database.remote, name, "organizer key replaced").await?;
-            say(format_args!(
-                "Organizer key of {name} rotated; its organizer sessions are revoked. Event and participant data are retained."
-            ));
-        }
+        "reset" => signin::reset(&options, &environment).await?,
         "identity" => {
             let (service, name) = (required("name")?, required("organization")?);
             required("issuer")?;
             let identity = provider(&options, &environment).await?;
-            let display = KeyDisplay::open(again(&options, Some(service), name))?;
+            let display = KeyDisplay::open(again(&options, Action::Invite, name, true))?;
             let database = Database::of(&options, environment).await?;
             let key = database.service_key(home, service).await?;
             database.invite(name, &key, identity, display).await?;
@@ -1068,7 +1050,7 @@ pub async fn run(
         }
         "invite-owner" => {
             let (service, name) = (required("name")?, required("organization")?);
-            let display = KeyDisplay::open(again(&options, Some(service), name))?;
+            let display = KeyDisplay::open(again(&options, Action::Invite, name, true))?;
             let database = Database::of(&options, environment).await?;
             let key = database.service_key(home, service).await?;
             database.invite(name, &key, None, display).await?;
