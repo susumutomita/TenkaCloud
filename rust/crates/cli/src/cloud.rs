@@ -903,6 +903,16 @@ pub async fn run(
     if options.flag("help") {
         return Ok(false);
     }
+    // A deployment always names a cloud. A database command without --to can instead
+    // operate directly on Turso, including for a self-hosted service.
+    if command == "deploy"
+        || (matches!(
+            command.as_str(),
+            "create" | "identity" | "invite-owner" | "reset"
+        ) && set(&environment, "TURSO_DATABASE_URL").is_none())
+    {
+        options.default_value("to", || Ok("cloudflare".into()))?;
+    }
     // Database operations with an explicit Turso address do not select a service.
     // In particular, keys for other services on this computer are unrelated.
     let needs_service = match command.as_str() {

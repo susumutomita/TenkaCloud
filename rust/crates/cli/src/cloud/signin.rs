@@ -47,23 +47,29 @@ pub(super) fn again(
     organization: &str,
     multiple: bool,
 ) -> String {
-    let target = if options.value("to") == Some("aws") {
-        "aws"
-    } else {
-        "cloudflare"
-    };
+    let target = options.value("to");
     let mut command = match action {
-        Action::Reset => format!("tenkacloud reset {target}"),
-        Action::Invite => format!("tenkacloud cloud invite-owner --to {target}"),
-        Action::Configure => format!("tenkacloud cloud identity --to {target}"),
-        Action::Create => format!("tenkacloud cloud create --to {target}"),
-    };
+        Action::Reset => match target {
+            Some("aws") => "tenkacloud reset aws",
+            Some("cloudflare") => "tenkacloud reset cloudflare",
+            _ => "tenkacloud cloud reset",
+        },
+        Action::Invite => "tenkacloud cloud invite-owner",
+        Action::Configure => "tenkacloud cloud identity",
+        Action::Create => "tenkacloud cloud create",
+    }
+    .to_owned();
+    if action != Action::Reset
+        && let Some(provider @ ("aws" | "cloudflare")) = target
+    {
+        command.push_str(&format!(" --to {provider}"));
+    }
     if let Some(name) = given(options, "name")
         .filter(|s| (action != Action::Reset || *s != DEFAULT_SERVICE) && checked_name(s).is_ok())
     {
         command.push_str(&format!(" --name {name}"));
     }
-    if target == "aws"
+    if target == Some("aws")
         && let Some(region) = given(options, "region")
         && region
             .bytes()
@@ -199,9 +205,8 @@ pub(super) async fn reset(
     let aws = to_aws(options)?;
     let explicit = options.value("organization").is_some();
     let display = KeyDisplay::open(again(options, Action::Reset, requested, explicit))?;
-    let (database, account, required) = if options.value("to").is_none()
-        && set(&environment, "TURSO_DATABASE_URL").is_some()
-    {
+    let direct = options.value("to").is_none();
+    let (database, account, required) = if direct {
         // The original database-only command has neither a cloud account nor a stack.
         (
             Database::connect(&environment)?,
@@ -243,8 +248,13 @@ pub(super) async fn reset(
         fail!("{}", guidance(options, std::slice::from_ref(entry)));
     }
     let name = &entry.name;
+    let destination = if direct {
+        account
+    } else {
+        format!("{account}, service {service}")
+    };
     if !crate::clear::confirm(&format!(
-        "{account}, service {service}, organization {name}. Replace the organizer key and sign out all organizers? [y/N] "
+        "{destination}, organization {name}. Replace the organizer key and sign out all organizers? [y/N] "
     ))? {
         say("Nothing was changed.");
         return Ok(());
@@ -280,6 +290,21 @@ mod tests {
             name: name.into(),
             access,
         }
+    }
+
+    #[test]
+    fn direct_database_recovery_keeps_the_database_route() -> Result<()> {
+        let args = options("--organization training")?;
+        assert_eq!(
+            again(&args, Action::Reset, "training", true),
+            "tenkacloud cloud reset --organization training"
+        );
+        let owner = options("--name lab --organization training")?;
+        assert_eq!(
+            again(&owner, Action::Invite, "training", true),
+            "tenkacloud cloud invite-owner --name lab --organization training"
+        );
+        Ok(())
     }
 
     #[test]
