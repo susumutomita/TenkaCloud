@@ -575,18 +575,18 @@ impl Application<'_> {
         });
         let target = Rc::downgrade(domain);
         self.lifecycle.on_reload(move |message| {
-            if !message.is_empty() {
+            let (target, home, publish) = (target.clone(), home.clone(), publish.clone());
+            Box::pin(async move {
+                if message.is_empty() {
+                    let (next, catalogs) = crate::pack::reread(&home, own).await?;
+                    return publish(next, catalogs);
+                }
                 let domain = target
                     .upgrade()
                     .ok_or_else(|| tenkacloud_core::error::Fault::internal("Host stopped."))?;
                 domain.registration_failed(message);
-                return Ok(Offer::default());
-            }
-            let mut named = None;
-            let mut next = crate::pack::registered(&home, own, &mut named)?;
-            let catalogs = Catalogs::select(&home, own, named.as_deref())?;
-            crate::pack::include_standard(&mut next, &catalogs.editions)?;
-            publish(next, catalogs)
+                Ok(Offer::default())
+            })
         });
         Ok(())
     }

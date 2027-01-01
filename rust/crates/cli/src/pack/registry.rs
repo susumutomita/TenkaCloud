@@ -1,4 +1,5 @@
 //! Local additions never change an explicit --catalog or the catalog of a cloud build.
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -412,6 +413,58 @@ fn load_sources(
     Ok(local)
 }
 
+/// What the registrations name, read away from the thread that serves the events.
+struct Loaded {
+    catalogs: Catalogs,
+    sources: Vec<serde_json::Value>,
+    personal: HashSet<String>,
+    findings: Vec<String>,
+}
+
+impl Loaded {
+    /// Reads every source again, which can take minutes for Git.
+    fn read(home: &Path, own: Catalog, file: Registry) -> Result<Self> {
+        let mut named = None;
+        let mut local = if file.sources.is_empty() {
+            LocalCatalog::default()
+        } else {
+            load_sources(home, own, &mut named, file)?
+        };
+        let catalogs = Catalogs::select(home, own, named.as_deref())?;
+        include_standard(&mut local, &catalogs.editions)?;
+        Ok(Self {
+            catalogs,
+            sources: local.sources,
+            personal: local.personal,
+            findings: local.findings,
+        })
+    }
+
+    fn offered(self) -> (LocalCatalog, Catalogs) {
+        let next = LocalCatalog {
+            sources: self.sources,
+            personal: self.personal,
+            findings: self.findings,
+            ..LocalCatalog::default()
+        };
+        (next, self.catalogs)
+    }
+}
+
+/// For the running host, after another terminal changed the registrations. That terminal holds the
+/// lock, and may have given up waiting when the sources are read.
+pub(crate) async fn reread(home: &Path, own: Catalog) -> Result<(LocalCatalog, Catalogs)> {
+    let file = Registry::read(home)?;
+    let (place, asked) = (home.to_owned(), file.clone());
+    let loaded = tokio::task::spawn_blocking(move || Loaded::read(&place, own, asked))
+        .await
+        .map_err(|_| Fault::internal("Catalog worker stopped."))??;
+    if Registry::read(home)?.sources != file.sources {
+        fail!("Registrations changed while their sources were read.");
+    }
+    Ok(loaded.offered())
+}
+
 enum Action {
     List,
     Remove(String),
@@ -476,52 +529,32 @@ impl<F: Fn(LocalCatalog, Catalogs) -> Result<()>> Browser<F> {
     ) -> Result<()> {
         let home = self.home.clone();
         let own = self.catalog;
-        let (registration, file, catalogs, sources, personal, findings) =
-            tokio::task::spawn_blocking(move || {
-                let mut registration = Registration::begin(&home)?;
-                registration.quiet = true;
-                let action = resolve(&registration.previous)?;
-                let update = prepare(
-                    &registration,
-                    own,
-                    action,
-                    || {
-                        Err(refuse_as(
-                            409,
-                            "Choose whether to trust this source's plugins and panels.",
-                            "code_not_allowed",
-                        ))
-                    },
-                    |_| {},
-                )?
-                .ok_or_else(|| Fault::internal("Missing registration change."))?;
-                // Rebuild with the final code choice. This pass can also fetch Git sources.
-                let mut named = None;
-                let mut local = if update.file.sources.is_empty() {
-                    LocalCatalog::default()
-                } else {
-                    load_sources(&home, own, &mut named, update.file.clone())?
-                };
-                let catalogs = Catalogs::select(&home, own, named.as_deref())?;
-                include_standard(&mut local, &catalogs.editions)?;
-                Ok((
-                    registration,
-                    update.file,
-                    catalogs,
-                    local.sources,
-                    local.personal,
-                    local.findings,
-                ))
-            })
-            .await
-            .map_err(|_| Fault::internal("Catalog worker stopped."))?
-            .map_err(browser_error)?;
-        let next = LocalCatalog {
-            sources,
-            personal,
-            findings,
-            ..Default::default()
-        };
+        let (registration, file, loaded) = tokio::task::spawn_blocking(move || {
+            let mut registration = Registration::begin(&home)?;
+            registration.quiet = true;
+            let action = resolve(&registration.previous)?;
+            let update = prepare(
+                &registration,
+                own,
+                action,
+                || {
+                    Err(refuse_as(
+                        409,
+                        "Choose whether to trust this source's plugins and panels.",
+                        "code_not_allowed",
+                    ))
+                },
+                |_| {},
+            )?
+            .ok_or_else(|| Fault::internal("Missing registration change."))?;
+            // Rebuild with the final code choice. This pass can also fetch Git sources.
+            let loaded = Loaded::read(&home, own, update.file.clone())?;
+            Ok((registration, update.file, loaded))
+        })
+        .await
+        .map_err(|_| Fault::internal("Catalog worker stopped."))?
+        .map_err(browser_error)?;
+        let (next, catalogs) = loaded.offered();
         registration
             .publish(&file, || {
                 Ok(match (self.refresh)(next, catalogs) {
@@ -753,6 +786,37 @@ mod tests {
             ]
         );
         assert!(summary(&ids, None)[3].contains("TenkaCloud is not running"));
+    }
+
+    #[tokio::test]
+    async fn another_terminals_change_is_read_while_the_host_goes_on() -> Result<()> {
+        let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;
+        let home = tmp.path();
+        let standard = home.join("standard");
+        create_pack(&standard, "docker/compose")?;
+        let original = CatalogStore::at(&home.join("origin/catalog-store"))?;
+        original.download(&Selection::directory(&standard)?)?;
+        let own = Catalog {
+            selection: original.selection_text()?.leak(),
+            archive: original.build_archive()?.leak(),
+        };
+        let pack = home.join("own");
+        create_pack(&pack, "aws/cloudformation")?;
+        let registered = |sources| Registry {
+            schema_version: 1,
+            sources,
+        };
+        registered(vec![folder(&pack.to_string_lossy())?]).save(home)?;
+        let (next, _) = reread(home, own).await?;
+        assert!(next.personal.contains("first-secret"));
+
+        let mut late = std::pin::pin!(reread(home, own));
+        let first = futures_util::poll!(&mut late);
+        assert!(first.is_pending(), "the host's thread must be free");
+        registered(Vec::new()).save(home)?;
+        let error = late.await.err().expect("an older selection");
+        assert!(error.to_string().contains("Registrations changed"));
+        Ok(())
     }
 
     #[tokio::test]

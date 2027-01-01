@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use futures_util::future::LocalBoxFuture;
 use hyper::header::{AUTHORIZATION, HOST, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Uri};
 use rustix::process::{Pid, test_kill_process};
@@ -411,7 +412,7 @@ pub(crate) async fn reload_catalog(
     }
 }
 
-type Reload = Box<dyn Fn(String) -> Result<Offer>>;
+type Reload = Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<Offer>>>;
 
 struct Control {
     reload: RefCell<Option<Reload>>,
@@ -445,11 +446,11 @@ impl Control {
             let Ok(message) = request.text(64 * 1024).await else {
                 return json_reply(413, &own);
             };
-            let reload = self.reload.borrow();
-            let Some(reload) = reload.as_ref().filter(|_| !self.stop.requested()) else {
+            let reload = self.reload.borrow().clone();
+            let Some(reload) = reload.filter(|_| !self.stop.requested()) else {
                 return json_reply(409, &own);
             };
-            return match reload(message) {
+            return match reload(message).await {
                 Ok(offer) => {
                     let mut response = own;
                     response["offer"] = json!(offer);
@@ -518,8 +519,11 @@ pub struct Lifecycle {
 }
 
 impl Lifecycle {
-    pub(crate) fn on_reload(&self, action: impl Fn(String) -> Result<Offer> + 'static) {
-        self.control.reload.replace(Some(Box::new(action)));
+    pub(crate) fn on_reload(
+        &self,
+        action: impl Fn(String) -> LocalBoxFuture<'static, Result<Offer>> + 'static,
+    ) {
+        self.control.reload.replace(Some(Rc::new(action)));
     }
 
     /// Requested by the organizer's terminal, a signal or another terminal.
