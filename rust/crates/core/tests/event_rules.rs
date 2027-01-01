@@ -635,3 +635,60 @@ fn cleanup_failure_stays_visible_and_retry_removes_the_same_lab() {
         Ok(())
     });
 }
+
+#[test]
+fn a_reload_checks_the_last_gateway_slot_before_replacing_the_catalog() {
+    use tenkacloud_core::domain::{HostSettings, LocalCatalog};
+    use tenkacloud_core::ports::PortRange;
+
+    run(async {
+        let engine = FakeEngine::with(&[]);
+        let f = Host::serve_with_settings(
+            engine.clone(),
+            engine,
+            Rc::new(LocalDatabase::memory()?),
+            TestPlatform::start(),
+            HostSettings {
+                local_play: true,
+                gateway_ports: Some(PortRange::parse_gateway("58080-58119")?),
+                ..HostSettings::new(support::MASTER_KEY)
+            },
+        )
+        .await?;
+        let previous = || -> Result<LocalCatalog> {
+            Ok(LocalCatalog {
+                omitted: vec![serde_json::from_value(json!({
+                    "problemId": "previous", "lacks": "docker", "reason": "Docker unavailable"
+                }))?],
+                ..LocalCatalog::default()
+            })
+        };
+        f.host.publish_catalog(previous()?)?;
+        f.host.assert_gateway_range()?;
+        let before = f.admin("GET", "/host/catalog", None).await?.body;
+        let candidate = LocalCatalog {
+            items: Rc::new(vec![docker_problem("added")]),
+            ..LocalCatalog::default()
+        };
+        let error = f
+            .host
+            .publish_catalog(candidate)
+            .expect_err("slot 40 overlaps");
+        assert!(
+            error
+                .to_string()
+                .contains("58080 that added publishes for runtime slot 40")
+        );
+        let mut after = f.admin("GET", "/host/catalog", None).await?.body;
+        assert_eq!(after["registrationErrors"][0], error.to_string());
+        after
+            .as_object_mut()
+            .expect("catalog")
+            .remove("registrationErrors");
+        assert_eq!(after, before);
+        f.host.assert_gateway_range()?;
+        f.host.publish_catalog(previous()?)?;
+        assert_eq!(f.admin("GET", "/host/catalog", None).await?.body, before);
+        Ok(())
+    });
+}

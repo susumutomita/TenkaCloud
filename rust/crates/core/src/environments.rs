@@ -195,6 +195,10 @@ impl HostingDomain {
     /// The gateway range must not overlap any runtime port a supported problem publishes in any
     /// slot; otherwise a gateway and a team's exercise would compete for one port.
     pub fn assert_gateway_range(&self) -> Result<()> {
+        self.assert_catalog_gateway_range(&self.offered_problems())
+    }
+
+    pub(crate) fn assert_catalog_gateway_range(&self, problems: &[Problem]) -> Result<()> {
         let Some(range) = self.settings.gateway_ports else {
             return Ok(());
         };
@@ -208,7 +212,7 @@ impl HostingDomain {
                 "--gateway-ports {range} overlaps listener port {listener}. Choose a separate range."
             );
         }
-        for problem in self.offered_problems().iter() {
+        for problem in problems {
             for slot in 1..=MAX_JOBS as i64 {
                 let offset = slot * SLOT_STRIDE;
                 let ports = self.engine.host_ports(&problem.definition, offset, None)?;

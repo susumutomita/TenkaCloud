@@ -500,6 +500,8 @@ impl HostingDomain {
         {
             crate::fail!("Duplicate problem catalog identity.");
         }
+        self.assert_catalog_gateway_range(&next.items)
+            .inspect_err(|error| self.registration_failed(error.to_string()))?;
         self.local_catalog.replace(Some(next));
         Ok(())
     }
