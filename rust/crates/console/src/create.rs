@@ -191,6 +191,16 @@ fn only_account(accounts: &[Account]) -> Option<String> {
     }
 }
 
+fn uses_practice(input: &Input, accounts: &[Account], practice: Option<&str>) -> bool {
+    practice.is_some_and(|key| {
+        !input.teams.is_empty()
+            && accounts
+                .iter()
+                .any(|a| a.verified && !a.hosting_account && a.key() == key)
+            && input.teams.iter().all(|team| team.account == key)
+    })
+}
+
 fn missing(input: &Input, plan: &Plan, accounts: &[Account]) -> Option<Missing> {
     use Missing::*;
     let fits = |value: &str, max| (1..=max).contains(&tenkacloud_core::js::length(value.trim()));
@@ -673,7 +683,7 @@ fn Conflicts(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
 #[derive(Clone, Copy)]
 struct Choices {
     accounts: RwSignal<Option<Vec<Account>>>,
-    simulated: RwSignal<bool>,
+    practice: RwSignal<Option<String>>,
     error: RwSignal<Option<String>>,
     loading: RwSignal<bool>,
 }
@@ -682,7 +692,7 @@ impl Choices {
     fn new() -> Self {
         Self {
             accounts: RwSignal::default(),
-            simulated: RwSignal::new(false),
+            practice: RwSignal::new(None),
             error: RwSignal::default(),
             loading: RwSignal::default(),
         }
@@ -698,7 +708,7 @@ impl Choices {
         spawn_local(async move {
             match Accounts::ask(console).await {
                 Ok(accounts) => {
-                    self.simulated.try_set(accounts.practice().is_some());
+                    self.practice.try_set(accounts.practice());
                     self.accounts.try_set(Some(accounts.usable()));
                 }
                 Err(failure) => drop(self.error.try_set(Some(failure.to_string()))),
@@ -898,12 +908,12 @@ fn Destinations(
     let t = use_t();
     let amazon = Memo::new(move |_| {
         plan.with(|plan| plan.amazon)
-            && !(choices.simulated.get()
-                && choices.accounts.with(|accounts| {
-                    accounts
-                        .as_deref()
-                        .is_some_and(|a| only_account(a).is_some())
-                }))
+            && !choices.accounts.with(|accounts| {
+                accounts.as_deref().is_some_and(|a| {
+                    a.len() == 1
+                        && uses_practice(&draft.input(), a, choices.practice.get().as_deref())
+                })
+            })
     });
     let clouds = Memo::new(move |_| plan.with(|plan| plan.clouds.clone()));
     let options = Memo::new(move |_| {
@@ -1343,7 +1353,15 @@ pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
         }
         let accounts = choices.accounts.get_untracked().unwrap_or_default();
         automatic.set(untrack(|| {
-            plan.with(|p| p.clouds.is_empty() && (!p.amazon || choices.simulated.get()))
+            plan.with(|p| {
+                p.clouds.is_empty()
+                    && (!p.amazon
+                        || uses_practice(
+                            &draft.input(),
+                            &accounts,
+                            choices.practice.get().as_deref(),
+                        ))
+            })
         }));
         let body = untrack(|| plan.with(|plan| draft.body(plan, &accounts)));
         // The same event sent twice, because an answer got lost, is made once.
@@ -1516,6 +1534,16 @@ mod tests {
                 row.account.set(both[i % 2].key());
             }
             assert_eq!(check(&both), None);
+            let key = both[1].key();
+            let practice = Some(key.as_str());
+            assert!(!uses_practice(&draft.input(), &both, practice));
+            for row in draft.rows.get() {
+                row.account.set(key.clone());
+            }
+            assert!(uses_practice(&draft.input(), &both, practice));
+            assert!(!uses_practice(&draft.input(), &both, None));
+            assert!(!uses_practice(&draft.input(), &both[..1], practice));
+            draft.rows.get()[0].account.set(both[0].key());
             assert_eq!(check(&both[1..]), Some(Missing::Account(0)));
             draft.rows.get()[2].slug.set("team-1".into());
             assert_eq!(check(&both), Some(Missing::Slug(2)));

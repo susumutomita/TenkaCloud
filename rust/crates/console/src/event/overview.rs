@@ -65,7 +65,9 @@ fn PhaseNotice() -> impl IntoView {
                     .iter()
                     .filter(|(_, jobs)| {
                         jobs.iter().any(|job| {
-                            job.remaining_stack.is_some() || job.status != JobStatus::Deleted
+                            job.retained_environment.unwrap_or(
+                                job.remaining_stack.is_some() || job.status != JobStatus::Deleted,
+                            )
                         })
                     })
                     .map(|(name, _)| name.clone())

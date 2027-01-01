@@ -99,6 +99,7 @@ pub struct Job {
     /// Where AWS shows what it does for this environment.
     pub console: Option<String>,
     pub remaining_stack: Option<RemainingStack>,
+    pub retained_environment: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

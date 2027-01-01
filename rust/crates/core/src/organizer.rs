@@ -685,6 +685,46 @@ impl HostingDomain {
     }
 }
 
+/// A persisted authority identifies a Simulator even after it has stopped.
+/// A legacy local connection identifies only its own practice account.
+fn cloud_charges(
+    problems: &[Problem],
+    teams: &[Team],
+    amazon: bool,
+    practice: Option<&str>,
+) -> Result<Option<bool>> {
+    let mut aws = false;
+    for problem in problems {
+        for provider in clouds::providers(&problem.definition)? {
+            if provider != clouds::AMAZON {
+                return Ok(Some(true));
+            }
+            aws = true;
+        }
+    }
+    if !aws {
+        return Ok(Some(false));
+    }
+    let mut known = !teams.is_empty();
+    for team in teams {
+        match &team.aws {
+            Some(target)
+                if target.simulator_authority.is_some()
+                    || practice == Some(target.account_id.as_str()) =>
+            {
+                continue;
+            }
+            Some(_) if amazon => return Ok(Some(true)),
+            _ => known = false,
+        }
+    }
+    Ok(known.then_some(false))
+}
+
+fn retained_environment(job: &Job) -> Result<bool> {
+    Ok(job.unfinished() || (job.unit.is_some() && !job.is_native()?))
+}
+
 fn insert_aws(view: &mut Map<String, Value>, team: &Team) {
     if let Some(aws) = &team.aws {
         view.insert("awsAccountId".into(), aws.account_id.clone().into());
@@ -1119,11 +1159,13 @@ impl HostingDomain {
         if event.status == EventStatus::Archived {
             // Archive can be forced. Consult persisted ownership, never the archive flag alone.
             let jobs = self.store.event_jobs(&event.event_id)?;
-            let retained = jobs
-                .iter()
-                .any(|job| job.unit.is_some() || job.operation.is_some());
-            let removed = !jobs.is_empty()
-                && jobs.iter().all(|job| job.status == JobStatus::Deleted)
+            let mut retained = false;
+            let mut removed = !jobs.is_empty();
+            for job in &jobs {
+                retained |= retained_environment(job)?;
+                removed &= job.status == JobStatus::Deleted || job.is_native()?;
+            }
+            let removed = removed
                 && event
                     .problems
                     .iter()
@@ -1160,19 +1202,16 @@ impl HostingDomain {
         let teams = self.store.teams(&event.event_id)?;
         let jobs = self.store.event_jobs(&event.event_id)?;
         let mut detail = self.event_summary(event)?;
-        let billable = event.problems.iter().any(|p| match p.runtime() {
-            Runtime::Cloud => true,
-            Runtime::Cloudformation => {
-                self.is_amazon()
-                    && teams.iter().any(|team| {
-                        team.aws
-                            .as_ref()
-                            .is_some_and(|a| a.simulator_authority.is_none())
-                    })
-            }
-            _ => false,
-        });
-        detail.insert("cloudChargesPossible".into(), billable.into());
+        let local = self
+            .settings
+            .account_connection
+            .as_ref()
+            .and_then(|c| c.simulator());
+        let practice = local.as_ref().map(|s| s.aws_account_id.as_str());
+        if let Some(billable) = cloud_charges(&event.problems, &teams, self.is_amazon(), practice)?
+        {
+            detail.insert("cloudChargesPossible".into(), billable.into());
+        }
         let mut views = Vec::with_capacity(teams.len());
         for team in &teams {
             let mut view = crate::object!({
@@ -1229,6 +1268,12 @@ impl HostingDomain {
             "status": job.status,
             "stopSupported": job.kind()?.pausable(),
         });
+        if matches!(status, EventStatus::Teardown | EventStatus::Archived) {
+            view.insert(
+                "retainedEnvironment".into(),
+                retained_environment(job)?.into(),
+            );
+        }
         if job.status == JobStatus::InProgress {
             insert_some(&mut view, "progress", self.engine.start_progress(job));
         }
