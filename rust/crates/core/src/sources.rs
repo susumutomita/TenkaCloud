@@ -29,19 +29,20 @@ struct Reload {
     allow_code: Option<bool>,
 }
 
-pub enum Change<'a> {
+pub enum Change {
     Add(Addition),
-    Reload(&'a str, Option<bool>),
-    Remove(&'a str),
+    Reload(String, Option<bool>),
+    Remove(String),
 }
 
+#[async_trait::async_trait(?Send)]
 pub trait CatalogSources {
-    fn change(&self, change: Change<'_>) -> Result<()>;
+    async fn change(&self, change: Change) -> Result<()>;
 }
 
 impl HostingDomain {
     pub fn install_sources(&self, sources: impl CatalogSources + 'static) {
-        self.sources.replace(Some(Box::new(sources)));
+        self.sources.replace(Some(std::rc::Rc::new(sources)));
     }
 
     pub(crate) fn can_register(&self, principal: OrganizerPrincipal) -> bool {
@@ -55,7 +56,7 @@ impl HostingDomain {
             && self.sources.borrow().is_some()
     }
 
-    pub(crate) fn catalog_sources(
+    pub(crate) async fn catalog_sources(
         &self,
         request: &ApiRequest,
         principal: OrganizerPrincipal,
@@ -69,8 +70,7 @@ impl HostingDomain {
         if !self.can_register(principal) {
             return Err(denied());
         }
-        let sources = self.sources.borrow();
-        let handler = sources.as_ref().ok_or_else(denied)?;
+        let handler = self.sources.borrow().clone().ok_or_else(denied)?;
         let suffix = request.path.strip_prefix(ROOT).ok_or_else(denied)?;
         let body = || request.body.clone().unwrap_or_else(|| json!({}));
         let invalid = || {
@@ -91,14 +91,16 @@ impl HostingDomain {
                 match parts.as_slice() {
                     ["", id, "reload"] if method == "POST" && !id.is_empty() => {
                         let args: Reload = serde_json::from_value(body()).map_err(|_| invalid())?;
-                        Change::Reload(id, args.allow_code)
+                        Change::Reload((*id).to_owned(), args.allow_code)
                     }
-                    ["", id] if method == "DELETE" && !id.is_empty() => Change::Remove(id),
+                    ["", id] if method == "DELETE" && !id.is_empty() => {
+                        Change::Remove((*id).to_owned())
+                    }
                     _ => return Err(refuse(404, "Unknown source operation.")),
                 }
             }
         };
-        handler.change(change)?;
+        handler.change(change).await?;
         Ok(json!({"updated":true}))
     }
 }

@@ -107,7 +107,7 @@ pub(crate) struct NetworkRequest {
 
 pub struct HostingDomain {
     pub(crate) local_catalog: RefCell<Option<LocalCatalog>>,
-    pub(crate) sources: RefCell<Option<Box<dyn crate::sources::CatalogSources>>>,
+    pub(crate) sources: RefCell<Option<Rc<dyn crate::sources::CatalogSources>>>,
     pub store: Rc<HostStore>,
     pub engine: Rc<dyn RuntimeEngine>,
     pub platform: Rc<dyn Platform>,

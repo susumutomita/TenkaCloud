@@ -698,14 +698,15 @@ fn only_the_local_organizer_can_manage_installed_sources() {
     use tenkacloud_core::domain::{HostSettings, LocalCatalog};
     use tenkacloud_core::sources::{Addition, CatalogSources, Change};
     struct Records(Rc<Cell<usize>>);
+    #[async_trait::async_trait(?Send)]
     impl CatalogSources for Records {
-        fn change(&self, change: Change<'_>) -> Result<()> {
+        async fn change(&self, change: Change) -> Result<()> {
             match change {
                 Change::Add(Addition::Folder {
                     path,
                     allow_code: None,
                 }) => assert_eq!(path, "/pack"),
-                Change::Remove("added") | Change::Reload("added", None) => {}
+                Change::Remove(id) | Change::Reload(id, None) => assert_eq!(id, "added"),
                 _ => panic!("unexpected request"),
             }
             self.0.set(self.0.get() + 1);
@@ -753,4 +754,64 @@ fn only_the_local_organizer_can_manage_installed_sources() {
         assert_eq!(calls.get(), 3);
         Ok(())
     })
+}
+
+#[test]
+fn event_work_and_reads_continue_during_a_source_change() {
+    use tenkacloud_core::domain::LocalCatalog;
+    use tenkacloud_core::sources::{CatalogSources, Change};
+    use tokio::sync::Notify;
+    struct Paused {
+        started: Rc<Notify>,
+        finish: Rc<Notify>,
+    }
+    #[async_trait::async_trait(?Send)]
+    impl CatalogSources for Paused {
+        async fn change(&self, _: Change) -> Result<()> {
+            self.started.notify_one();
+            self.finish.notified().await;
+            Ok(())
+        }
+    }
+
+    run(async {
+        let f = Host::start_local_play(FakeEngine::with(&["alpha"])).await?;
+        let (id, teams) = f.create(&["alpha"], &["red"]).await?;
+        f.deploy(&id).await?;
+        let started = Rc::new(Notify::new());
+        let finish = Rc::new(Notify::new());
+        f.host.install_sources(Paused {
+            started: started.clone(),
+            finish: finish.clone(),
+        });
+        f.host.publish_catalog(LocalCatalog {
+            sources: vec![json!({"id":"original"})],
+            ..Default::default()
+        })?;
+        let path = "/host/catalog/sources";
+        let add = f.admin("POST", path, Some(json!({"path":"/fixture"})));
+        let play = async {
+            started.notified().await;
+            let sources = f.admin("GET", path, None).await?;
+            assert_eq!(sources.body["sources"][0]["id"], "original");
+            f.start_event(&id).await?;
+            assert_eq!(
+                f.admin("GET", &format!("/events/{id}"), None).await?.status,
+                200
+            );
+            assert_eq!(
+                f.play(&teams[0], "GET", "/portal/me", None).await?.status,
+                200
+            );
+            finish.notify_one();
+            Ok(())
+        };
+        let (response, ()) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            tokio::try_join!(add, play)
+        })
+        .await
+        .expect("the event must progress before acquisition completes")?;
+        assert_eq!(response.body["updated"], true);
+        Ok(())
+    });
 }

@@ -250,7 +250,7 @@ impl HostingDomain {
                 catalog
             }
             (_, path) if path.starts_with(crate::sources::ROOT) => {
-                self.catalog_sources(request, principal)?
+                self.catalog_sources(request, principal).await?
             }
             ("GET", "/events") => {
                 let mut items = Vec::new();

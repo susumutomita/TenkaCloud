@@ -8,6 +8,7 @@ use serde_json::json;
 use tempfile::{NamedTempFile, tempdir};
 use tenkacloud_catalog::git::GitRequest;
 use tenkacloud_catalog::{CatalogStore, Selection, Source, import_catalog, problem_directories};
+use tenkacloud_core::domain::LocalCatalog;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::error::{refuse, refuse_as};
 use tenkacloud_core::fail;
@@ -15,7 +16,7 @@ use tenkacloud_core::sources::{Addition, CatalogSources, Change};
 use tenkacloud_files::{Unreadable, io_fault, private_directory, read_private};
 
 use crate::assets::{Assets, Catalog};
-use crate::catalogs::check_offers;
+use crate::catalogs::{Catalogs, check_offers};
 use crate::local::CatalogReload;
 use crate::output::{say, warn};
 
@@ -166,14 +167,14 @@ impl Registry {
 
 /// Hold the same directory lock from the first read through the host's reply.
 /// Prepare the rollback before exposing the candidate, even on a nearly full disk.
-struct Registration<'a> {
-    home: &'a Path,
+struct Registration {
+    home: PathBuf,
     _lock: File,
     previous: Registry,
 }
 
-impl<'a> Registration<'a> {
-    fn begin(home: &'a Path) -> Result<Self> {
+impl Registration {
+    fn begin(home: &Path) -> Result<Self> {
         let lock = File::open(home).map_err(|e| io_fault(home, &e))?;
         lock.try_lock().map_err(|_| {
             Fault::internal(
@@ -181,7 +182,7 @@ impl<'a> Registration<'a> {
             )
         })?;
         Ok(Self {
-            home,
+            home: home.to_owned(),
             _lock: lock,
             previous: Registry::read(home)?,
         })
@@ -192,16 +193,17 @@ impl<'a> Registration<'a> {
         next: &Registry,
         reload: impl FnOnce() -> Result<CatalogReload>,
     ) -> Result<()> {
-        let rollback = self.previous.prepare(self.home)?;
-        if Registry::read(self.home)?.sources != self.previous.sources {
+        let rollback = self.previous.prepare(&self.home)?;
+        if Registry::read(&self.home)?.sources != self.previous.sources {
             fail!("Registrations changed during validation. Check tenkacloud pack list.");
         }
-        next.save(self.home)?;
+        next.save(&self.home)?;
         match reload() {
             Ok(CatalogReload::Applied) => say("The running host has the updated catalog."),
             Ok(CatalogReload::Inactive) => {}
             Ok(CatalogReload::Rejected(reason)) => {
-                if !Registry::read(self.home).is_ok_and(|current| current.sources == next.sources) {
+                if !Registry::read(&self.home).is_ok_and(|current| current.sources == next.sources)
+                {
                     fail!(
                         "Host rejected the catalog. Cannot confirm the current registrations, so no rollback was attempted. Check tenkacloud pack list. {reason}"
                     );
@@ -347,6 +349,16 @@ pub(crate) fn registered(
         say("Using --catalog. Registered sources are not included.");
         return Ok(local);
     }
+    load_sources(home, own, named, file)
+}
+
+fn load_sources(
+    home: &Path,
+    own: Catalog,
+    named: &mut Option<PathBuf>,
+    file: Registry,
+) -> Result<tenkacloud_core::domain::LocalCatalog> {
+    let mut local = tenkacloud_core::domain::LocalCatalog::default();
     let store = CatalogStore::at(&home.join("catalog-store"))?;
     standard(&store, own)?;
     for source in file.sources {
@@ -386,14 +398,14 @@ pub(crate) struct Browser<F> {
     pub refresh: F,
 }
 
-fn browser_action(change: Change<'_>, file: &Registry) -> Result<Action> {
+fn browser_action(change: Change, file: &Registry) -> Result<Action> {
     let find = |id: &str| {
         file.sources.iter().find(|s|source_id(s)==id)
         .ok_or_else(||refuse(422,"Select a registered folder or Git repository. Standard sources cannot be changed."))
     };
     Ok(match change {
-        Change::Remove(id) => Action::Remove(location(find(id)?).to_owned()),
-        Change::Reload(id, allow) => Action::Add(find(id)?.clone(), allow),
+        Change::Remove(id) => Action::Remove(location(find(&id)?).to_owned()),
+        Change::Reload(id, allow) => Action::Add(find(&id)?.clone(), allow),
         Change::Add(Addition::Folder { path, allow_code }) => {
             if !Path::new(&path).is_absolute() {
                 return Err(refuse(422, "Enter the absolute folder path on this PC."));
@@ -411,35 +423,82 @@ fn browser_action(change: Change<'_>, file: &Registry) -> Result<Action> {
     })
 }
 
-impl<F: Fn() -> Result<()>> CatalogSources for Browser<F> {
-    fn change(&self, change: Change<'_>) -> Result<()> {
-        let registration = Registration::begin(&self.home)?;
-        let run = || {
-            let action = browser_action(change, &registration.previous)?;
-            apply(
-                registration,
-                self.catalog,
-                action,
-                || {
-                    Ok(match (self.refresh)() {
-                        Ok(()) => CatalogReload::Applied,
-                        Err(error) => CatalogReload::Rejected(error.to_string()),
-                    })
-                },
-                || {
-                    Err(refuse_as(
-                        409,
-                        "Choose whether to trust this source's plugins and panels.",
-                        "code_not_allowed",
-                    ))
-                },
-                |_| {},
-            )
+fn browser_error(error: Fault) -> Fault {
+    match error {
+        Fault::Internal(message) => refuse(422, message),
+        other => other,
+    }
+}
+
+// Keep the lock with the work, even if the HTTP request goes away. Only the
+// host can commit a registration and replace its live definitions and files.
+#[async_trait::async_trait(?Send)]
+impl<F: Fn(LocalCatalog, Catalogs) -> Result<()>> CatalogSources for Browser<F> {
+    async fn change(&self, change: Change) -> Result<()> {
+        self.update(move |file| browser_action(change, file)).await
+    }
+}
+
+impl<F: Fn(LocalCatalog, Catalogs) -> Result<()>> Browser<F> {
+    async fn update(
+        &self,
+        resolve: impl FnOnce(&Registry) -> Result<Action> + Send + 'static,
+    ) -> Result<()> {
+        let home = self.home.clone();
+        let own = self.catalog;
+        let (registration, file, catalogs, sources, personal, findings) =
+            tokio::task::spawn_blocking(move || {
+                let registration = Registration::begin(&home)?;
+                let action = resolve(&registration.previous)?;
+                let update = prepare(
+                    &registration,
+                    own,
+                    action,
+                    || {
+                        Err(refuse_as(
+                            409,
+                            "Choose whether to trust this source's plugins and panels.",
+                            "code_not_allowed",
+                        ))
+                    },
+                    |_| {},
+                )?
+                .ok_or_else(|| Fault::internal("Missing registration change."))?;
+                // Rebuild with the final code choice. This pass can also fetch Git sources.
+                let mut named = None;
+                let mut local = if update.file.sources.is_empty() {
+                    LocalCatalog::default()
+                } else {
+                    load_sources(&home, own, &mut named, update.file.clone())?
+                };
+                let catalogs = Catalogs::select(&home, own, named.as_deref())?;
+                include_standard(&mut local, &catalogs.editions)?;
+                Ok((
+                    registration,
+                    update.file,
+                    catalogs,
+                    local.sources,
+                    local.personal,
+                    local.findings,
+                ))
+            })
+            .await
+            .map_err(|_| Fault::internal("Catalog worker stopped."))?
+            .map_err(browser_error)?;
+        let next = LocalCatalog {
+            sources,
+            personal,
+            findings,
+            ..Default::default()
         };
-        run().map_err(|e| match e {
-            Fault::Internal(message) => refuse(422, message),
-            other => other,
-        })
+        registration
+            .publish(&file, || {
+                Ok(match (self.refresh)(next, catalogs) {
+                    Ok(()) => CatalogReload::Applied,
+                    Err(error) => CatalogReload::Rejected(error.to_string()),
+                })
+            })
+            .map_err(browser_error)
     }
 }
 
@@ -461,11 +520,10 @@ pub(super) fn change(args: &[String]) -> Result<()> {
         }
         _ => fail!("{}", super::USAGE),
     };
-    apply(
-        registration,
+    let update = prepare(
+        &registration,
         Assets::embedded().map(|assets| assets.catalog),
         action,
-        || crate::command::host_locally(crate::local::reload_catalog(&home.join("host"), None)),
         ask_for_code,
         |message| {
             if let Err(report) = crate::command::host_locally(crate::local::reload_catalog(
@@ -475,18 +533,51 @@ pub(super) fn change(args: &[String]) -> Result<()> {
                 warn(report)
             }
         },
-    )
+    )?;
+    if let Some(update) = update {
+        registration.publish(&update.file, || {
+            match crate::command::host_locally(crate::local::reload_catalog(
+                &home.join("host"),
+                None,
+            ))? {
+                CatalogReload::Inactive if update.requires_recovery => Ok(CatalogReload::Rejected(
+                    "Repair or remove the other unavailable sources before registering offline."
+                        .into(),
+                )),
+                outcome => Ok(outcome),
+            }
+        })?;
+        match update.action {
+            Summary::Removed(key) => say(format_args!("Removed {key}.")),
+            Summary::Added(ids) => {
+                say(format_args!("Registered {} problems.", ids.len()));
+                for id in ids {
+                    say(format_args!("  {id}"));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
-fn apply(
-    registration: Registration<'_>,
+enum Summary {
+    Removed(String),
+    Added(Vec<String>),
+}
+struct Update {
+    file: Registry,
+    requires_recovery: bool,
+    action: Summary,
+}
+
+fn prepare(
+    registration: &Registration,
     catalog: impl Into<Option<Catalog>>,
     action: Action,
-    refresh: impl FnOnce() -> Result<CatalogReload>,
     ask: impl FnOnce() -> Result<bool>,
     report: impl FnOnce(String),
-) -> Result<()> {
-    let home = registration.home;
+) -> Result<Option<Update>> {
+    let home = &registration.home;
     let mut file = registration.previous.clone();
     let candidate = match action {
         Action::List => None,
@@ -496,9 +587,11 @@ fn apply(
             if file.sources.len() == count {
                 fail!("Source not registered. Run tenkacloud pack list.");
             }
-            registration.publish(&file, refresh)?;
-            say(format_args!("Removed {key}."));
-            return Ok(());
+            return Ok(Some(Update {
+                file,
+                requires_recovery: false,
+                action: Summary::Removed(key),
+            }));
         }
         Action::Add(source, allow) => {
             file.sources.retain(|s| location(s) != location(&source));
@@ -566,18 +659,13 @@ fn apply(
             })?;
         }
         file.sources.push(source);
-        registration.publish(&file, || match refresh()? {
-            CatalogReload::Inactive if requires_recovery => Ok(CatalogReload::Rejected(
-                "Repair or remove the other unavailable sources before registering offline.".into(),
-            )),
-            outcome => Ok(outcome),
-        })?;
-        say(format_args!("Registered {} problems.", ids.len()));
-        for id in ids {
-            say(format_args!("  {id}"));
-        }
+        return Ok(Some(Update {
+            file,
+            requires_recovery,
+            action: Summary::Added(ids),
+        }));
     }
-    Ok(())
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -585,8 +673,8 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use tenkacloud_catalog::create_pack;
-    #[test]
-    fn repair_one_skipped_source_at_a_time_without_accepting_new_failures() -> Result<()> {
+    #[tokio::test]
+    async fn repair_one_skipped_source_at_a_time_without_accepting_new_failures() -> Result<()> {
         let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;
         let home = tmp.path();
         let standard = home.join("standard");
@@ -613,8 +701,7 @@ mod tests {
         let source = Browser {
             home: home.to_owned(),
             catalog: own,
-            refresh: || {
-                let next = read()?;
+            refresh: |next: LocalCatalog, _| {
                 if !skipped.borrow().permits(&next) {
                     fail!("New or unresolved catalog issue.");
                 }
@@ -622,11 +709,11 @@ mod tests {
                 Ok(())
             },
         };
-        let remove = |s: &Source| source.change(Change::Remove(&source_id(s)));
-        let reload = |s: &Source| source.change(Change::Reload(&source_id(s), None));
-        remove(&c)?;
+        let remove = |s: &Source| source.change(Change::Remove(source_id(s)));
+        let reload = |s: &Source| source.change(Change::Reload(source_id(s), None));
+        remove(&c).await?;
         assert_eq!(read()?.findings.len(), 2);
-        assert!(reload(&a).is_err());
+        assert!(reload(&a).await.is_err());
         create_pack(&home.join("a"), "aws/cloudformation")?;
         let add = |name: &str| {
             source.change(Change::Add(Addition::Folder {
@@ -634,8 +721,8 @@ mod tests {
                 allow_code: None,
             }))
         };
-        assert!(add("another").is_err());
-        reload(&a)?;
+        assert!(add("another").await.is_err());
+        reload(&a).await?;
         let fixed = read()?;
         assert_eq!(fixed.findings.len(), 1);
         assert!(fixed.personal.contains("first-secret"));
@@ -645,19 +732,19 @@ mod tests {
         let metadata = home.join("a/problems/challenges/first-secret/metadata.json");
         let content = fs::read(&metadata).map_err(|e| io_fault(&metadata, &e))?;
         fs::write(&metadata, "{}").map_err(|e| io_fault(&metadata, &e))?;
-        assert!(remove(&b).is_err());
+        assert!(remove(&b).await.is_err());
         assert_eq!(Registry::read(home)?.sources, previous);
         fs::write(&metadata, content).map_err(|e| io_fault(&metadata, &e))?;
         create_pack(&home.join("b"), "aws/cloudformation")?;
-        assert!(reload(&b).is_err(), "duplicate must be refused");
+        assert!(reload(&b).await.is_err(), "duplicate must be refused");
         assert_eq!(Registry::read(home)?.sources, previous);
-        remove(&b)?;
+        remove(&b).await?;
         assert!(read()?.findings.is_empty());
         assert_eq!(Registry::read(home)?.sources, vec![a]);
         Ok(())
     }
-    #[test]
-    fn browser_registration_waits_for_consent_and_preserves_files() -> Result<()> {
+    #[tokio::test]
+    async fn browser_registration_waits_for_consent_and_preserves_files() -> Result<()> {
         let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;
         let home = tmp.path();
         let standard = home.join("standard");
@@ -673,10 +760,14 @@ mod tests {
         let panel = pack.join("problems/challenges/first-secret/portal/panels.js");
         fs::create_dir_all(panel.parent().expect("parent")).map_err(|e| io_fault(&panel, &e))?;
         fs::write(&panel, "// synthetic panel").map_err(|e| io_fault(&panel, &e))?;
+        let host = std::thread::current().id();
         let source = Browser {
             home: home.to_owned(),
             catalog: own,
-            refresh: || Ok(()),
+            refresh: |_, _| {
+                assert_eq!(std::thread::current().id(), host);
+                Ok(())
+            },
         };
         let add = |allow_code| {
             source.change(Change::Add(Addition::Folder {
@@ -684,31 +775,61 @@ mod tests {
                 allow_code,
             }))
         };
-        let error = add(None).expect_err("code choice");
+        let error = add(None).await.expect_err("code choice");
         assert_eq!((error.status(), error.kind()), (409, "code_not_allowed"));
         assert!(Registry::read(home)?.sources.is_empty());
-        add(Some(false))?;
+        // A blocking source lookup must leave the current-thread runtime free,
+        // while the directory lock still excludes a competing registration.
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let (release, wait) = std::sync::mpsc::channel();
+        let path = pack.to_string_lossy().into_owned();
+        let pending = source.update(move |file| {
+            assert_ne!(std::thread::current().id(), host);
+            started.send(()).expect("waiting host");
+            wait.recv_timeout(std::time::Duration::from_secs(10))
+                .expect("host continued");
+            browser_action(
+                Change::Add(Addition::Folder {
+                    path,
+                    allow_code: Some(false),
+                }),
+                file,
+            )
+        });
+        let serving = async {
+            ready.await.expect("worker started");
+            assert!(Registry::read(home)?.sources.is_empty());
+            assert!(Registration::begin(home).is_err());
+            release.send(()).expect("waiting worker");
+            Ok(())
+        };
+        tokio::try_join!(pending, serving)?;
+        add(Some(false)).await?;
         let saved = Registry::read(home)?;
         assert_eq!(saved.sources.len(), 1);
         assert!(matches!(&saved.sources[0],Source::Local(local) if !local.code));
         let id = source_id(&saved.sources[0]);
         assert_eq!(
             source
-                .change(Change::Remove("standard-0"))
+                .change(Change::Remove("standard-0".into()))
+                .await
                 .expect_err("standard")
                 .status(),
             422
         );
         assert_eq!(
             source
-                .change(Change::Reload(&id, None))
+                .change(Change::Reload(id.clone(), None))
+                .await
                 .expect_err("confirm again")
                 .status(),
             409
         );
         assert_eq!(Registry::read(home)?.sources, saved.sources);
-        source.change(Change::Reload(&id, Some(false)))?;
-        source.change(Change::Remove(&id))?;
+        source
+            .change(Change::Reload(id.clone(), Some(false)))
+            .await?;
+        source.change(Change::Remove(id)).await?;
         assert!(Registry::read(home)?.sources.is_empty());
         assert!(panel.exists());
         Ok(())

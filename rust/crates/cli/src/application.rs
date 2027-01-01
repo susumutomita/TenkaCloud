@@ -494,23 +494,15 @@ impl Application<'_> {
             domain.publish_catalog(current)?;
             let target = Rc::downgrade(&domain);
             let directory = home.clone();
-            let reload = Rc::new(move |message: String| {
+            let publish = Rc::new(move |mut next: LocalCatalog, catalogs: Catalogs| {
                 let domain = target
                     .upgrade()
                     .ok_or_else(|| tenkacloud_core::error::Fault::internal("Host stopped."))?;
-                if !message.is_empty() {
-                    domain.registration_failed(message);
-                    return Ok(());
-                }
-                let mut named = None;
-                let mut next = crate::pack::registered(&home, assets.catalog, &mut named)?;
                 if !skipped.borrow().permits(&next) {
                     let reason = next.findings.join("\n");
                     domain.registration_failed(reason.clone());
                     fail!("{reason}");
                 }
-                let catalogs = Catalogs::select(&home, assets.catalog, named.as_deref())?;
-                crate::pack::include_standard(&mut next, &catalogs.editions)?;
                 let plan = managed
                     .then(|| {
                         crate::routing::Plan::default()
@@ -542,13 +534,28 @@ impl Application<'_> {
                 files.0.replace(web);
                 Ok(())
             });
-            let live = reload.clone();
+            let live = publish.clone();
             domain.install_sources(crate::pack::Browser {
                 home: directory,
                 catalog: self.assets.catalog,
-                refresh: move || live(String::new()),
+                refresh: move |next, catalogs| live(next, catalogs),
             });
-            self.lifecycle.on_reload(move |message| reload(message));
+            let target = Rc::downgrade(&domain);
+            let own = self.assets.catalog;
+            self.lifecycle.on_reload(move |message| {
+                if !message.is_empty() {
+                    let domain = target
+                        .upgrade()
+                        .ok_or_else(|| tenkacloud_core::error::Fault::internal("Host stopped."))?;
+                    domain.registration_failed(message);
+                    return Ok(());
+                }
+                let mut named = None;
+                let mut next = crate::pack::registered(&home, own, &mut named)?;
+                let catalogs = Catalogs::select(&home, own, named.as_deref())?;
+                crate::pack::include_standard(&mut next, &catalogs.editions)?;
+                publish(next, catalogs)
+            });
         }
         if self.updates {
             host.check_update(crate::command::RELEASE, self.lifecycle.directory());
