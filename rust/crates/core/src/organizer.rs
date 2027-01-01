@@ -1116,6 +1116,25 @@ impl HostingDomain {
             ..event.clone()
         })?;
         view.remove("problems");
+        if event.status == EventStatus::Archived {
+            // Archive can be forced. Consult persisted ownership, never the archive flag alone.
+            let jobs = self.store.event_jobs(&event.event_id)?;
+            let retained = jobs
+                .iter()
+                .any(|job| job.unit.is_some() || job.operation.is_some());
+            let removed = !jobs.is_empty()
+                && jobs.iter().all(|job| job.status == JobStatus::Deleted)
+                && event
+                    .problems
+                    .iter()
+                    .all(|p| jobs.iter().any(|job| job.problem_id == p.problem_id));
+            if retained || removed {
+                view.insert(
+                    "teardownStatus".into(),
+                    if retained { "incomplete" } else { "complete" }.into(),
+                );
+            }
+        }
         if event.status == EventStatus::Teardown {
             view.insert(
                 "teardownStatus".into(),
@@ -1141,6 +1160,19 @@ impl HostingDomain {
         let teams = self.store.teams(&event.event_id)?;
         let jobs = self.store.event_jobs(&event.event_id)?;
         let mut detail = self.event_summary(event)?;
+        let billable = event.problems.iter().any(|p| match p.runtime() {
+            Runtime::Cloud => true,
+            Runtime::Cloudformation => {
+                self.is_amazon()
+                    && teams.iter().any(|team| {
+                        team.aws
+                            .as_ref()
+                            .is_some_and(|a| a.simulator_authority.is_none())
+                    })
+            }
+            _ => false,
+        });
+        detail.insert("cloudChargesPossible".into(), billable.into());
         let mut views = Vec::with_capacity(teams.len());
         for team in &teams {
             let mut view = crate::object!({

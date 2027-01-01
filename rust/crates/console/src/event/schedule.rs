@@ -482,7 +482,11 @@ fn is_removable(event: &Event) -> bool {
     let gone = |job: &crate::model::Job| job.status == JobStatus::Deleted;
     match event.status {
         Status::Archived => false,
-        Status::Teardown => event.jobs().any(|job| !gone(job)),
+        Status::Teardown => match event.teardown_status {
+            Some(crate::model::Teardown::Incomplete) => true,
+            Some(_) => false,
+            None => event.jobs().any(|job| !gone(job)),
+        },
         _ => event.jobs().next().is_some(),
     }
 }

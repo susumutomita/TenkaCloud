@@ -652,9 +652,10 @@ pub fn More(
     about: Option<Signal<String>>,
     #[prop(optional)] look: Fold,
     #[prop(optional)] open: bool,
+    #[prop(optional)] expanded: Option<RwSignal<bool>>,
     children: Children,
 ) -> impl IntoView {
-    let opened = RwSignal::new(open);
+    let opened = expanded.unwrap_or_else(|| RwSignal::new(open));
     let head = fold(opened, look, title.into_any(), about);
     let inside = view! { <div class="stack">{children()}</div> }.into_any();
     let inside = folded(opened, look, false, inside);

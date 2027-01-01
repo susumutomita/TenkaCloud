@@ -15,6 +15,7 @@ use tenkacloud_ui::time::{ago, countdown, local, now};
 use super::{Watched, phase_badge, use_watched};
 use crate::events;
 use crate::model::{Counts, Event, Job, JobStatus, Phase, RemainingStack, Status, Team, Teardown};
+use crate::next::Action;
 
 /// What comes next for the organizers before the start: how the texts of it begin, and the tab in
 /// which it is done.
@@ -47,7 +48,6 @@ fn PhaseNotice() -> impl IntoView {
         view! { <Link to=place>{t.text(&format!("next_step.to_{tab}"))}</Link> }
     };
     move || match watched.phase.get() {
-        Phase::Ended => ().into_any(),
         Phase::Running => view! {
             <Notice tone=Tone::Good title=t.at("event_detail.phase_banner_live_header")>
                 <p>{t.at("event_detail.phase_banner_live_body")}</p>
@@ -57,13 +57,48 @@ fn PhaseNotice() -> impl IntoView {
             </Notice>
         }
         .into_any(),
-        phase if phase.is_over() => view! {
-            <Notice title=t.at("next_step.over_header")>
-                <p>{t.at("next_step.over_body")}</p>
-                <p>{go("schedule")}</p>
-            </Notice>
+        phase if phase.is_over() => {
+            let action = super::event_action(watched);
+            let (billing, remaining) = watched.event.with(|event| {
+                let remaining = event
+                    .deployments_by_problem
+                    .iter()
+                    .filter(|(_, jobs)| {
+                        jobs.iter().any(|job| {
+                            job.remaining_stack.is_some() || job.status != JobStatus::Deleted
+                        })
+                    })
+                    .map(|(name, _)| name.clone())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                (event.cloud_charges_possible == Some(true), remaining)
+            });
+            let (tone, key) = match action {
+                Action::Clean => (Tone::Info, "next_step.over_body"),
+                Action::Cleaning => (Tone::Info, "next_step.cleaning"),
+                Action::Removed => (
+                    Tone::Good,
+                    if billing {
+                        "next_step.removed_cloud"
+                    } else {
+                        "next_step.removed"
+                    },
+                ),
+                Action::RetryCleanup | Action::InspectRemaining => {
+                    (Tone::Warning, "next_step.remaining")
+                }
+                _ => (Tone::Warning, "next_step.unconfirmed"),
+            };
+            let pending = matches!(action, Action::RetryCleanup | Action::InspectRemaining);
+            view!{
+                <Notice tone=tone title=t.at("next_step.over_header")>
+                    <p>{t.at(key)}</p>
+                    {(pending && !remaining.is_empty()).then(||view!{<p>{remaining}</p>})}
+                    {(billing && (pending || action==Action::Clean)).then(||view!{<p>{t.at("next_step.cloud_cost")}</p>})}
+                    {pending.then(||go("operations"))}
+                </Notice>
+            }.into_any()
         }
-        .into_any(),
         _ => {
             let ((name, tab), starts) = next.get();
             let at = [("at", starts.as_deref().map(local).unwrap_or_default())];
@@ -622,6 +657,53 @@ mod tests {
         let ready = ready(json!({ "deploymentsByProblem": { "p1": jobs } }));
         assert_eq!((ready.failed, ready.running, ready.moving), (0, 1, true));
         assert_eq!(ready.says, "local_host.progress_preparing");
+    }
+
+    #[test]
+    fn cleanup_follows_live_event_records() {
+        use super::super::{NextAction, event_action};
+        detail(
+            json!({"status":"ENDED","cloudChargesPossible":true}),
+            |watched| {
+                for (status, state, action) in [
+                    ("ENDED", None, Action::Clean),
+                    ("TEARDOWN", Some("in_progress"), Action::Cleaning),
+                    ("TEARDOWN", Some("incomplete"), Action::RetryCleanup),
+                    ("TEARDOWN", Some("in_progress"), Action::Cleaning),
+                    ("TEARDOWN", Some("complete"), Action::Removed),
+                    ("ARCHIVED", Some("complete"), Action::Removed),
+                    ("ARCHIVED", Some("incomplete"), Action::InspectRemaining),
+                    ("ARCHIVED", None, Action::Unconfirmed),
+                ] {
+                    for cost in [true, false] {
+                        watched.event.update(|event| {
+                            event.status = serde_json::from_value(json!(status)).unwrap();
+                            event.teardown_status = serde_json::from_value(json!(state)).unwrap();
+                            event.cloud_charges_possible = Some(cost);
+                        });
+                        assert_eq!(event_action(watched), action);
+                        let html = view! {<PhaseNotice />}.to_html();
+                        assert_eq!(
+                            html.contains("料金"),
+                            cost && !matches!(action, Action::Cleaning | Action::Unconfirmed)
+                        );
+                        assert_eq!(
+                            html.contains("もうありません"),
+                            cost && action == Action::Removed
+                        );
+                        assert_eq!(
+                            html.contains("#tab=operations"),
+                            matches!(action, Action::RetryCleanup | Action::InspectRemaining)
+                        );
+                        let buttons = view! {<NextAction />}.to_html();
+                        assert_eq!(
+                            buttons.contains(&watched.t.text("next_step.retry_cleanup")),
+                            action == Action::RetryCleanup
+                        );
+                    }
+                }
+            },
+        );
     }
 
     #[test]

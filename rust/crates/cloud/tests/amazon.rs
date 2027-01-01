@@ -927,6 +927,8 @@ fn force_archive_keeps_the_failed_stack_in_the_organizer_view() {
             assert!(stage.simulator.take().is_empty());
             let stage = stage.restart().await?;
             let after = stage.admin("GET", &path, Value::Null).await?.body;
+            assert_eq!(after["teardownStatus"], "incomplete");
+            assert_eq!(after["cloudChargesPossible"], !simulated);
             assert_eq!(after["status"], "ARCHIVED");
             assert_eq!(
                 before["deploymentsByProblem"],

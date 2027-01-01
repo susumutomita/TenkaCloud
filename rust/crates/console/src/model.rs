@@ -38,26 +38,8 @@ impl Status {
     }
 }
 
-/// How far the removal of the environments has come.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Teardown {
-    InProgress,
-    Complete,
-    Incomplete,
-}
-
-impl Teardown {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::InProgress => "in_progress",
-            Self::Complete => "complete",
-            Self::Incomplete => "incomplete",
-        }
-    }
-}
-
 pub use tenkacloud_ui::next::Phase;
+pub use tenkacloud_ui::next::Teardown;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -301,6 +283,7 @@ pub struct Event {
     pub name: String,
     pub status: Status,
     pub teardown_status: Option<Teardown>,
+    pub cloud_charges_possible: Option<bool>,
     pub team_count: usize,
     pub problem_count: usize,
     pub created_at: String,
