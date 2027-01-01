@@ -24,16 +24,6 @@
     "failed": "Could not prepare the challenge.",
     "unavailable": "Connect the required account in event settings."
   },
-  "create": {
-    "nav": "Create",
-    "title": "Create your own challenge",
-    "idea": "Claude Code or Codex builds the challenge and its scoring from your topic.",
-    "question": "What should people learn or fix?",
-    "example": "Example: Check which version of an app is running",
-    "copy": "Copy instructions for Claude Code or Codex",
-    "paste": "Paste into Claude Code or Codex in an empty folder. It will tell you how to play.",
-    "prompt": "Create one local TenkaCloud challenge about the topic below. If the tenkacloud command is missing, check the official installation instructions for this release at https://tenkacloud.com/docs/getting-started/ and ask me before installing or running anything. If my-problems is absent, run `tenkacloud pack init my-problems` (append `--runtime docker/compose` for Docker). Read my-problems/AGENTS.md, then add a new challenge there without overwriting existing work. From my-problems, fix issues until `tenkacloud pack validate .` and `tenkacloud pack test .` pass. Do not deploy or execute generated code without approval. Finish with one line telling me how to play from the original folder using `tenkacloud start --catalog my-problems` and the challenge title.\nTopic: {topic}"
-  },
   "solo": {
     "finished": "Finished",
     "start_failed": "The lab did not start",
