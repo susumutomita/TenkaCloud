@@ -481,14 +481,22 @@ impl Application<'_> {
                         .map(|detail| (row.problem_id.clone(), detail.clone()))
                 })
                 .collect();
-            domain.publish_catalog(LocalCatalog {
+            let mut current = LocalCatalog {
+                sources: info.sources.clone(),
                 items: engine.catalog(),
                 omitted,
                 details,
                 personal: info.personal.clone(),
                 findings: info.findings.clone(),
-            })?;
-            self.lifecycle.on_reload(move |message| {
+            };
+            crate::pack::include_standard(&mut current, &self.catalogs.editions)?;
+            domain.publish_catalog(current)?;
+            let target = Rc::downgrade(&domain);
+            let directory = home.clone();
+            let reload = Rc::new(move |message: String| {
+                let domain = target
+                    .upgrade()
+                    .ok_or_else(|| tenkacloud_core::error::Fault::internal("Host stopped."))?;
                 if !message.is_empty() {
                     domain.registration_failed(message);
                     return Ok(());
@@ -501,6 +509,7 @@ impl Application<'_> {
                     fail!("{reason}");
                 }
                 let catalogs = Catalogs::select(&home, assets.catalog, named.as_deref())?;
+                crate::pack::include_standard(&mut next, &catalogs.editions)?;
                 let plan = managed
                     .then(|| {
                         crate::routing::Plan::default()
@@ -530,6 +539,13 @@ impl Application<'_> {
                 files.0.replace(web);
                 Ok(())
             });
+            let live = reload.clone();
+            domain.install_sources(crate::pack::Browser {
+                home: directory,
+                catalog: self.assets.catalog,
+                refresh: move || live(String::new()),
+            });
+            self.lifecycle.on_reload(move |message| reload(message));
         }
         if self.updates {
             host.check_update(crate::command::RELEASE, self.lifecycle.directory());

@@ -107,6 +107,7 @@ pub(crate) struct NetworkRequest {
 
 pub struct HostingDomain {
     pub(crate) local_catalog: RefCell<Option<LocalCatalog>>,
+    pub(crate) sources: RefCell<Option<Box<dyn crate::sources::CatalogSources>>>,
     pub store: Rc<HostStore>,
     pub engine: Rc<dyn RuntimeEngine>,
     pub platform: Rc<dyn Platform>,
@@ -189,6 +190,7 @@ impl HostingDomain {
             store,
             engine,
             local_catalog: RefCell::default(),
+            sources: RefCell::default(),
             platform,
             settings,
             public_probe,
@@ -469,6 +471,7 @@ impl HostingDomain {
 /// events continue to carry their own definitions and runtime assignments.
 #[derive(Default)]
 pub struct LocalCatalog {
+    pub sources: Vec<Value>,
     pub items: Rc<Vec<crate::model::Problem>>,
     pub omitted: Vec<crate::model::LeftOut>,
     pub details: HashMap<String, Value>,

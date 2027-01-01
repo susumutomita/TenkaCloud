@@ -303,7 +303,7 @@ fn Inside() -> impl IntoView {
                 renewed.track();
                 match shown.get() {
                     Screen::Start => view! { <Redirect to=start /> }.into_any(),
-                    Screen::Create => view! { <tenkacloud_ui::author::Create /> }.into_any(),
+                    Screen::Create => view! {<div class="stack"><tenkacloud_ui::author::Create /><crate::registrations::Existing preview=preview /></div>}.into_any(),
                     Screen::Play if preview => view! { <crate::preview::Play /> }.into_any(),
                     Screen::Play => view! { <crate::solo::Play /> }.into_any(),
                     Screen::Events => view! { <Events /> }.into_any(),

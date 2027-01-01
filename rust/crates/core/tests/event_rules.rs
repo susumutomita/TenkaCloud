@@ -692,3 +692,65 @@ fn a_reload_checks_the_last_gateway_slot_before_replacing_the_catalog() {
         Ok(())
     });
 }
+
+#[test]
+fn only_the_local_organizer_can_manage_installed_sources() {
+    use tenkacloud_core::domain::{HostSettings, LocalCatalog};
+    use tenkacloud_core::sources::{Addition, CatalogSources, Change};
+    struct Records(Rc<Cell<usize>>);
+    impl CatalogSources for Records {
+        fn change(&self, change: Change<'_>) -> Result<()> {
+            match change {
+                Change::Add(Addition::Folder {
+                    path,
+                    allow_code: None,
+                }) => assert_eq!(path, "/pack"),
+                Change::Remove("added") | Change::Reload("added", None) => {}
+                _ => panic!("unexpected request"),
+            }
+            self.0.set(self.0.get() + 1);
+            Ok(())
+        }
+    }
+    run(async {
+        let root = "/host/catalog/sources";
+        let calls = Rc::new(Cell::new(0));
+        for hostname in ["0.0.0.0", "127.0.0.1"] {
+            let engine = FakeEngine::with(&[]);
+            let f = Host::serve_with_settings(
+                engine.clone(),
+                engine,
+                Rc::new(LocalDatabase::memory()?),
+                TestPlatform::start(),
+                HostSettings {
+                    local_play: true,
+                    gateway_hostname: hostname.into(),
+                    ..HostSettings::new(support::MASTER_KEY)
+                },
+            )
+            .await?;
+            assert_eq!(refusal(f.admin("GET", root, None).await).0, 403);
+            f.host.install_sources(Records(calls.clone()));
+            f.host.publish_catalog(LocalCatalog::default())?;
+            for (method, endpoint, body) in [
+                ("GET", root, None),
+                ("POST", root, Some(json!({"path":"/pack"}))),
+                ("POST", "/host/catalog/sources/added/reload", None),
+                ("DELETE", "/host/catalog/sources/added", None),
+            ] {
+                let response = f.admin(method, endpoint, body).await;
+                if hostname == "127.0.0.1" {
+                    let answer = response?;
+                    if method == "GET" {
+                        assert_eq!(answer.body["canAdd"], true);
+                    }
+                } else {
+                    assert_eq!(refusal(response).0, 403);
+                    assert_eq!(calls.get(), 0);
+                }
+            }
+        }
+        assert_eq!(calls.get(), 3);
+        Ok(())
+    })
+}

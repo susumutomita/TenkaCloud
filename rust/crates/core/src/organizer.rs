@@ -242,7 +242,16 @@ impl HostingDomain {
                 })?;
                 self.feature_flags()?
             }
-            ("GET", "/host/catalog") => self.host_catalog()?,
+            ("GET", "/host/catalog") => {
+                let mut catalog = self.host_catalog()?;
+                if self.can_register(principal) {
+                    catalog["canAdd"] = true.into();
+                }
+                catalog
+            }
+            (_, path) if path.starts_with(crate::sources::ROOT) => {
+                self.catalog_sources(request, principal)?
+            }
             ("GET", "/events") => {
                 let mut items = Vec::new();
                 for event in self.store.events()? {

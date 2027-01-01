@@ -215,6 +215,8 @@ pub struct Limits {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Catalog {
+    #[serde(default, rename = "canAdd")]
+    pub can_add: bool,
     #[serde(default, rename = "registrationErrors")]
     pub registration_errors: Vec<String>,
     pub items: Vec<Problem>,

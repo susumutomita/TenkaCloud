@@ -4,11 +4,14 @@ use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tempfile::{NamedTempFile, tempdir};
 use tenkacloud_catalog::git::GitRequest;
 use tenkacloud_catalog::{CatalogStore, Selection, Source, import_catalog, problem_directories};
 use tenkacloud_core::error::{Fault, Result};
+use tenkacloud_core::error::{refuse, refuse_as};
 use tenkacloud_core::fail;
+use tenkacloud_core::sources::{Addition, CatalogSources, Change};
 use tenkacloud_files::{Unreadable, io_fault, private_directory, read_private};
 
 use crate::assets::{Assets, Catalog};
@@ -80,6 +83,7 @@ fn candidate(args: &[String]) -> Result<(Source, bool)> {
 }
 
 struct Imported {
+    revision: String,
     ids: Vec<String>,
     scripts: bool,
 }
@@ -249,7 +253,46 @@ fn append(store: &CatalogStore, input: &Source) -> Result<Imported> {
             scripts = true;
         }
     }
-    Ok(Imported { ids, scripts })
+    Ok(Imported {
+        ids,
+        scripts,
+        revision: source.revision.commit().to_owned(),
+    })
+}
+
+fn source_id(source: &Source) -> String {
+    tenkacloud_core::js::sha256_hex(location(source))
+}
+
+pub(crate) fn include_standard(
+    local: &mut tenkacloud_core::domain::LocalCatalog,
+    editions: &[tenkacloud_catalog::Snapshot],
+) -> Result<()> {
+    // Each successful registration appends one edition after the built-in selection.
+    let count = local
+        .sources
+        .iter()
+        .filter(|row| row["error"].is_null())
+        .count();
+    let standard = editions
+        .len()
+        .checked_sub(count)
+        .ok_or_else(|| Fault::internal("Catalog sources do not match the selection."))?;
+    for (index, entry) in editions[..standard].iter().enumerate() {
+        let ids = problem_directories(&entry.problem_root)?
+            .into_iter()
+            .filter_map(|p| {
+                p.file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            })
+            .collect::<Vec<_>>();
+        let place = match &entry.revision {
+            tenkacloud_catalog::Revision::Git(g) => g.url.as_str(),
+            tenkacloud_catalog::Revision::Local(_) => "bundled",
+        };
+        local.sources.insert(index,json!({"id":format!("standard-{index}"),"kind":"standard","location":place,"revision":entry.revision.commit(),"problemIds":ids}));
+    }
+    Ok(())
 }
 
 /// Skip only the unreadable additions. Never fall back from an explicit catalog.
@@ -277,33 +320,147 @@ pub(crate) fn registered(
     let store = CatalogStore::at(&home.join("catalog-store"))?;
     standard(&store, own)?;
     for source in file.sources {
+        let (kind, revision) = match &source {
+            Source::Local(_) => ("folder", None),
+            Source::Git(g) => ("git", Some(&g.reference)),
+        };
+        let mut row = json!({"id":source_id(&source),"kind":kind,"location":location(&source),"revision":revision,"problemIds":[]});
         match append(&store, &source) {
-            Ok(imported) => local.personal.extend(imported.ids),
+            Ok(imported) => {
+                row["problemIds"] = json!(imported.ids);
+                row["revision"] = json!(imported.revision);
+                local.personal.extend(imported.ids);
+            }
             Err(error) => {
                 let message = format!("{}: {error}", describe(&source));
                 warn(&message);
                 local.findings.push(message);
+                row["error"] = json!(error.to_string());
             }
         }
+        local.sources.push(row);
     }
     *named = Some(store.directory().to_owned());
     Ok(local)
 }
 
+enum Action {
+    List,
+    Remove(String),
+    Add(Source, Option<bool>),
+}
+
+pub(crate) struct Browser<F> {
+    pub home: PathBuf,
+    pub catalog: Catalog,
+    pub refresh: F,
+}
+
+fn browser_action(change: Change<'_>, file: &Registry) -> Result<Action> {
+    let find = |id: &str| {
+        file.sources.iter().find(|s|source_id(s)==id)
+        .ok_or_else(||refuse(422,"Select a registered folder or Git repository. Standard sources cannot be changed."))
+    };
+    Ok(match change {
+        Change::Remove(id) => Action::Remove(location(find(id)?).to_owned()),
+        Change::Reload(id, allow) => Action::Add(find(id)?.clone(), allow),
+        Change::Add(Addition::Folder { path, allow_code }) => {
+            if !Path::new(&path).is_absolute() {
+                return Err(refuse(422, "Enter the absolute folder path on this PC."));
+            }
+            Action::Add(folder(&path)?, allow_code)
+        }
+        Change::Add(Addition::Git {
+            url,
+            revision,
+            allow_code,
+        }) => {
+            let (source, _) = candidate(&[url, "--ref".into(), revision])?;
+            Action::Add(source, allow_code)
+        }
+    })
+}
+
+impl<F: Fn() -> Result<()>> CatalogSources for Browser<F> {
+    fn change(&self, change: Change<'_>) -> Result<()> {
+        let registration = Registration::begin(&self.home)?;
+        let run = || {
+            let action = browser_action(change, &registration.previous)?;
+            apply(
+                registration,
+                self.catalog,
+                action,
+                || {
+                    Ok(match (self.refresh)() {
+                        Ok(()) => CatalogReload::Applied,
+                        Err(error) => CatalogReload::Rejected(error.to_string()),
+                    })
+                },
+                || {
+                    Err(refuse_as(
+                        409,
+                        "Choose whether to trust this source's plugins and panels.",
+                        "code_not_allowed",
+                    ))
+                },
+                |_| {},
+            )
+        };
+        run().map_err(|e| match e {
+            Fault::Internal(message) => refuse(422, message),
+            other => other,
+        })
+    }
+}
+
 pub(super) fn change(args: &[String]) -> Result<()> {
     let home = private_directory(&crate::command::home()?)?;
     let registration = Registration::begin(&home)?;
-    let mut file = registration.previous.clone();
-    let refresh =
-        || crate::command::host_locally(crate::local::reload_catalog(&home.join("host"), None));
-    let candidate = match args {
-        [verb] if verb == "list" => None,
+    let action = match args {
+        [verb] if verb == "list" => Action::List,
         [verb, name] if verb == "remove" && !name.starts_with('-') => {
-            let key = if name.contains("://") {
+            Action::Remove(if name.contains("://") {
                 name.clone()
             } else {
                 location(&folder(name)?).to_owned()
-            };
+            })
+        }
+        [verb, rest @ ..] if verb == "add" => {
+            let (source, allow) = candidate(rest)?;
+            Action::Add(source, allow.then_some(true))
+        }
+        _ => fail!("{}", super::USAGE),
+    };
+    apply(
+        registration,
+        Assets::embedded().map(|assets| assets.catalog),
+        action,
+        || crate::command::host_locally(crate::local::reload_catalog(&home.join("host"), None)),
+        ask_for_code,
+        |message| {
+            if let Err(report) = crate::command::host_locally(crate::local::reload_catalog(
+                &home.join("host"),
+                Some(message),
+            )) {
+                warn(report)
+            }
+        },
+    )
+}
+
+fn apply(
+    registration: Registration<'_>,
+    catalog: impl Into<Option<Catalog>>,
+    action: Action,
+    refresh: impl FnOnce() -> Result<CatalogReload>,
+    ask: impl FnOnce() -> Result<bool>,
+    report: impl FnOnce(String),
+) -> Result<()> {
+    let home = registration.home;
+    let mut file = registration.previous.clone();
+    let candidate = match action {
+        Action::List => None,
+        Action::Remove(key) => {
             let count = file.sources.len();
             file.sources.retain(|s| location(s) != key);
             if file.sources.len() == count {
@@ -313,21 +470,18 @@ pub(super) fn change(args: &[String]) -> Result<()> {
             say(format_args!("Removed {key}."));
             return Ok(());
         }
-        [verb, rest @ ..] if verb == "add" => {
-            let (source, allow) = candidate(rest)?;
+        Action::Add(source, allow) => {
             file.sources.retain(|s| location(s) != location(&source));
             Some((source, allow))
         }
-        _ => fail!("{}", super::USAGE),
     };
-
     // Never change a running host's selection while checking a candidate.
-    let Some(assets) = Assets::embedded() else {
+    let Some(own) = catalog.into() else {
         fail!("Use a build with the standard catalog.");
     };
-    let scratch = tempdir().map_err(|e| io_fault(&home, &e))?;
+    let scratch = tempdir().map_err(|e| io_fault(home, &e))?;
     let store = CatalogStore::at(&scratch.path().join("catalog-store"))?;
-    standard(&store, assets.catalog)?;
+    standard(&store, own)?;
     let standard = store.selected()?;
     for (index, snapshot) in standard.iter().enumerate() {
         let count = problem_directories(&snapshot.problem_root)?.len();
@@ -358,21 +512,19 @@ pub(super) fn change(args: &[String]) -> Result<()> {
     }
     if let Some((mut source, allow)) = candidate {
         say(format_args!("Source {index}: {}", describe(&source)));
-        let Imported { ids, scripts } = match append(&store, &source) {
+        let Imported { ids, scripts, .. } = match append(&store, &source) {
             Ok(ids) => ids,
             Err(error) => {
                 let message = format!("{}: {error}", describe(&source));
-                if let Err(report) = crate::command::host_locally(crate::local::reload_catalog(
-                    &home.join("host"),
-                    Some(message),
-                )) {
-                    warn(report);
-                }
+                report(message);
                 return Err(error);
             }
         };
         if scripts {
-            consent(&mut source, allow, ask_for_code)?;
+            consent(&mut source, allow == Some(true), || match allow {
+                Some(decision) => Ok(decision),
+                None => ask(),
+            })?;
         }
         file.sources.push(source);
         registration.publish(&file, refresh)?;
@@ -389,6 +541,63 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use tenkacloud_catalog::create_pack;
+    #[test]
+    fn browser_registration_waits_for_consent_and_preserves_files() -> Result<()> {
+        let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;
+        let home = tmp.path();
+        let standard = home.join("standard");
+        create_pack(&standard, "docker/compose")?;
+        let original = CatalogStore::at(&home.join("origin/catalog-store"))?;
+        original.download(&Selection::directory(&standard)?)?;
+        let own = Catalog {
+            selection: original.selection_text()?.leak(),
+            archive: original.build_archive()?.leak(),
+        };
+        let pack = home.join("own");
+        create_pack(&pack, "aws/cloudformation")?;
+        let panel = pack.join("problems/challenges/first-secret/portal/panels.js");
+        fs::create_dir_all(panel.parent().expect("parent")).map_err(|e| io_fault(&panel, &e))?;
+        fs::write(&panel, "// synthetic panel").map_err(|e| io_fault(&panel, &e))?;
+        let source = Browser {
+            home: home.to_owned(),
+            catalog: own,
+            refresh: || Ok(()),
+        };
+        let add = |allow_code| {
+            source.change(Change::Add(Addition::Folder {
+                path: pack.to_string_lossy().into_owned(),
+                allow_code,
+            }))
+        };
+        let error = add(None).expect_err("code choice");
+        assert_eq!((error.status(), error.kind()), (409, "code_not_allowed"));
+        assert!(Registry::read(home)?.sources.is_empty());
+        add(Some(false))?;
+        let saved = Registry::read(home)?;
+        assert_eq!(saved.sources.len(), 1);
+        assert!(matches!(&saved.sources[0],Source::Local(local) if !local.code));
+        let id = source_id(&saved.sources[0]);
+        assert_eq!(
+            source
+                .change(Change::Remove("standard-0"))
+                .expect_err("standard")
+                .status(),
+            422
+        );
+        assert_eq!(
+            source
+                .change(Change::Reload(&id, None))
+                .expect_err("confirm again")
+                .status(),
+            409
+        );
+        assert_eq!(Registry::read(home)?.sources, saved.sources);
+        source.change(Change::Reload(&id, Some(false)))?;
+        source.change(Change::Remove(&id))?;
+        assert!(Registry::read(home)?.sources.is_empty());
+        assert!(panel.exists());
+        Ok(())
+    }
 
     #[test]
     fn rejected_reregistration_restores_the_whole_registry_for_the_next_start() -> Result<()> {

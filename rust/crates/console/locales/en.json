@@ -1,4 +1,21 @@
 {
+  "existing": {
+    "heading": "Add existing challenges",
+    "folder": "Folder",
+    "git": "Public Git",
+    "path": "Absolute folder path",
+    "url": "Repository URL",
+    "commit": "Commit (40 characters)",
+    "add": "Add",
+    "reload": "Reload",
+    "remove": "Remove",
+    "standard": "Standard challenges",
+    "trust": "Plugins run on this PC. Panels can access the participant page and session. Only allow code you trust, including future folder changes.",
+    "cancel": "Cancel",
+    "disable": "Keep code disabled",
+    "allow": "Allow code",
+    "preview": "Open TenkaCloud on this PC to add challenges."
+  },
   "qr": {
     "lan": "To let phones connect, restart TenkaCloud with --lan on a trusted network.",
     "warning": "Anyone who sees the screen can join any team. To keep teams separate, print and hand out the slips instead.",
