@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use tenkacloud_core::error::Result;
 use url::Url;
 
-pub(crate) const METADATA_SCHEMA: &str = include_str!("metadata-schema.json");
+pub const METADATA_SCHEMA: &str = include_str!("metadata-schema.json");
 
 /// The CLI supplies the runtime checks so catalog acquisition need not depend on engines.
 pub type OfferCheck = fn(&Snapshot, &HashSet<PathBuf>) -> Result<Vec<Finding>>;

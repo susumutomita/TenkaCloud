@@ -4,6 +4,16 @@ title: "Write a problem"
 
 # Write a problem
 
+## Ask Claude Code or Codex
+
+Open **Create** on this computer. Describe a learning goal and copy the instructions. Paste them into Claude Code or Codex in an empty folder. The agent creates a challenge alongside the example and checks it.
+
+## Play your challenge
+
+Review the generated files first. Docker challenges need Docker. From the original directory run `tenkacloud start --catalog my-problems`. Choose **Play** and select your new title. This run shows only that pack.
+
+## Write one by hand
+
 A problem is a directory: a description, an environment in which people work, and rules for the points. You need no code of TenkaCloud itself.
 
 ![From a new directory to a published problem](/docs/assets/problem-author-flow.en.svg)
@@ -13,7 +23,7 @@ A problem is a directory: a description, an environment in which people work, an
 | Your problem uses | Write | Check it with |
 | --- | --- | --- |
 | AWS, Google Cloud, Azure or Sakura Cloud | [A pack](#scaffold) | `tenkacloud pack validate` |
-| Docker | [A directory in a catalog](#docker-problem). A pack cannot use Docker | `tenkacloud pack validate` |
+| Docker | [A directory in a catalog](#docker-problem) or a Docker pack | `tenkacloud pack validate` |
 | An application that you already have | [The application itself](#own-application) | A start on your computer |
 
 `tenkacloud` is `rust/target/local/tenkacloud` after `make local-build`, or the [single executable](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#the-single-executable).
@@ -25,9 +35,9 @@ tenkacloud pack init ./my-pack
 tenkacloud pack example ./my-pack/problems/challenges/my-problem
 ```
 
-The first command creates a pack with an empty AWS problem. The second adds a problem that is solved with a flag, and tests of its points. Give it an `id`, and its directory the same name.
+The first command creates a playable AWS example. The second adds a challenge using its directory name as its ID. In `instructions`, describe the situation, goal, first action, workspace and what to submit. Check the fields with `tenkacloud pack schema`.
 
-In each `metadata.json`, add the required `instructions` with the goal, first step and what to submit. Set the example’s `id` to `my-problem`. Move the empty `hello-world` folder outside the pack or complete its instructions and scoring.
+For AWS keep the `ExternalId` condition and grant `ParticipantViewerRole` read access only to challenge resources. Output `ParticipantViewerRoleArn` and, for the local console, `ParameterName`.
 
 Place each problem in `challenges/<id>/` or `battles/<id>/` under the directory named by `problemsRoot`. Startup and `pack validate` share checks. Fix the indicated fields at the relative paths and run validation again. For duplicate IDs, source numbers follow selection order. Check host capabilities such as Docker availability separately.
 
@@ -50,6 +60,10 @@ The first command checks the files, the second the points. Neither creates an en
 A Battle that is scored through URLs should not score before the team starts. Leave the output that `endpoints[].default.key` names empty, and put the URL of the team's server into an output of the same name with `Hint` behind it, for example `BaseUrl` and `BaseUrlHint`. The page of the problem then shows **Start scoring**. One press registers the URLs of all services, so nobody has to copy them. Leave the `Hint` output out if finding the URL is part of the problem.
 
 <h2 id="docker-problem">Create a Docker problem</h2>
+
+Run `tenkacloud pack init my-problems --runtime docker/compose`. The verifier receives `POST /verify` with `{"submission":"answer","context":{"teamId":"team","problemId":"id"}}`. Return HTTP 200 with `{"correct":true}` or `{"correct":false}`. For `multi-verify`, also echo the supplied `checkpointId`.
+
+For a standalone catalog without a pack, use the following layout.
 
 Make a directory `challenges/<id>/` with these files. [sqli-demo](https://github.com/susumutomita/TenkaCloudChallenge/tree/main/challenges/sqli-demo) is a small one to copy.
 

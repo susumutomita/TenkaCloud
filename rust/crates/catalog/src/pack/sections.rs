@@ -16,7 +16,10 @@ pub(super) fn check(metadata: &Map<String, Value>, report: &mut dyn FnMut(&str, 
         let message = "authors must contain public names and optional HTTP(S) profile URLs";
         report("authors", message.to_owned());
     }
-    if metadata.get("scoring").is_some_and(|value| !scoring(value)) {
+    if metadata
+        .get("scoring")
+        .is_some_and(|value| !scoring(value, metadata.get("runtime")))
+    {
         let message = "scoring does not match any built-in scoring kind";
         report("scoring", message.to_owned());
     }
@@ -68,8 +71,15 @@ fn authors(value: &Value) -> bool {
         .is_some_and(|entries| entries.iter().all(valid))
 }
 
-fn scoring(value: &Value) -> bool {
+fn scoring(value: &Value, runtime: Option<&Value>) -> bool {
     match text(value, "kind") {
+        Some("verify") => {
+            runtime.is_some_and(|runtime| {
+                text(runtime, "provider") == Some("docker")
+                    && text(runtime, "engine") == Some("compose")
+                    && filled(runtime, "verifyUrl").is_some()
+            }) && positive(value, "points")
+        }
         Some("flag") => string(value, "flagOutputKey") && positive(value, "points"),
         Some("multi-flag") => {
             let valid = |flag: &Value| {

@@ -8,7 +8,7 @@ use tenkacloud_core::js;
 use super::semver;
 use crate::source::pattern;
 
-const PROVIDERS: [&str; 4] = ["aws", "gcp", "azure", "sakura"];
+const PROVIDERS: [&str; 5] = ["aws", "gcp", "azure", "sakura", "docker"];
 /// Real versions and ranges are far shorter; this only bounds hostile input.
 const MAX_VERSION_LENGTH: usize = 256;
 

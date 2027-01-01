@@ -22,7 +22,7 @@ use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 
 const USAGE: &str = "Usage: tenkacloud pack init <new directory> [--runtime <provider/engine>]\n       \
-                     tenkacloud pack validate <directory> [--json]\n       \
+                     tenkacloud pack schema\n       tenkacloud pack validate <directory> [--json]\n       \
                      tenkacloud pack test <directory> [--json]\n       \
                      tenkacloud pack example <new directory>\n       \
                      tenkacloud pack verify-tutorial <directory>\n       \
@@ -47,6 +47,10 @@ pub fn run(arguments: &[String], environment: impl Fn(&str) -> Option<String>) -
 
 fn command(arguments: &[String], environment: impl Fn(&str) -> Option<String>) -> Result<ExitCode> {
     match arguments {
+        [command] if command == "schema" => {
+            say(tenkacloud_catalog::METADATA_SCHEMA.trim_end());
+            return Ok(ExitCode::SUCCESS);
+        }
         [command, problems @ ..]
             if ["deploy", "destroy"].contains(&command.as_str())
                 && problems.first().is_some_and(|it| !it.starts_with('-')) =>
@@ -84,8 +88,12 @@ fn init(directory: &Path, options: &[String]) -> Result<ExitCode> {
     created("Pack", directory, files);
     let next = directory.display();
     say(format_args!(
+        "Open Claude Code or Codex in {next} and ask: Make a new challenge about checking an app version. Follow AGENTS.md."
+    ));
+    say(format_args!(
         "Check it after every change: tenkacloud pack validate {next}"
     ));
+    say(format_args!("Play it: tenkacloud start --catalog {next}"));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -99,7 +107,7 @@ fn created(what: &str, directory: &Path, files: Vec<String>) {
 fn example(directory: &Path, options: &[String]) -> Result<ExitCode> {
     Arguments::parse(options, &[], &[])?;
     created("Problem", directory, create_example(directory)?);
-    say("Give it an id, and its directory the same name, before you change the rest.");
+    say("Keep the problem ID and its directory name together.");
     Ok(ExitCode::SUCCESS)
 }
 

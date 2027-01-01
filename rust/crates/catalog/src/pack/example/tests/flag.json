@@ -1,22 +1,22 @@
 [
   {
-    "name": "awards the flag when the FlagValue output is present",
+    "name": "awards the flag when the Flag output is present",
     "metadata": {
-      "id": "golden-basic-find-the-flag",
+      "id": "first-secret",
       "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
-      "scoring": { "kind": "flag", "flagOutputKey": "FlagValue", "points": 100 }
+      "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
     },
     "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
     "deployment": "ready",
-    "outputs": { "FlagValue": "TENKA{golden-reference-flag}" },
+    "outputs": { "Flag": "TC{synthetic}" },
     "expected": { "valid": true, "score": "success" }
   },
   {
-    "name": "is not runnable when the FlagValue output is missing",
+    "name": "is not runnable when the Flag output is missing",
     "metadata": {
-      "id": "golden-basic-find-the-flag",
+      "id": "first-secret",
       "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
-      "scoring": { "kind": "flag", "flagOutputKey": "FlagValue", "points": 100 }
+      "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
     },
     "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
     "deployment": "ready",

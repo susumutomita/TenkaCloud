@@ -48,6 +48,8 @@ title: "コマンドと設定"
 
 Docker の問題の定義が読めないと、`pack validate` は `PROBLEM_NOT_OFFERED` を表示して終了コード 1 を返します。ローカル起動では、その問題だけを理由付きで「ここでは選べない問題」に表示します。ID の不一致や必須項目の不足など、カタログ自体の誤りは起動前に直してください。
 
+列挙する項目は `tenkacloud pack schema` で確認できます。Docker の見本は `tenkacloud pack init my-problems --runtime docker/compose` で作ります。
+
 `pack verify-tutorial` は、`pack init` と `pack example` で作ったパックを確かめます。自分の問題が入っている必要があります。
 
 AWS を使うのは `pack deploy` と `pack destroy` だけです。ほかのコマンドは、次の終了コードを返します。

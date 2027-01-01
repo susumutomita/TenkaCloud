@@ -33,7 +33,7 @@ pub use problems::{
 };
 pub use projection::{public_catalog_entry, public_metadata, skill_catalog};
 pub use report::import_catalog;
-pub use schema::{OfferCheck, inspect_catalog};
+pub use schema::{METADATA_SCHEMA, OfferCheck, inspect_catalog};
 pub use source::{CatalogLock, GitRevision, LocalRevision, Revision, Selection, Source};
 pub use store::{Asset, CatalogStore, Shown, Snapshot};
 

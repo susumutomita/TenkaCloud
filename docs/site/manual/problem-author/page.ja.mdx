@@ -4,6 +4,16 @@ title: "問題を作る"
 
 # 問題を作る
 
+## Claude Code や Codex に頼む
+
+この PC で **作る** を開き、学んでほしいことを書いて文をコピーします。空のフォルダーで Claude Code か Codex に貼り付けます。エージェントは見本と同じ場所に新しい問題を作り、検査します。
+
+## できた問題を遊ぶ
+
+生成されたファイルを確認します。Docker の問題には Docker が必要です。元のフォルダーで `tenkacloud start --catalog my-problems` を実行し、**遊ぶ** で新しい問題名を選びます。今回はこのパックだけが表示されます。
+
+## 自分で書くときの決まり
+
 問題は 1 つのディレクトリです。中に入れるのは、問題文、参加者が作業する環境、得点の決め方です。TenkaCloud 本体のコードは要りません。
 
 ![新しいディレクトリから問題の公開まで](/docs/assets/problem-author-flow.ja.svg)
@@ -13,7 +23,7 @@ title: "問題を作る"
 | 問題で使うもの | 作るもの | 確かめる方法 |
 | --- | --- | --- |
 | AWS、Google Cloud、Azure、さくらのクラウド | [問題パック](#scaffold) | `tenkacloud pack validate` |
-| Docker | [カタログの中のディレクトリ](#docker-problem)。問題パックでは Docker を使えない | `tenkacloud pack validate` |
+| Docker | [カタログの中のディレクトリ](#docker-problem) または Docker パック | `tenkacloud pack validate` |
 | すでにあるアプリケーション | [アプリケーションをそのまま使う](#own-application) | 自分の PC で起動する |
 
 `tenkacloud` は、`make local-build` の後にできる `rust/target/local/tenkacloud` か、[単一の実行ファイル](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#単一の実行ファイル)です。
@@ -25,9 +35,9 @@ tenkacloud pack init ./my-pack
 tenkacloud pack example ./my-pack/problems/challenges/my-problem
 ```
 
-1 つ目のコマンドは、空の AWS の問題が 1 つ入ったパックを作ります。2 つ目は、flag で解く問題と、その得点のテストを加えます。問題に `id` を付け、ディレクトリも同じ名前にしてください。
+最初のコマンドで遊べる AWS の見本ができます。次のコマンドはフォルダー名を ID に使い、別の問題を追加します。`instructions` に状況、目標、最初の操作、作業場所、提出するものを書きます。`tenkacloud pack schema` で項目を確認できます。
 
-各問題の `metadata.json` に、目標、最初の手順、提出するものを `instructions` として必ず書きます。見本の `id` を `my-problem` に合わせます。空の `hello-world` を使わない場合はそのフォルダーをパックの外に移します。使う場合は手順と採点方法を加えてください。
+AWS では `ExternalId` の条件を維持し、`ParticipantViewerRole` に問題のリソースだけを読む権限を付けます。`ParticipantViewerRoleArn` と、手元の画面用の `ParameterName` を出力します。
 
 `problemsRoot` で指定したディレクトリの下に `challenges/<id>/` または `battles/<id>/` を作り、問題を置いてください。起動と `pack validate` は同じ検査を行います。表示された相対パスと項目を直して再確認してください。複数の取得元で ID が重なる場合は、表示された番号を取得元の順番と照合します。Docker など実行環境の有無は別に確認してください。
 
@@ -50,6 +60,10 @@ tenkacloud pack test ./my-pack
 URL で採点する Battle は、チームが始めるまで得点が入らないようにします。`endpoints[].default.key` が指す出力は空にし、チームのサーバーの URL は、同じ名前の後ろに `Hint` を付けた出力に入れてください(例: `BaseUrl` と `BaseUrlHint`)。すると、問題のページに「採点を始める」が出ます。1 回押すとすべてのサービスの URL が登録されるので、参加者が書き写す必要はありません。URL を探すことも問題の一部なら、`Hint` の出力は作らないでください。
 
 <h2 id="docker-problem">Docker の問題を作る</h2>
+
+`tenkacloud pack init my-problems --runtime docker/compose` で見本を作ります。`POST /verify` は `{"submission":"答え","context":{"teamId":"team","problemId":"id"}}` を受け取り、HTTP 200 で `{"correct":true}` または `{"correct":false}` を返します。`multi-verify` では受け取った `checkpointId` もそのまま返します。
+
+パックを使わない場合は次の形にします。
 
 ディレクトリ `challenges/<id>/` を作り、次のファイルを入れます。[sqli-demo](https://github.com/susumutomita/TenkaCloudChallenge/tree/main/challenges/sqli-demo) は、まねをしやすい小さな問題です。
 

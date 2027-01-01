@@ -52,7 +52,7 @@
       "name": "requiredRuntimes",
       "type": "ProviderEngine[]",
       "required": true,
-      "constraint": "Each entry is { provider, engine }; provider ∈ { aws, gcp, azure, sakura }."
+      "constraint": "Each entry is { provider, engine }; provider ∈ { aws, gcp, azure, sakura, docker }."
     },
     {
       "name": "dependencies",
@@ -157,6 +157,10 @@
     {
       "name": "init",
       "usage": "tenkacloud pack init <new directory> [--runtime <provider/engine>]"
+    },
+    {
+      "name": "schema",
+      "usage": "tenkacloud pack schema"
     },
     {
       "name": "test",

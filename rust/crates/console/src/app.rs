@@ -34,6 +34,7 @@ pub static TEXTS: Texts = Texts {
 enum Screen {
     Start,
     Play,
+    Create,
     Events,
     NewEvent,
     Ctfd,
@@ -51,6 +52,7 @@ fn screen(parts: &[String], config: &Config) -> Screen {
     match *parts {
         [] => Screen::Start,
         ["play"] if config.local_play => Screen::Play,
+        ["create"] if config.local_play => Screen::Create,
         ["events"] => Screen::Events,
         ["events", "new", "ctfd"] if config.keys && !config.organizations => Screen::Ctfd,
         ["events", "new"] => Screen::NewEvent,
@@ -144,6 +146,7 @@ fn places(config: &Config) -> Vec<Section> {
             "",
             vec![
                 Place::new("/play", "solo.nav"),
+                Place::new("/create", tenkacloud_ui::author::NAV),
                 Place::new("/events", "solo.host"),
             ],
         )];
@@ -297,6 +300,7 @@ fn Inside() -> impl IntoView {
                 renewed.track();
                 match shown.get() {
                     Screen::Start => view! { <Redirect to=start /> }.into_any(),
+                    Screen::Create => view! { <tenkacloud_ui::author::Create /> }.into_any(),
                     Screen::Play if preview => view! { <crate::preview::Play /> }.into_any(),
                     Screen::Play => view! { <crate::solo::Play /> }.into_any(),
                     Screen::Events => view! { <Events /> }.into_any(),
@@ -424,6 +428,7 @@ mod tests {
             let config = shown.console.config();
             assert_eq!(find("/competitor-accounts", &config), Screen::Unknown);
             assert_eq!(find("/members", &config), Screen::Members);
+            assert_eq!(find("/create", &config), Screen::Unknown);
             let names: Vec<_> = places(&config).iter().map(|(name, _)| *name).collect();
             assert_eq!(
                 names,
@@ -447,7 +452,8 @@ mod tests {
                 let sections = places(&config);
                 assert_eq!(sections.len(), 1);
                 assert_eq!(sections[0].0, "");
-                assert_eq!(sections[0].1.len(), 2);
+                assert_eq!(sections[0].1.len(), 3);
+                assert_eq!(super::screen(&["create".into()], &config), Screen::Create);
             },
         );
     }
