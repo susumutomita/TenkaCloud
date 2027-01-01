@@ -179,9 +179,10 @@
     "more_settings": "Other settings",
     "need_name": "Enter an event name",
     "need_problem": "Choose a problem",
-    "check_settings": "Check the team settings",
+    "destination": "Deployment destination",
+    "credential_name": "Credential name",
     "limits_unavailable": "Event creation limits are unavailable. Update the cloud runtime configuration before creating an event.",
-    "problem_count_invalid": "Choose at most {max} problems for this event.",
+    "problem_count_invalid": "The problem limit for this event is {max}.",
     "title": "Create new Event",
     "description": "Specify team count and problem set to create an Event. Admins and operators give out each team's access from Event details.",
     "error_header": "Failed to create",
@@ -236,7 +237,7 @@
     "selection_summary": "Problems: {problems} · Teams: {teams}",
     "team_id_invalid": "Open Team IDs and execution settings to correct the internal ID: 1–40 lowercase letters, digits or hyphens; begin and end with a letter or digit.",
     "deploy_failed_header": "The deployment could not be started",
-    "select_challenge": "Select {name}"
+    "selected": "Selected"
   },
   "event_detail": {
     "back_to_list": "Back to list",
@@ -833,7 +834,7 @@
     "progress_prepare_hint": "Prepare the problem environments from Schedule.",
     "progress_check_hint": "Check the environments in Teams and restart failed or removed ones.",
     "progress_ended": "Event ended",
-    "progress_ended_hint": "Check remaining environments in Teams. Participation has ended.",
+    "progress_ended_hint": "Participation has ended.",
     "app_title": "TenkaCloud Local Competition",
     "login_title": "Local competition organizer sign-in",
     "login_subtitle": "Enter the organizer key printed in the terminal that started this local competition. Participants receive the team keys issued when you create an event.",
@@ -1095,6 +1096,14 @@
     "to_schedule": "Open Schedule",
     "to_teams": "Open Teams",
     "over_header": "The competition is over",
-    "over_body": "Scoring has stopped. Remove the environments with \"Teardown now\" in \"Schedule\" when nobody needs them. Until then AWS may charge for them."
+    "over_body": "Scoring has stopped. Remove the problem environments when you no longer need them.",
+    "cleaning": "Removing the problem environments…",
+    "removed": "The problem environments have been removed.",
+    "removed_cloud": "Cleanup complete. No billable environments remain for this event.",
+    "remaining": "Cleanup is incomplete. Check the remaining environments in Advanced.",
+    "unconfirmed": "Cleanup could not be confirmed.",
+    "cloud_cost": "These environments may incur charges until removed.",
+    "retry_cleanup": "Retry cleanup",
+    "to_operations": "Open Advanced"
   }
 }

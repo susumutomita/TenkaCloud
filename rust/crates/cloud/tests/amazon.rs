@@ -927,6 +927,12 @@ fn force_archive_keeps_the_failed_stack_in_the_organizer_view() {
             assert!(stage.simulator.take().is_empty());
             let stage = stage.restart().await?;
             let after = stage.admin("GET", &path, Value::Null).await?.body;
+            assert_eq!(after["teardownStatus"], "incomplete");
+            assert_eq!(
+                after["deploymentsByProblem"][ID][0]["retainedEnvironment"],
+                true
+            );
+            assert_eq!(after["cloudChargesPossible"], !simulated);
             assert_eq!(after["status"], "ARCHIVED");
             assert_eq!(
                 before["deploymentsByProblem"],
@@ -943,6 +949,36 @@ fn force_archive_keeps_the_failed_stack_in_the_organizer_view() {
             assert_eq!(job["console"].is_string(), !simulated);
             assert_eq!(stage.job(&teams[0], ID).unit, Some(retained));
         }
+        Ok(())
+    });
+}
+
+#[test]
+fn pinned_composite_charges_follow_the_providers_and_team_bindings() {
+    run(async {
+        let stage = Stage::plain().await?;
+        stage.account().await?;
+        let (event, _) = stage.create(&[ID], &["red", "blue"]).await?;
+        let path = format!("/events/{event}");
+        let mut pinned = stage.store.event(&event)?;
+        // Synthetic catalog snapshots. No targets are deployed.
+        let target = |provider: &str| json!({"id":provider,"provider":provider,"engine":"example","body":{}});
+        for (targets, expected) in [
+            (vec![target("aws"), target("gcp")], true),
+            (vec![target("aws")], false),
+        ] {
+            let problem = &mut pinned.problems[0];
+            problem.runtime = Some(tenkacloud_core::model::Runtime::Cloud);
+            problem.definition = json!({"kind":"cloud","targets":targets}).to_string().into();
+            stage.store.put_event(&pinned)?;
+            let detail = stage.admin("GET", &path, Value::Null).await?.body;
+            assert_eq!(detail["cloudChargesPossible"], expected);
+        }
+        let mut team = stage.store.teams(&event)?.remove(0);
+        team.aws = None;
+        stage.store.put_team(&team)?;
+        let detail = stage.admin("GET", &path, Value::Null).await?.body;
+        assert!(detail.get("cloudChargesPossible").is_none());
         Ok(())
     });
 }

@@ -191,3 +191,21 @@ fn an_answer_counts_once_and_a_report_is_marked_as_the_teams_own() {
         Ok(())
     });
 }
+
+#[test]
+fn archived_submission_history_is_not_an_environment() {
+    run(async {
+        let (host, event, _) = begun().await?;
+        let path = format!("/events/{event}");
+        host.admin("POST", &format!("{path}/end"), None).await?;
+        host.admin("POST", &format!("{path}/archive"), None).await?;
+        let detail = host.admin("GET", &path, None).await?.body;
+        assert_eq!(detail["teardownStatus"], "complete");
+        assert_eq!(detail["cloudChargesPossible"], false);
+        assert_eq!(
+            detail["deploymentsByProblem"]["study-answer"][0]["retainedEnvironment"],
+            false
+        );
+        Ok(())
+    });
+}
