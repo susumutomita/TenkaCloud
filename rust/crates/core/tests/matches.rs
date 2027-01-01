@@ -252,6 +252,16 @@ fn a_battle_ends_when_the_host_says_and_stays_as_it_ended() {
         // It owns nothing outside the database, so nothing has to be torn down before.
         host.admin("POST", &archive, None).await?;
         assert_eq!(Some(kept()?), last);
+        let detail = host
+            .admin("GET", &format!("/events/{event}"), None)
+            .await?
+            .body;
+        assert_eq!(detail["teardownStatus"], "complete");
+        assert_eq!(detail["cloudChargesPossible"], false);
+        assert_eq!(
+            detail["deploymentsByProblem"][DUEL][0]["retainedEnvironment"],
+            false
+        );
         let jobs = host.store.event_jobs(event)?;
         assert!(jobs.iter().all(|job| job.unit.is_some()));
         Ok(())

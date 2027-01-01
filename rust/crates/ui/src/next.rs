@@ -18,6 +18,25 @@ impl Phase {
     }
 }
 
+/// How far the removal of the environments has come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Teardown {
+    InProgress,
+    Complete,
+    Incomplete,
+}
+
+impl Teardown {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::InProgress => "in_progress",
+            Self::Complete => "complete",
+            Self::Incomplete => "incomplete",
+        }
+    }
+}
+
 pub enum Step {
     Problem {
         console: bool,
@@ -42,6 +61,7 @@ pub enum Step {
     },
     Event {
         phase: Phase,
+        teardown: Option<Teardown>,
         scheduled: bool,
         failed: bool,
     },
@@ -65,6 +85,11 @@ pub enum Action {
     Start,
     Watch,
     Clean,
+    RetryCleanup,
+    Cleaning,
+    Removed,
+    InspectRemaining,
+    Unconfirmed,
     None,
 }
 
@@ -145,6 +170,30 @@ pub fn next(step: Step) -> Action {
             phase: Phase::Ended,
             ..
         } => Clean,
+        Event {
+            phase: Phase::Teardown | Phase::Archived,
+            teardown: Some(Teardown::Complete),
+            ..
+        } => Removed,
+        Event {
+            phase: Phase::Teardown,
+            teardown: Some(Teardown::InProgress),
+            ..
+        } => Cleaning,
+        Event {
+            phase: Phase::Teardown,
+            teardown: Some(Teardown::Incomplete),
+            ..
+        } => RetryCleanup,
+        Event {
+            phase: Phase::Archived,
+            teardown: Some(Teardown::Incomplete),
+            ..
+        } => InspectRemaining,
+        Event {
+            phase: Phase::Teardown | Phase::Archived,
+            ..
+        } => Unconfirmed,
         Event { .. } => None,
     }
 }
@@ -225,12 +274,13 @@ mod tests {
                     (Phase::Ready, if a { None } else { Start }),
                     (Phase::Running, Watch),
                     (Phase::Ended, Clean),
-                    (Phase::Teardown, None),
-                    (Phase::Archived, None),
+                    (Phase::Teardown, Unconfirmed),
+                    (Phase::Archived, Unconfirmed),
                 ] {
                     assert_eq!(
                         next(Event {
                             phase,
+                            teardown: Option::None,
                             scheduled: a,
                             failed: b
                         }),

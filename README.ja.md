@@ -57,6 +57,8 @@ make deploy
 
 初回だけ、ブラウザーで Turso にサインインします。配置先の AWS アカウントと作るものを表示し、1 回だけ確認してから配置します。最後に 2 つの URL と主催者キーが出ます。問題や TenkaCloud を更新したら、もう一度 `make deploy` で反映します。`make destroy` で削除できます。`make deploy TO=cloudflare` なら、同じサービスが Cloudflare Workers で動き、データは Cloudflare のデータベース D1 に入ります。Turso は要らず、[無料プラン](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)（英語）に収まるように作ってあります。
 
+2 回目からは、今の主催者キーか会社のサインインで入れます。キーがなければ、最後に出るコマンド（通常は `tenkacloud reset aws` か `tenkacloud reset cloudflare`）を実行します。確認に同意すると、選んだ組織の主催者全員がサインアウトし、本人の端末にだけ新しいキーが出ます。AWS の既定のリージョンが使えず、ほかに使えるリージョンが 1 つだけなら、デプロイもキーの出し直しもそこを使います。
+
 - 最初の配置で表示される**鍵ファイルは、必ずバックアップする**。
 - **プレビュー**である。実際の AWS と Turso で、配置と削除は確かめた。1 チームの小さな大会も開いた。Cloudflare は未検証である。
 - クラウドの利用料金がかかる。

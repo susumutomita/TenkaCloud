@@ -11,8 +11,8 @@ use tenkacloud_ui::http::{Call, Pending, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Button, Cell, Check, Choice, Dialog, Empty, Field, Fold, Foot, Kind, Line, Loading, More,
-    Notice, Pages, Panel, Row, Table, Title, Tokens, Tone,
+    Button, Check, Choice, Dialog, Empty, Field, Fold, Foot, Kind, Line, Loading, More, Notice,
+    Pages, Panel, Title, Tokens, Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
 
@@ -124,7 +124,163 @@ impl Plan {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Missing {
+    Name,
+    Problems,
+    Account(usize),
+    Connect,
+    Credential(usize),
+    Count,
+    Slug(usize),
+    Division(usize),
+    Model,
+    Budget,
+    Divided,
+    Scoring,
+}
+
+impl Missing {
+    fn field(self) -> (&'static str, String) {
+        use Missing::*;
+        match self {
+            Name => ("event_create.need_name", "name".into()),
+            Problems => ("event_create.need_problem", "problems".into()),
+            Account(i) => (
+                "event_create.select_verified_placeholder",
+                format!("account-{i}"),
+            ),
+            Connect => ("event_create.no_verified_helper", "connect".into()),
+            Credential(i) => ("event_create.credential_name", format!("credential-{i}")),
+            Count => ("event_create.team_count_label", "count".into()),
+            Slug(i) => ("event_create.col_internal_slug", format!("slug-{}", i + 1)),
+            Division(i) => ("divisions.col_division", format!("division-{}", i + 1)),
+            Model => ("divisions.agent_model", "model".into()),
+            Budget => ("divisions.agent_budget", "budget".into()),
+            Divided => ("divisions.create_header", "divided".into()),
+            Scoring => ("event_create.advanced_scoring", "scoring".into()),
+        }
+    }
+    fn settings(self) -> bool {
+        !matches!(
+            self,
+            Self::Name | Self::Problems | Self::Account(_) | Self::Connect | Self::Credential(_)
+        )
+    }
+}
+
+struct TeamInput {
+    slug: String,
+    account: String,
+    connection: String,
+    division: String,
+}
+struct Input {
+    name: String,
+    problems: usize,
+    count: String,
+    teams: Vec<TeamInput>,
+    division: Option<(String, String)>,
+    ctfd: bool,
+}
+
+fn only_account(accounts: &[Account]) -> Option<String> {
+    match accounts {
+        [only] if only.verified => Some(only.key()),
+        _ => None,
+    }
+}
+
+fn uses_practice(input: &Input, accounts: &[Account], practice: Option<&str>) -> bool {
+    practice.is_some_and(|key| {
+        !input.teams.is_empty()
+            && accounts
+                .iter()
+                .any(|a| a.verified && !a.hosting_account && a.key() == key)
+            && input.teams.iter().all(|team| team.account == key)
+    })
+}
+
+fn missing(input: &Input, plan: &Plan, accounts: &[Account]) -> Option<Missing> {
+    use Missing::*;
+    let fits = |value: &str, max| (1..=max).contains(&tenkacloud_core::js::length(value.trim()));
+    if !fits(&input.name, NAME_MAX) || tenkacloud_core::js::length(&input.name) > NAME_MAX {
+        return Some(Name);
+    }
+    if input.problems == 0 || plan.shared >= 2 {
+        return Some(Problems);
+    }
+    let teams = input.teams.len();
+    if input.count.trim() != teams.to_string() || !(1..=plan.max_teams).contains(&teams) {
+        return Some(Count);
+    }
+    if input.problems > plan.max_problems {
+        return Some(Problems);
+    }
+    let mut seen = BTreeSet::new();
+    for (i, team) in input.teams.iter().enumerate() {
+        if plan.amazon {
+            if accounts.is_empty() {
+                return Some(Connect);
+            }
+            if !accounts
+                .iter()
+                .any(|a| a.verified && a.key() == team.account)
+            {
+                return Some(Account(i));
+            }
+        }
+        if !plan.clouds.is_empty() && !is_slug(&team.connection) {
+            return Some(Credential(i));
+        }
+        if !is_slug(&team.slug) || !seen.insert(&team.slug) {
+            return Some(Slug(i));
+        }
+    }
+    if let Some((model, budget)) = &input.division {
+        if !plan.undividable.is_empty() {
+            return Some(Divided);
+        }
+        if !fits(model, DIVISION_TEXT_MAX) {
+            return Some(Model);
+        }
+        if !fits(budget, DIVISION_TEXT_MAX) {
+            return Some(Budget);
+        }
+        if let Some(i) = input.teams.iter().position(|t| t.division.is_empty()) {
+            return Some(Division(i));
+        }
+    }
+    if input.ctfd && !plan.not_for_ctfd.is_empty() {
+        return Some(Scoring);
+    }
+    None
+}
+
 impl Draft {
+    fn input(self) -> Input {
+        Input {
+            name: self.name.get(),
+            problems: self.problems.with(Vec::len),
+            count: self.count.get(),
+            teams: self.rows.with(|rows| {
+                rows.iter()
+                    .map(|row| TeamInput {
+                        slug: row.slug.get(),
+                        account: row.account.get(),
+                        connection: row.connection.get(),
+                        division: row.division.get(),
+                    })
+                    .collect()
+            }),
+            division: self
+                .divided
+                .get()
+                .then(|| (self.model.get(), self.budget.get())),
+            ctfd: self.ctfd.get(),
+        }
+    }
+
     fn new() -> Self {
         Self {
             name: RwSignal::default(),
@@ -166,38 +322,9 @@ impl Draft {
         })
     }
 
-    fn is_divided_well(self, plan: &Plan) -> bool {
-        let fits = |text: RwSignal<String>| {
-            let length = text.with(|text| tenkacloud_core::js::length(text.trim()));
-            (1..=DIVISION_TEXT_MAX).contains(&length)
-        };
-        !self.divided.get()
-            || (fits(self.model)
-                && fits(self.budget)
-                && plan.undividable.is_empty()
-                && self.undecided() == 0)
-    }
-
-    /// Whether the server would take it, as far as this page can tell.
+    #[cfg(test)]
     fn is_ready(self, plan: &Plan) -> bool {
-        let length = self.name.with(|name| tenkacloud_core::js::length(name));
-        let (teams, problems) = (self.rows.with(Vec::len), self.problems.with(Vec::len));
-        let placed = self.rows.with(|rows| {
-            rows.iter().all(|row| {
-                row.slug.with(|slug| is_slug(slug))
-                    && (!plan.amazon || !row.account.with(String::is_empty))
-                    && (plan.clouds.is_empty() || row.connection.with(|name| is_slug(name)))
-            })
-        });
-        (1..=NAME_MAX).contains(&length)
-            && self.count.with(|count| count.trim() == teams.to_string())
-            && (1..=plan.max_teams).contains(&teams)
-            && (1..=plan.max_problems).contains(&problems)
-            && plan.shared < 2
-            && placed
-            && !self.has_twins()
-            && self.is_divided_well(plan)
-            && (!self.ctfd.get() || plan.not_for_ctfd.is_empty())
+        missing(&self.input(), plan, &[]).is_none()
     }
 
     /// Whether a team would play in the account that TenkaCloud itself runs in.
@@ -324,11 +451,26 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let mine = id.clone();
     let on = Memo::new(move |_| draft.problems.with(|chosen| chosen.contains(&mine)));
     let shared = problem.is_shared();
-    let off = Signal::derive(move || {
-        let is_full = draft.problems.with(Vec::len) >= plan.with(|plan| plan.max_problems);
-        !on.get() && (is_full || (shared && plan.with(|plan| plan.shared > 0)))
+    let reason = Memo::new(move |_| {
+        if on.get() {
+            return None;
+        }
+        let max = plan.with(|plan| plan.max_problems);
+        if max == 0 {
+            Some(t.text("event_create.limits_unavailable"))
+        } else if draft.problems.with(Vec::len) >= max {
+            Some(t.fill(
+                "event_create.problem_count_invalid",
+                [("max", max.to_string())],
+            ))
+        } else if shared && plan.with(|plan| plan.shared > 0) {
+            Some(t.text("problem_search.coordination_limit_error"))
+        } else {
+            None
+        }
     });
-    let change = move |on: bool| {
+    let change = move |event| {
+        let on = event_target_checked(&event);
         draft.problems.update(|chosen| {
             chosen.retain(|other| *other != id);
             if on {
@@ -358,14 +500,26 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
         }
     });
     let details = t.fill("event_create.problem_details", [("name", name.clone())]);
-    let select = t.fill("event_create.select_challenge", [("name", name)]);
+    let picker = view! {
+        <span class="problem-pick">
+            <label>
+                <input type="checkbox" checked=on prop:checked=on
+                    disabled=move || reason.with(Option::is_some) on:change=change />
+                <span>{name}</span>
+            </label>
+            {move || on.get().then(|| view! {
+                <span class="picked">{t.at("event_create.selected")}</span>
+            })}
+        </span>
+    }
+    .into_any();
     view! {
-        <tenkacloud_ui::parts::ChallengeCard challenge=crate::problems::challenge(t,&problem) layout="choice" chosen=on>
+        <tenkacloud_ui::parts::ChallengeCard challenge=crate::problems::challenge(t,&problem) layout="choice" chosen=on picker=picker>
             {first}
-            <Check on=on change=change off_limits=off>
-                <strong>{select}</strong>
-            </Check>
-            <More title=Signal::stored(details)>{goals} <Markdown source=description /></More>
+            {move || reason.get().map(|why| view! { <p class="strong">{why}</p> })}
+            <div class="problem-details">
+                <More title=Signal::stored(details)>{goals} <Markdown source=description /></More>
+            </div>
         </tenkacloud_ui::parts::ChallengeCard>
     }
 }
@@ -556,7 +710,7 @@ fn Conflicts(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
 #[derive(Clone, Copy)]
 struct Choices {
     accounts: RwSignal<Option<Vec<Account>>>,
-    simulated: RwSignal<bool>,
+    practice: RwSignal<Option<String>>,
     error: RwSignal<Option<String>>,
     loading: RwSignal<bool>,
 }
@@ -565,7 +719,7 @@ impl Choices {
     fn new() -> Self {
         Self {
             accounts: RwSignal::default(),
-            simulated: RwSignal::new(false),
+            practice: RwSignal::new(None),
             error: RwSignal::default(),
             loading: RwSignal::default(),
         }
@@ -581,7 +735,7 @@ impl Choices {
         spawn_local(async move {
             match Accounts::ask(console).await {
                 Ok(accounts) => {
-                    self.simulated.try_set(accounts.practice().is_some());
+                    self.practice.try_set(accounts.practice());
                     self.accounts.try_set(Some(accounts.usable()));
                 }
                 Err(failure) => drop(self.error.try_set(Some(failure.to_string()))),
@@ -639,7 +793,7 @@ fn AccountNews(choices: Choices) -> impl IntoView {
 }
 
 #[component]
-fn Divided(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+fn Divided(draft: Draft, plan: Memo<Plan>, expanded: RwSignal<bool>) -> impl IntoView {
     let t = use_t();
     // Nothing filled in yet is no mistake.
     let long = move |text: RwSignal<String>| {
@@ -673,7 +827,7 @@ fn Divided(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
         })
     };
     view! {
-        <More title=t.at("divisions.create_header") look=Fold::Frame>
+        <More title=t.at("divisions.create_header") look=Fold::Frame expanded=expanded>
             <Check
                 on=draft.divided
                 change=move |on| draft.divided.set(on)
@@ -694,14 +848,14 @@ fn Divided(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
                                     about=t.at("divisions.agent_model_description")
                                     wrong=long(draft.model)
                                 >
-                                    <Line text=draft.model />
+                                    <div id="model"><Line text=draft.model /></div>
                                 </Field>
                                 <Field
                                     label=t.at("divisions.agent_budget")
                                     about=t.at("divisions.agent_budget_description")
                                     wrong=long(draft.budget)
                                 >
-                                    <Line text=draft.budget />
+                                    <div id="budget"><Line text=draft.budget /></div>
                                 </Field>
                             </div>
                             <Notice>{t.at("divisions.unverified_note")}</Notice>
@@ -772,9 +926,22 @@ fn Connection(row: Row, cloud: String) -> impl IntoView {
 }
 
 #[component]
-fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
+fn Destinations(
+    draft: Draft,
+    plan: Memo<Plan>,
+    choices: Choices,
+    connect: Memo<bool>,
+) -> impl IntoView {
     let t = use_t();
-    let amazon = Memo::new(move |_| plan.with(|plan| plan.amazon));
+    let amazon = Memo::new(move |_| {
+        plan.with(|plan| plan.amazon)
+            && !choices.accounts.with(|accounts| {
+                accounts.as_deref().is_some_and(|a| {
+                    a.len() == 1
+                        && uses_practice(&draft.input(), a, choices.practice.get().as_deref())
+                })
+            })
+    });
     let clouds = Memo::new(move |_| plan.with(|plan| plan.clouds.clone()));
     let options = Memo::new(move |_| {
         let option = |account: &Account| {
@@ -799,7 +966,6 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
         });
         let label = format!("{} {number}", t.text("event_create.col_aws_account"));
         view! {
-            <Cell>
                 <Choice
                     options=options
                     chosen=row.account
@@ -808,102 +974,76 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
                     empty=empty
                     off=none
                 />
-            </Cell>
+
         }
     };
+    let show = move || amazon.get() || !clouds.with(Vec::is_empty);
+    let row = move |(i, row): (usize, Row)| {
+        let number = (i + 1).to_string();
+        let label = move || row.slug.get();
+        view! {
+            <div class="stack xxs">
+                <strong>{label}</strong>
+                {move || amazon.get().then(||view!{<div id=format!("account-{i}")>{account(row,number.clone())}</div>})}
+                <div id=format!("credential-{i}")>
+                    {move || clouds.get().into_iter().map(|cloud|view!{<Connection row=row cloud=cloud />}).collect_view()}
+                </div>
+            </div>
+        }
+    };
+    move || {
+        show().then(||view!{
+        <Panel title=t.at("event_create.destination") about=t.at("event_create.teams_description")>
+            <div id="connect" tabindex="-1">
+                {move || amazon.get().then(||view!{<AccountNews choices=choices />})}
+                {move || (primary(Step::Form{needs_account:connect.get()})==Action::Connect).then(||view!{<crate::accounts::AccountsPage />})}
+            </div>
+            {move || hosting.get().then(|| view! { <HostingAccount /> })}
+            <div class="fields">{move || draft.rows.get().into_iter().enumerate().map(row).collect_view()}</div>
+        </Panel>
+    })
+    }
+}
+
+#[component]
+fn Teams(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+    let t = use_t();
     let division = move |row: Row, number: String| {
         let name = |name: &str| (name.to_owned(), t.text(&format!("divisions.name_{name}")));
         let options = Signal::stored(DIVISIONS.map(name).to_vec());
-        view! {
-            <Cell>
-                <Choice
-                    options=options
-                    chosen=row.division
-                    choose=move |division| row.division.set(division)
-                    label=t.fill("divisions.col_division_aria", [("row", number)])
-                    empty=t.at("divisions.select_placeholder")
-                />
-            </Cell>
-        }
+        view! { <Choice options=options chosen=row.division choose=move |division| row.division.set(division)
+        label=t.fill("divisions.col_division_aria", [("row", number)]) empty=t.at("divisions.select_placeholder") /> }
     };
     let row = move |(number, row): (usize, Row)| {
-        let number = (number + 1).to_string();
+        let number = number + 1;
         let label = t.fill(
             "event_create.col_internal_slug_aria",
-            [("row", number.clone())],
+            [("row", number.to_string())],
         );
         let wrong = Signal::derive(move || !row.slug.with(|slug| is_slug(slug)));
-        let (for_division, for_account) = (number.clone(), number);
         view! {
-            <Row>
-                <Cell>
-                    <Line text=row.slug label=label example="team-1" wrong=wrong />
-                </Cell>
-                {move || draft.divided.get().then(|| division(row, for_division.clone()))}
-                {move || amazon.get().then(|| account(row, for_account.clone()))}
-                {move || {
-                    let cloud = |cloud: String| {
-                        view! {
-                            <Cell>
-                                <Connection row=row cloud=cloud />
-                            </Cell>
-                        }
-                    };
-                    clouds.get().into_iter().map(cloud).collect_view()
-                }}
-            </Row>
+            <div class="fields">
+                <div id=format!("slug-{}",number)><Field label=label><Line text=row.slug example="team-1" wrong=wrong /></Field></div>
+                <div id=format!("division-{}",number)>{move || draft.divided.get().then(||division(row,number.to_string()))}</div>
+            </div>
         }
     };
-    let table = move || {
-        let mut heads = vec![t.text("event_create.col_internal_slug")];
-        heads.extend(
-            draft
-                .divided
-                .get()
-                .then(|| t.text("divisions.col_division")),
-        );
-        heads.extend(amazon.get().then(|| t.text("event_create.col_aws_account")));
-        let cloud =
-            |cloud: String| t.fill("event_create.col_non_aws_credential", [("provider", cloud)]);
-        heads.extend(clouds.get().into_iter().map(cloud));
-        let rows = move || {
-            draft
-                .rows
-                .get()
-                .into_iter()
-                .enumerate()
-                .map(row)
-                .collect_view()
-        };
-        view! { <Table heads=heads rows=rows /> }
-    };
-    // On this machine alone, nobody has to choose anything for the teams.
-    let simple =
-        Memo::new(move |_| !draft.divided.get() && !amazon.get() && clouds.with(Vec::is_empty));
     let settings = move || {
-        if simple.get() {
-            let open = draft.slugs().iter().any(|slug| !is_slug(slug)) || draft.has_twins();
-            let count = ("count", draft.rows.with_untracked(Vec::len).to_string());
-            view! {
-                <div>
-                    <p>{t.fill("event_create.team_ids_automatic", [count])}</p>
-                    <More title=t.at("event_create.team_settings") open=open>
-                        {table}
-                    </More>
-                </div>
-            }
-            .into_any()
-        } else {
-            table().into_any()
-        }
+        draft
+            .rows
+            .get()
+            .into_iter()
+            .enumerate()
+            .map(row)
+            .collect_view()
     };
     let title = move || {
         let count = draft.rows.with(Vec::len).to_string();
         t.fill("event_create.teams_header", [("count", count)])
     };
     let about = move || {
-        t.text(if amazon.get() || !clouds.with(Vec::is_empty) {
-            "event_create.teams_description"
+        t.text(if plan.with(|p| p.amazon || !p.clouds.is_empty()) {
+            "event_create.team_settings"
         } else {
             "event_create.teams_description_local"
         })
@@ -912,8 +1052,7 @@ fn Teams(draft: Draft, plan: Memo<Plan>, choices: Choices) -> impl IntoView {
     let unnamed = Memo::new(move |_| draft.slugs().iter().any(|slug| !is_slug(slug)));
     view! {
         <Panel title=Signal::derive(title) about=Signal::derive(about)>
-            {move || amazon.get().then(|| view! { <AccountNews choices=choices /> })}
-            {move || hosting.get().then(|| view! { <HostingAccount /> })}
+            {move || t.fill("event_create.team_ids_automatic",[("count",draft.rows.with(Vec::len).to_string())])}
             {move || {
                 twins
                     .get()
@@ -1134,7 +1273,7 @@ fn Created(created: RwSignal<Option<Event>>, automatic: RwSignal<bool>) -> impl 
 
 /// Lets CTFd judge the answers, where this server has problems for that at all.
 #[component]
-fn Outside(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
+fn Outside(draft: Draft, plan: Memo<Plan>, expanded: RwSignal<bool>) -> impl IntoView {
     let t = use_t();
     let offers = Memo::new(move |_| plan.with(|plan| plan.offers_ctfd));
     let wrong = Memo::new(move |_| {
@@ -1149,7 +1288,7 @@ fn Outside(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     move || {
         offers.get().then(|| {
             view! {
-                <More title=t.at("event_create.advanced_scoring") look=Fold::Frame>
+                <More title=t.at("event_create.advanced_scoring") look=Fold::Frame expanded=expanded>
                     <Check
                         on=draft.ctfd
                         change=move |on| draft.ctfd.set(on)
@@ -1185,12 +1324,10 @@ pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
             return;
         }
         let accounts = choices.accounts.get().unwrap_or_default();
-        if let [only] = accounts.as_slice()
-            && !only.hosting_account
-        {
+        if let Some(key) = only_account(&accounts) {
             for row in draft.rows.get() {
-                if row.account.with_untracked(String::is_empty) {
-                    row.account.set(only.key());
+                if row.account.get_untracked() != key {
+                    row.account.set(key.clone());
                 }
             }
         }
@@ -1209,7 +1346,29 @@ pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
             }
         });
     });
-    let ready = Memo::new(move |_| console.may_change() && plan.with(|plan| draft.is_ready(plan)));
+    let need = Memo::new(move |_| {
+        let input = draft.input();
+        plan.with(|p| {
+            choices
+                .accounts
+                .with(|a| missing(&input, p, a.as_deref().unwrap_or_default()))
+        })
+    });
+    let settings = RwSignal::new(false);
+    let divisions = RwSignal::new(false);
+    let scoring = RwSignal::new(false);
+    Effect::new(move || {
+        if let Some(field) = need.get().filter(|f| f.settings()) {
+            settings.set(true);
+            if matches!(field, Missing::Divided | Missing::Model | Missing::Budget) {
+                divisions.set(true)
+            }
+            if field == Missing::Scoring {
+                scoring.set(true)
+            }
+        }
+    });
+    let ready = Memo::new(move |_| console.may_change() && need.get().is_none());
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let created = RwSignal::new(None::<Event>);
@@ -1221,7 +1380,15 @@ pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
         }
         let accounts = choices.accounts.get_untracked().unwrap_or_default();
         automatic.set(untrack(|| {
-            plan.with(|p| p.clouds.is_empty() && (!p.amazon || choices.simulated.get()))
+            plan.with(|p| {
+                p.clouds.is_empty()
+                    && (!p.amazon
+                        || uses_practice(
+                            &draft.input(),
+                            &accounts,
+                            choices.practice.get().as_deref(),
+                        ))
+            })
         }));
         let body = untrack(|| plan.with(|plan| draft.body(plan, &accounts)));
         // The same event sent twice, because an answer got lost, is made once.
@@ -1259,35 +1426,44 @@ pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
             || (!draft.problems.with(Vec::is_empty) && plan.with(|p| p.not_for_ctfd.is_empty()))
     };
     let next = move || {
-        if ready.get() {
-            return summary();
-        }
-        let message = if draft.name.with(String::is_empty) {
-            "event_create.need_name"
-        } else if draft.problems.with(Vec::is_empty) {
-            "event_create.need_problem"
-        } else if plan.with(|p| p.amazon)
-            && draft
-                .rows
-                .with(|rows| rows.iter().any(|row| row.account.with(String::is_empty)))
-        {
-            "event_create.select_verified_placeholder"
-        } else {
-            "event_create.check_settings"
+        let Some(field) = need.get() else {
+            return view! {<span>{summary()}</span>}.into_any();
         };
-        t.text(message)
+        let (key, id) = field.field();
+        let jump = move |_| {
+            if field.settings() {
+                settings.set(true)
+            }
+            if matches!(field, Missing::Model | Missing::Budget | Missing::Divided) {
+                divisions.set(true)
+            }
+            if field == Missing::Scoring {
+                scoring.set(true)
+            }
+            let id = id.clone();
+            request_animation_frame(move || {
+                if let Some(root) = browser::window()
+                    .and_then(|w| w.document())
+                    .and_then(|d| d.get_element_by_id(&id))
+                {
+                    root.scroll_into_view();
+                    browser::focus(&root, "input:not(:disabled),button:not(:disabled),a");
+                }
+            });
+        };
+        view! {<button type="button" class="bare" on:click=jump>{t.text(key)}</button>}.into_any()
     };
     view! {
         <Title text=t.at("event_create.title") about=t.at("event_create.description") />
-        <Basics draft=draft />
-        <ProblemSet draft=draft plan=plan />
+        <div id="name"><Basics draft=draft /></div>
+        <div id="problems"><ProblemSet draft=draft plan=plan /></div>
+        <Destinations draft=draft plan=plan choices=choices connect=connect />
         <Conflicts draft=draft plan=plan />
-        {move || (primary(Step::Form{needs_account:connect.get()})==Action::Connect).then(|| view! { <crate::accounts::AccountsPage /> })}
-        <More title=t.at("event_create.more_settings")>
-            <TeamCount draft=draft plan=plan />
-            {move || can_divide().then(|| view! { <Divided draft=draft plan=plan /> })}
-            <Teams draft=draft plan=plan choices=choices />
-            {move || (ctfd_setup && can_use_ctfd()).then(|| view! { <Outside draft=draft plan=plan /> })}
+        <More title=t.at("event_create.more_settings") expanded=settings>
+            <div id="count"><TeamCount draft=draft plan=plan /></div>
+            <div id="divided">{move || can_divide().then(|| view! { <Divided draft=draft plan=plan expanded=divisions /> })}</div>
+            <Teams draft=draft plan=plan />
+            <div id="scoring">{move || (ctfd_setup && can_use_ctfd()).then(|| view! { <Outside draft=draft plan=plan expanded=scoring /> })}</div>
         </More>
         {move || {
             error
@@ -1354,6 +1530,56 @@ mod tests {
     }
 
     #[test]
+    fn one_required_field_for_each_draft() {
+        let account = |id: &str, hosting: bool| {
+            serde_json::from_value::<Account>(json!({"awsAccountId":id,"region":"r","competitorRoleName":"R","hostingAccount":hosting,"verified":true})).unwrap()
+        };
+        let a = account("111111111111", true);
+        let b = account("222222222222", false);
+        assert_eq!(only_account(&[]), None);
+        for one in [&a, &b] {
+            assert_eq!(only_account(std::slice::from_ref(one)), Some(one.key()));
+        }
+        let mut unverified = a.clone();
+        unverified.verified = false;
+        assert_eq!(only_account(&[unverified]), None);
+        let both = [a, b];
+        assert_eq!(only_account(&both), None);
+        screen(|shown| {
+            let draft = Draft::new();
+            let check =
+                |accounts: &[Account]| missing(&draft.input(), &plan(shown.t, draft), accounts);
+            assert_eq!(check(&[]), Some(Missing::Name));
+            draft.name.set("Cup".into());
+            assert_eq!(check(&[]), Some(Missing::Problems));
+            draft.problems.set(vec!["aws".into()]);
+            assert_eq!(check(&[]), Some(Missing::Connect));
+            draft.resize(3);
+            draft.count.set("3".into());
+            for (i, row) in draft.rows.get().iter().enumerate() {
+                assert_eq!(check(&both), Some(Missing::Account(i)));
+                row.account.set(both[i % 2].key());
+            }
+            assert_eq!(check(&both), None);
+            let key = both[1].key();
+            let practice = Some(key.as_str());
+            assert!(!uses_practice(&draft.input(), &both, practice));
+            for row in draft.rows.get() {
+                row.account.set(key.clone());
+            }
+            assert!(uses_practice(&draft.input(), &both, practice));
+            assert!(!uses_practice(&draft.input(), &both, None));
+            assert!(!uses_practice(&draft.input(), &both[..1], practice));
+            draft.rows.get()[0].account.set(both[0].key());
+            assert_eq!(check(&both[1..]), Some(Missing::Account(0)));
+            draft.rows.get()[2].slug.set("team-1".into());
+            assert_eq!(check(&both), Some(Missing::Slug(2)));
+            draft.count.set("".into());
+            assert_eq!(check(&both), Some(Missing::Count));
+        });
+    }
+
+    #[test]
     fn is_ready_when_everything_fits() {
         screen(|shown| {
             let t = shown.t;
@@ -1399,14 +1625,20 @@ mod tests {
             });
             let account: Account = serde_json::from_value(account).expect("an account");
             draft.rows.with(|rows| rows[0].account.set(account.key()));
-            assert!(draft.is_ready(&made));
+            assert_eq!(
+                missing(&draft.input(), &made, std::slice::from_ref(&account)),
+                None
+            );
             let mut accounts = [account.clone()];
             assert!(!draft.is_beside_the_host(&accounts));
             accounts[0].hosting_account = true;
             assert!(draft.is_beside_the_host(&accounts));
             draft.ctfd.set(true);
             // CTFd cannot judge problems of a cloud.
-            assert!(!draft.is_ready(&made));
+            assert_eq!(
+                missing(&draft.input(), &made, &accounts),
+                Some(Missing::Scoring)
+            );
             assert_eq!(
                 draft.body(&made, &[account]),
                 json!({
@@ -1435,7 +1667,7 @@ mod tests {
             assert!(!draft.is_ready(&wrong));
             let page = |plan: Plan| {
                 let plan = Memo::new(move |_| plan.clone());
-                view! { <Outside draft=draft plan=plan /> }.to_html()
+                view! { <Outside draft=draft plan=plan expanded=RwSignal::new(false) /> }.to_html()
             };
             assert!(page(wrong).contains("CTFd では採点できません: Problem race"));
             draft.ctfd.set(false);
@@ -1475,6 +1707,33 @@ mod tests {
             assert_eq!(body["teams"][0]["division"], "ai");
             draft.rows.with(|rows| rows[0].division.set(String::new()));
             assert!(draft.undecided() == 1 && !draft.is_ready(&made));
+        });
+    }
+
+    #[test]
+    fn picking_a_problem_keeps_the_card_and_replaces_only_its_link() {
+        screen(|shown| {
+            let draft = Draft::new();
+            let plan = Memo::new(move |_| plan(shown.t, draft));
+            let card = || {
+                let problem = known().find("race").unwrap().clone();
+                view! {<Card problem=problem draft=draft plan=plan />}.to_html()
+            };
+            let html = card();
+            let heading = html.split("</h3>").next().unwrap();
+            assert!(heading.contains("Problem race") && heading.contains("checkbox"));
+            assert_eq!(html.matches("type=\"checkbox\"").count(), 1);
+            assert!(!html.contains("href=\"/problems/race\""));
+            for text in ["Short.", "A goal.", "web", "詳細を見る"] {
+                assert!(html.contains(text), "{text}");
+            }
+            draft.problems.set(vec!["duel".into()]);
+            let blocked = card();
+            assert!(blocked.contains("disabled"));
+            assert!(blocked.contains("対戦型の Battle は 1 つだけ選べます"));
+            draft.problems.set(vec!["race".into()]);
+            let picked = card();
+            assert!(picked.contains("選択中") && picked.contains("checked"));
         });
     }
 

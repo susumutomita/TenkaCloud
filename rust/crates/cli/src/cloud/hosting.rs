@@ -53,7 +53,7 @@ const BURST: u32 = 1_000;
 /// AWS keeps this many processes of an account for the functions that set none aside.
 const FOR_OTHERS: u64 = 100;
 /// The first organization of a service, unless the operator names it.
-const FIRST: &str = "main";
+pub(super) const FIRST: &str = "main";
 
 fn stack_name(service: &str) -> Result<String> {
     checked_name(service)?;
@@ -287,9 +287,7 @@ pub async fn database(
     options: &Arguments,
     environment: impl Fn(&str) -> Option<String>,
 ) -> Result<Database> {
-    let stack = stack_name(service)?;
-    let own = enter(given(options, "region"), &environment).await?;
-    let found = own.hosted(&stack).await?;
+    let (own, found) = lookup(service, options, &environment).await?;
     match known(service, &own, found.as_ref(), &environment).await? {
         Some(database) => Ok(database),
         None => fail!(
@@ -297,6 +295,46 @@ pub async fn database(
             own.region
         ),
     }
+}
+
+async fn lookup(
+    service: &str,
+    options: &Arguments,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<(OwnAccount, Option<HostedStack>)> {
+    let stack = stack_name(service)?;
+    let own = enter(given(options, "region"), &environment).await?;
+    let found = own.hosted(&stack).await?;
+    Ok((own, found))
+}
+
+/// Resolve the same stack as deploy, without creating a service or a database.
+pub(super) async fn reset_target(
+    service: &str,
+    options: &Arguments,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<(Database, String, bool)> {
+    let (own, found) = lookup(service, options, &environment).await?;
+    let (account, _) = own.caller().await?;
+    let Some(found) = found else {
+        fail!(
+            "No service {service} in {} of AWS account {account}.",
+            own.region
+        );
+    };
+    if let Some(url) = set(&environment, "TURSO_DATABASE_URL")
+        && value(&found.parameters, "DatabaseUrl") != url
+    {
+        fail!("The service does not name the configured database. Check the deployment.");
+    }
+    let Some(database) = known(service, &own, Some(&found), &environment).await? else {
+        fail!("No database for service {service}.");
+    };
+    Ok((
+        database,
+        format!("AWS account {account} in {}", own.region),
+        output(&found, "RequireIdentity") == "yes",
+    ))
 }
 
 /// What so many people may cost in half a day, in US dollars, unless the operator says it. That is
