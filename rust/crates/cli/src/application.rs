@@ -13,7 +13,7 @@ use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::engine::RuntimeEngine;
 use tenkacloud_core::error::Result;
 use tenkacloud_core::fail;
-use tenkacloud_core::model::{Job, Problem, Runtime};
+use tenkacloud_core::model::{Job, LeftOut, Problem, Runtime};
 use tenkacloud_core::platform::Platform;
 use tenkacloud_core::ports::gateway_offset;
 use tenkacloud_core::store::HostStore;
@@ -26,14 +26,13 @@ use tenkacloud_network::{NetworkGuard, VpnIngress, load_vpn_plan};
 use crate::assets::{self, Assets};
 use crate::bundled::{self, Simulator};
 use crate::catalogs::Catalogs;
-use crate::local::{KeyDisplay, Lifecycle, manage};
+use crate::local::{self, KeyDisplay, Lifecycle, manage};
 use crate::options::{Options, SimulatorChoice, assert_listener_ports};
 use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 use crate::server::{self, HostParts, LocalHost, Runtimes, ServerSettings};
 use crate::simulator;
-
-const NO_PUBLIC_DOCKER: &str = "Docker Compose problems are not offered in public mode.";
+use crate::startup::{self, Access, Containers, Details, Link, OwnSimulator, Started};
 
 /// What the executable brings, and where this user's state lives.
 pub struct Installation {
@@ -49,6 +48,12 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
             "This executable was compiled without the web interfaces. Build it with `make tenkacloud`, or use a release."
         );
     };
+    let usual = installation.home.join("host");
+    let named_data = (options.data_directory != usual).then_some(&*options.data_directory);
+    if let Some(running) = local::running(&options.data_directory).await? {
+        let organizer = running.organizer.as_deref();
+        fail!("{}", startup::already_running(organizer, named_data));
+    }
     let connections = match &options.simulator {
         SimulatorChoice::Connections(path) => load_connections(path)?,
         SimulatorChoice::Connection(settings) => vec![settings.clone()],
@@ -59,6 +64,7 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
     connections
         .iter()
         .try_for_each(SimulatorSettings::preflight)?;
+    say("Starting TenkaCloud...");
     let named = options.catalog.as_deref();
     let catalogs = Catalogs::select(&installation.home, assets.catalog, named)?;
     let updates = options.public.is_none()
@@ -88,6 +94,7 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
             assets,
             catalogs: &catalogs,
             lifecycle,
+            named_data,
             updates,
             platform: Rc::new(LocalPlatform),
         };
@@ -102,6 +109,8 @@ struct Application<'a> {
     assets: &'a Assets,
     catalogs: &'a Catalogs,
     lifecycle: &'a Lifecycle,
+    /// The data directory, if it is not the usual one.
+    named_data: Option<&'a Path>,
     updates: bool,
     platform: Rc<dyn Platform>,
 }
@@ -262,16 +271,13 @@ impl Application<'_> {
         if stop.requested() {
             return Ok(());
         }
-        say("Starting the host server...");
         let simulators = self.simulators(connections, guests).await?;
         if stop.requested() {
             return Ok(());
         }
         let options = self.options;
         let docker = Docker::find(options).await?;
-        if let Some(reason) = docker.unavailable {
-            warn(reason);
-        }
+        let containers = docker.containers;
         let (hostname, participant_port) = match &docker.vpn {
             Some(vpn) => vpn_listener(options, vpn)?,
             None => (options.hostname.clone(), options.participant_port),
@@ -308,7 +314,7 @@ impl Application<'_> {
         if self.updates {
             host.check_update(crate::command::RELEASE, self.lifecycle.directory());
         }
-        let served = self.serve(&host, connections, stop).await;
+        let served = self.serve(&host, connections, containers, stop).await;
         let stopped = host.stop(true).await;
         served.and(stopped)
     }
@@ -348,10 +354,10 @@ impl Application<'_> {
         let editions = &catalogs.editions;
         let teams = Rc::clone(store);
         let mut warnings: Vec<String> = Vec::new();
-        if self.options.public.is_some() {
-            warnings.push("docker_public".into());
-        } else if docker.unavailable.is_some() {
-            warnings.push("docker_unreachable".into());
+        match docker.containers {
+            Containers::NotOffered => warnings.push("docker_public".into()),
+            Containers::Unreachable => warnings.push("docker_unreachable".into()),
+            Containers::Ready => {}
         }
         let without = Features::default();
         let features = simulators.map_or(&without, CloudHosting::features);
@@ -361,7 +367,7 @@ impl Application<'_> {
         };
         let mut left_out = offer.left_out;
         keep_playable(&mut offer.problems, &mut left_out);
-        if self.plan.is_some() && assets::rust_simulator().is_some() {
+        if self.options.details && self.plan.is_some() && assets::rust_simulator().is_some() {
             for owner in [Backend::Rust, Backend::Go] {
                 let mut problems = Vec::new();
                 for problem in &offer.problems {
@@ -388,12 +394,8 @@ impl Application<'_> {
         };
         let (battles, not_offered) = coordination_catalog(editions)?;
         left_out.extend(not_offered);
-        let offers_docker = docker.offered(self.options);
-        let local = self.options.hostname == "127.0.0.1"
-            && self.options.public.is_none()
-            && self.options.console_appliance.is_none()
-            && self.options.vpn_peer_path.is_none();
-        let problems = if offers_docker || local {
+        let offers_docker = docker.containers == Containers::Ready;
+        let problems = if offers_docker || self.options.only_this_computer() {
             let (problems, rejected) = docker_offer(editions)?;
             for issue in rejected {
                 let unavailable = issue.unavailable();
@@ -403,14 +405,12 @@ impl Application<'_> {
             if offers_docker {
                 problems
             } else {
-                left_out.extend(problems.into_iter().map(|problem| {
-                    tenkacloud_core::model::LeftOut {
-                        problem_id: problem.problem_id,
-                        name: Some(problem.name),
-                        english_name: None,
-                        lacks: "docker".into(),
-                        reason: "Docker is not available on this computer.".into(),
-                    }
+                left_out.extend(problems.into_iter().map(|problem| LeftOut {
+                    problem_id: problem.problem_id,
+                    name: Some(problem.name),
+                    english_name: None,
+                    lacks: "docker".into(),
+                    reason: "Docker is not available on this computer.".into(),
                 }));
                 Vec::new()
             }
@@ -496,13 +496,16 @@ impl Application<'_> {
         &self,
         host: &Rc<LocalHost>,
         connections: &[SimulatorSettings],
+        containers: Containers,
         stop: &Stop,
     ) -> Result<()> {
+        let Some(domain) = host.domain() else {
+            return Ok(());
+        };
         if matches!(
             self.options.simulator,
             SimulatorChoice::Managed { .. } | SimulatorChoice::WithMachines { .. }
         ) && !connections.is_empty()
-            && let Some(domain) = host.domain()
             && let Err(error) = domain.prepare_owned_simulator().await
         {
             warn(format_args!(
@@ -529,163 +532,130 @@ impl Application<'_> {
                 "WARNING: --unsafe-docker-lan gives Docker exercises no network isolation. Each team's exercises can reach other teams' exercises, this host and the LAN. Use it only with participants you trust.",
             );
         }
-        say(format_args!(
-            "TenkaCloud {} is running.",
-            crate::command::RELEASE
-        ));
-        // Public hosts recover keys only through a separate private terminal.
-        if self.options.public.is_none() {
-            display_organizer_key(host, options)?;
-        } else {
-            say(format_args!(
-                "Organizer      {}\nParticipants   {}",
-                host.admin_origin, host.participant_origin
-            ));
+        if options.details {
+            say(startup::details(&self.details(host, connections)));
         }
-        say("Your own problem: tenkacloud pack init my-problems\nStop: Ctrl+C\n\nDetails");
-        self.announce(host, connections);
+        let waits = |left: &LeftOut| left.lacks == "machine";
+        let started = Started {
+            release: crate::command::RELEASE,
+            ready: domain.engine.catalog().len(),
+            containers,
+            machines_missing: domain.engine.left_out().iter().any(waits),
+            organizer: &host.admin_origin,
+            participants: (!options.only_this_computer()).then_some(&*host.participant_origin),
+            access: Access::Public,
+            data: self.named_data,
+        };
+        self.greet(host, started).await?;
         stop.wait().await;
         say("Closing listeners; waiting for in-flight environment operations to finish.");
         Ok(())
     }
 
-    fn announce(&self, host: &LocalHost, connections: &[SimulatorSettings]) {
+    /// Acquires the private terminal before rotating an existing key. A headless start keeps the
+    /// current key and sends no secret to captured logs.
+    async fn greet(&self, host: &LocalHost, started: Started<'_>) -> Result<()> {
+        // Public hosts recover keys only through a separate private terminal.
+        if self.options.public.is_some() {
+            say(startup::message(&started));
+            return Ok(());
+        }
+        let Ok(mut display) = KeyDisplay::open("tenkacloud reset".to_owned()) else {
+            let fresh = host.organizer_key.is_some();
+            let access = Access::Redirected { fresh };
+            say(startup::message(&Started { access, ..started }));
+            return Ok(());
+        };
+        let key = match &host.organizer_key {
+            Some(key) => key.clone(),
+            None => host.rotate_organizer_key()?,
+        };
+        let remote = std::env::var_os("SSH_CONNECTION").is_some()
+            || std::env::var_os("CODESPACES").is_some();
+        let url = match self.options.startup_link(&host.admin_origin, remote) {
+            true => Some(format!(
+                "{}/#open={}",
+                host.admin_origin,
+                host.startup_code()?
+            )),
+            false => None,
+        };
+        let link = match &url {
+            None => Link::Unusable,
+            Some(url) if !self.options.no_browser && opens_browser(url).await => Link::Opened(url),
+            Some(url) => Link::NotOpened(url),
+        };
+        let access = Access::Terminal { key: &key, link };
+        let message = startup::message(&Started { access, ..started });
+        display.write(&format!("{message}\n"))
+    }
+
+    fn details<'b>(&self, host: &'b LocalHost, connections: &[SimulatorSettings]) -> Details<'b> {
         let options = self.options;
-        let (admin, participant) = (&host.admin_origin, &host.participant_origin);
-        let state = host.database_path.display();
+        let dual = self.plan.is_some() && assets::rust_simulator().is_some();
         let owners = match (&self.plan, &options.simulator) {
             (Some(plan), _) => &plan.owners[..],
             (None, SimulatorChoice::Managed { .. }) => &[Backend::Go],
             _ => &[],
         };
-        let dual = self.plan.is_some() && assets::rust_simulator().is_some();
-        if let ([simulator], false) = (
-            connections,
-            dual || matches!(options.simulator, SimulatorChoice::Connections(_)),
-        ) {
-            say(format_args!(
-                "AWS Simulator: {} ({}), which never reaches AWS.",
-                simulator.endpoint, simulator.region
-            ));
-        }
-        if dual {
-            say("This executable includes the Rust Simulator.");
-        }
-        for (owner, simulator) in owners.iter().zip(connections) {
-            let token = self.lifecycle.directory().join(owner.directory());
-            let token = token.join(bundled::TOKEN);
-            let name = match (&options.simulator, assets::simulator()) {
-                _ if dual => format!(
-                    "{} Simulator: {} ({}), which never reaches AWS.",
-                    owner.name(),
-                    simulator.endpoint,
-                    simulator.region
-                ),
+        let own = |owner: &Backend| OwnSimulator {
+            edition: match (&options.simulator, owner) {
                 (
                     SimulatorChoice::Managed {
                         binary: Some(binary),
                         ..
                     },
                     _,
-                ) => format!("It is TenkaCloudSimulator of {}.", binary.display()),
-                (_, release) => format!(
-                    "It is TenkaCloudSimulator {}.",
-                    release.map_or("", |release| release.version)
+                ) => format!("TenkaCloudSimulator of {}", binary.display()),
+                (_, Backend::Rust) => "the Rust TenkaCloudSimulator".to_owned(),
+                (_, Backend::Go) => format!(
+                    "TenkaCloudSimulator {}",
+                    assets::simulator().map_or("", |release| release.version)
                 ),
-            };
-            say(format_args!(
-                "{name} You see all of it at /_simulator/console/ there, with the token in {}. Give that token to nobody else.",
-                token.display()
-            ));
-        }
-        if owners.contains(&Backend::Go) && self.battle_bundle().is_none() {
-            say(
-                "There are no virtual machines, so exercises with a server, such as Hello World Battle, cannot be chosen. How to prepare them once: https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#problems-with-a-server",
-            );
-        }
-        if let Some(web) = &host.web_upstream {
-            say(format_args!(
-                "\nHost console: {admin}\nParticipant portal: {participant}\nWeb broker upstream: {web}\nState: {state}\n"
-            ));
-        } else {
-            let apis = format!(
-                "\nHost console: {admin}\nHost API: {admin}/api-docs\nParticipant API: {participant}/api-docs\nParticipant portal: {participant}"
-            );
-            if options.public.is_some() {
-                say(format_args!(
-                    "{apis}\nOrganizer key: run tenkacloud reset in a private interactive terminal to obtain a key; existing organizer sessions are revoked.\nState: {state}\n{NO_PUBLIC_DOCKER}\n"
-                ));
-            } else {
-                say(format_args!(
-                    "{apis}\nExercise gateways: http://{}:{} (active local environments only)\nOrganizer key: each start in an interactive terminal shows a new key. Use tenkacloud reset to rotate it while running.\nState: {state}\n",
-                    options.hostname, options.gateway_ports
-                ));
-            }
-        }
-    }
-}
-
-/// Acquires the private terminal before rotating an existing key. A headless start keeps the
-/// current key and sends no secret to captured logs.
-fn display_organizer_key(host: &LocalHost, options: &Options) -> Result<()> {
-    let Ok(mut display) = KeyDisplay::open("tenkacloud reset".to_owned()) else {
-        say(format_args!(
-            "Organizer      {}\nParticipants   {}",
-            host.admin_origin, host.participant_origin
-        ));
-        let state = match host.organizer_key {
-            Some(_) => "initialized",
-            None => "retained",
+            },
+            token: (self.lifecycle.directory())
+                .join(owner.directory())
+                .join(bundled::TOKEN),
         };
-        say(format_args!(
-            "Organizer key {state}. Run tenkacloud reset in an interactive terminal to obtain a new key; secrets are not shown in logs."
-        ));
-        return Ok(());
-    };
-    let key = match &host.organizer_key {
-        Some(key) => key.clone(),
-        None => host.rotate_organizer_key()?,
-    };
-    let remote =
-        std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("CODESPACES").is_some();
-    let local = options.startup_link(&host.admin_origin, remote);
-    let link = if local {
-        Some(format!(
-            "{}/#open={}",
-            host.admin_origin,
-            host.startup_code()?
-        ))
-    } else {
-        None
-    };
-    let organizer = link.as_ref().map_or_else(
-        || host.admin_origin.clone(),
-        |url| format!("{url} (signs in once within 10 minutes)"),
-    );
-    let entry = if local {
-        "Play / Host an event"
-    } else {
-        "Organizer"
-    };
-    display.write(&format!(
-        "{entry}      {organizer}\nParticipants   {}\n",
-        host.participant_origin
-    ))?;
-    display.show(&key)?;
-    if !options.no_browser
-        && let Some(url) = link
-    {
-        open_browser(url);
+        let simulators = connections.iter().enumerate().map(|(index, settings)| {
+            let owner = owners.get(index);
+            startup::Simulator {
+                name: match owner {
+                    Some(owner) if dual => owner.name(),
+                    _ => "AWS",
+                },
+                endpoint: settings.endpoint.clone(),
+                region: settings.region.clone(),
+                own: owner.map(own),
+            }
+        });
+        Details {
+            simulators: simulators.collect(),
+            dual,
+            organizer: &host.admin_origin,
+            participants: &host.participant_origin,
+            web: host.web_upstream.as_deref(),
+            gateways: (options.public.is_none())
+                .then(|| format!("http://{}:{}", options.hostname, options.gateway_ports)),
+            state: &host.database_path,
+        }
     }
-    Ok(())
 }
 
-fn open_browser(url: String) {
-    let _ = std::thread::Builder::new().spawn(move || {
-        if !launch_browser(&url) {
-            warn("Open the private link above to sign in.");
-        }
+/// Whether a browser took the page. One that is still starting after a second counts.
+async fn opens_browser(url: &str) -> bool {
+    let (tell, told) = tokio::sync::oneshot::channel();
+    let url = url.to_owned();
+    // A thread, because some launchers stay until the browser closes, and a stopping host must not
+    // wait for that.
+    let started = std::thread::Builder::new().spawn(move || {
+        let _ = tell.send(launch_browser(&url));
     });
+    let patience = std::time::Duration::from_secs(1);
+    started.is_ok()
+        && tokio::time::timeout(patience, told)
+            .await
+            .map_or(true, |opened| opened.unwrap_or(false))
 }
 
 /// Helpers sometimes echo their arguments. Never forward their output.
@@ -710,8 +680,7 @@ struct Docker {
     cli: DockerCli,
     guard: Rc<NetworkGuard>,
     vpn: Option<VpnIngress>,
-    /// Why no container exercise can be offered.
-    unavailable: Option<&'static str>,
+    containers: Containers,
 }
 
 impl Docker {
@@ -723,20 +692,17 @@ impl Docker {
         });
         let cli = DockerCli::native();
         // A public host cannot reach the loopback that Docker publishes on, so it never asks.
-        let unavailable = match options.public {
-            Some(_) => None,
-            None => cli.unavailable_reason().await,
+        let containers = match options.public {
+            Some(_) => Containers::NotOffered,
+            None if cli.available().await => Containers::Ready,
+            None => Containers::Unreachable,
         };
         Ok(Self {
             vpn: vpn.transpose()?,
             cli,
             guard,
-            unavailable,
+            containers,
         })
-    }
-
-    fn offered(&self, options: &Options) -> bool {
-        options.public.is_none() && self.unavailable.is_none()
     }
 
     /// Listener exposure requires isolation unless `--unsafe-docker-lan` opts out; it never
