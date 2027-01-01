@@ -113,6 +113,16 @@ impl Session {
         path: &'static str,
         deadline: Duration,
     ) -> Result<(u16, Value)> {
+        self.send(data, path, None, deadline).await
+    }
+
+    async fn send(
+        &self,
+        data: &str,
+        path: &'static str,
+        body: Option<Vec<u8>>,
+        deadline: Duration,
+    ) -> Result<(u16, Value)> {
         let header = |value: &str| {
             HeaderValue::from_str(value).map_err(|error| Fault::internal(error.to_string()))
         };
@@ -126,7 +136,7 @@ impl Session {
             Method::POST,
             Uri::from_static(path),
             headers,
-            None,
+            body,
             deadline,
         )
         .await?;
@@ -316,7 +326,41 @@ pub async fn while_stopped<T>(
 /// How a managed host ended: `None` is a clean stop.
 type Outcome = Option<String>;
 
+pub(crate) async fn reload_catalog(directory: &Path, finding: Option<String>) -> Result<bool> {
+    let Some((data, name)) = existing(directory)? else {
+        return Ok(false);
+    };
+    let Some(session) = Session::read(&data.join(SESSION_FILE))?.filter(Session::alive) else {
+        return Ok(false);
+    };
+    if session.protocol.is_none() {
+        return Ok(false);
+    }
+    let (status, answer) = session
+        .send(
+            &name,
+            "/reload-catalog",
+            finding.map(String::into_bytes),
+            Duration::from_secs(60),
+        )
+        .await?;
+    if !session.owns(&name, &answer) {
+        fail!("Could not confirm the catalog change. Check the local host.");
+    }
+    match status {
+        200 => Ok(true),
+        409 => Ok(false),
+        _ => fail!(
+            "Registration saved. The running host kept the previous catalog. {}",
+            answer["error"].as_str().unwrap_or_default()
+        ),
+    }
+}
+
+type Reload = Box<dyn Fn(String) -> Result<()>>;
+
 struct Control {
+    reload: RefCell<Option<Reload>>,
     token: String,
     session_id: String,
     directory: String,
@@ -327,9 +371,12 @@ struct Control {
 }
 
 impl Control {
-    async fn answer(&self, request: Request) -> Reply {
+    async fn answer(&self, mut request: Request) -> Reply {
         let credential = format!("Bearer {}", self.token);
-        let known = matches!(request.target.as_str(), "/down" | "/reset-organizer-key");
+        let known = matches!(
+            request.target.as_str(),
+            "/down" | "/reset-organizer-key" | "/reload-catalog"
+        );
         let authorized = request
             .header(AUTHORIZATION)
             .is_some_and(|given| same_secret(given, &credential));
@@ -339,6 +386,23 @@ impl Control {
         let own = json!({ "sessionId": self.session_id, "directory": self.directory });
         if request.header(DIRECTORY) != Some(&encode_uri_component(&self.directory)) {
             return json_reply(409, &own);
+        }
+        if request.target == "/reload-catalog" {
+            let Ok(message) = request.text(64 * 1024).await else {
+                return json_reply(413, &own);
+            };
+            let reload = self.reload.borrow();
+            let Some(reload) = reload.as_ref().filter(|_| !self.stop.requested()) else {
+                return json_reply(409, &own);
+            };
+            return match reload(message) {
+                Ok(()) => json_reply(200, &own),
+                Err(error) => {
+                    let mut response = own;
+                    response["error"] = error.to_string().into();
+                    json_reply(422, &response)
+                }
+            };
         }
         if request.target == "/reset-organizer-key" {
             return self.rotated(own);
@@ -385,6 +449,10 @@ pub struct Lifecycle {
 }
 
 impl Lifecycle {
+    pub fn on_reload(&self, action: impl Fn(String) -> Result<()> + 'static) {
+        self.control.reload.replace(Some(Box::new(action)));
+    }
+
     /// Requested by the organizer's terminal, a signal or another terminal.
     pub fn stop(&self) -> &Stop {
         &self.control.stop
@@ -451,6 +519,7 @@ pub async fn manage(
         bound.map_err(|error| Fault::internal(format!("No local control address: {error}")))?;
     let (stopping, stop) = Stop::channel();
     let control = Rc::new(Control {
+        reload: RefCell::default(),
         token: random_token(&LocalPlatform),
         session_id: random_token(&LocalPlatform),
         directory: name,

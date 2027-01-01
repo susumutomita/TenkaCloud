@@ -31,8 +31,13 @@ fn assign(verified: &BTreeMap<String, String>, id: &str, digest: &str) -> Backen
 
 impl Plan {
     pub fn new(data: &Path, editions: &[Snapshot], dual: bool) -> Result<Self> {
+        Self::saved(data)?.assign_catalog(editions, dual)
+    }
+
+    /// Reread the current problem digests without reopening a running host's database.
+    pub fn assign_catalog(self, editions: &[Snapshot], dual: bool) -> Result<Self> {
         let verified: BTreeMap<String, String> = serde_json::from_str(VERIFIED)?;
-        let mut plan = Self::saved(data)?;
+        let mut plan = self;
         for directory in stack_directories(editions)? {
             let id = directory
                 .file_name()

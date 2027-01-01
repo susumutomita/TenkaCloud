@@ -253,6 +253,9 @@ fn Inside() -> impl IntoView {
     let offers = Offers::provide(console);
     if config.local_play && !config.in_page {
         crate::solo::PlayConnection::provide(console);
+        Effect::new(move |_| {
+            browser::every(5_000, move || offers.poll());
+        });
     }
     Effect::new(move || offers.load());
     // A new number builds the screen anew, which asks for everything again.

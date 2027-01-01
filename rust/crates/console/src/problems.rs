@@ -28,6 +28,9 @@ pub fn category_badge(problem: &Problem) -> impl IntoView + use<> {
 
 pub fn challenge(t: T, problem: &Problem) -> Challenge {
     let mut badges = Vec::new();
+    if problem.registered {
+        badges.push((Tone::Good, t.text("problems.registered")));
+    }
     if problem.category() == "Battle" {
         badges.push((Tone::Bad, "Battle".into()));
     }
@@ -229,6 +232,7 @@ pub fn WithCatalog<V: IntoView + 'static>(
     view! {
         {error}
         {warnings}
+        <RegistrationErrors/>
         {move || {
             if known.get() {
                 offers.catalog.with(|catalog| catalog.as_ref().map(show)).into_any()
@@ -241,7 +245,28 @@ pub fn WithCatalog<V: IntoView + 'static>(
     }
 }
 
-/// Which problems of the catalog are missing from the list, for whoever looks for one of them.
+/// Show local pack diagnostics and let the organizer copy repair instructions.
+#[component]
+pub fn RegistrationErrors() -> impl IntoView {
+    let offers = use_offers();
+    let t = use_t();
+    move || {
+        offers.catalog.with(|known| {
+            known
+                .iter()
+                .flat_map(|catalog| catalog.registration_errors.clone())
+                .map(move |error| {
+                    let prompt = format!("{}\n\n{}", t.text("problems.repair_prompt"), error);
+                    view! {<Notice tone=Tone::Bad title=t.at("problems.registration_error")>
+                        <div style="overflow-wrap:anywhere;white-space:pre-wrap">{error}</div>
+                        <tenkacloud_ui::parts::Copy text=prompt label=t.at("problems.repair")/>
+                    </Notice>}
+                })
+                .collect_view()
+        })
+    }
+}
+
 #[component]
 pub fn LeftOut() -> impl IntoView {
     let t = use_t();

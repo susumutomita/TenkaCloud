@@ -205,3 +205,18 @@ fn inspect_offers(
     }
     Ok(findings)
 }
+
+/// A catalog change also replaces the index of browser files. The replacement
+/// includes all retained snapshots, so ongoing events keep their assets.
+pub(crate) struct LiveFiles(pub std::cell::RefCell<Rc<dyn WebFiles>>);
+impl WebFiles for LiveFiles {
+    fn names(&self) -> Vec<String> {
+        self.0.borrow().names()
+    }
+    fn read(&self, path: &str) -> Option<Cow<'static, [u8]>> {
+        self.0.borrow().read(path)
+    }
+    fn packed(&self, path: &str) -> Option<&'static [u8]> {
+        self.0.borrow().packed(path)
+    }
+}

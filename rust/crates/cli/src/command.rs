@@ -83,7 +83,7 @@ fn more_descriptors(limit: Rlimit) -> Option<Rlimit> {
     })
 }
 
-pub fn host_locally(work: impl Future<Output = Result<()>>) -> Result<()> {
+pub fn host_locally<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
     let runtime = Builder::new_current_thread().enable_all().build();
     let runtime =
         runtime.map_err(|error| Fault::internal(format!("Cannot start the host: {error}")))?;
@@ -154,22 +154,13 @@ fn run(arguments: &[String]) -> Result<()> {
         "mcp" => return mcp::run(rest, environment),
         "start" => {
             let home = home()?;
-            let mut options = Options::parse(rest, &home, &environment)?;
+            let options = Options::parse(rest, &home, &environment)?;
             if options.help {
                 say(HELP);
                 return Ok(());
             }
             allow_many_connections();
             let assets = Assets::embedded();
-            if let Some(embedded) = &assets
-                && options.public.is_none()
-                && options.console_appliance.is_none()
-                && options.hostname == "127.0.0.1"
-                && options.vpn_peer_path.is_none()
-                && !options.competition_network
-            {
-                pack::registered(&home, embedded.catalog, &mut options.catalog)?;
-            }
             return host_locally(application::start(&options, &Installation { home, assets }));
         }
         "down" | "reset" => {

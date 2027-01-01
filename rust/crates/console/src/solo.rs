@@ -631,6 +631,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
     view! { <section class="stack play-list">
         <div hidden=move ||detail.with_value(Option::is_some)||pending.get().is_some() class="play-search"><h1>{t.at("solo.pick")}</h1>
         <PlayFilters search=search /></div>
+        <crate::problems::RegistrationErrors/>
         {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
         {move || if pending.get().is_some() {
             view!{<article class="card stack play-hero"><h2>{t.at("solo.preparing")}</h2><Loading /><p>{move ||t.text(if slow.get() {"solo.long"}else{"solo.automatic"})}</p>
@@ -716,6 +717,39 @@ mod tests {
                 !unavailable(&known, search, None)
                     .to_html()
                     .contains("<article")
+            );
+        });
+    }
+
+    #[test]
+    fn registered_challenges_use_the_same_cards_and_keep_the_active_one_first() {
+        screen(|shown| {
+            let offers = Offers::provide(shown.console);
+            let mut known = catalog(vec![
+                problem("hello-world", json!({})),
+                problem("mine", json!({"registered":true})),
+            ]);
+            known
+                .registration_errors
+                .push("metadata.json: missing title".into());
+            offers.catalog.set(Some(known.clone()));
+            let page = view! {<Play/>}.to_html();
+            assert_eq!(page.matches("<article").count(), 2);
+            assert!(page.find("Problem mine").unwrap() < page.find("Problem hello-world").unwrap());
+            assert!(page.contains("自分の問題"));
+            assert!(page.contains("metadata.json: missing title"));
+            let search = play_search();
+            assert_eq!(
+                known.play_list(
+                    shown.t,
+                    search,
+                    Some("hello-world"),
+                    None,
+                    |_| true,
+                    |_| false
+                )[0]
+                .id,
+                "hello-world"
             );
         });
     }

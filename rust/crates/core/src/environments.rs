@@ -208,7 +208,7 @@ impl HostingDomain {
                 "--gateway-ports {range} overlaps listener port {listener}. Choose a separate range."
             );
         }
-        for problem in self.engine.catalog().iter() {
+        for problem in self.offered_problems().iter() {
             for slot in 1..=MAX_JOBS as i64 {
                 let offset = slot * SLOT_STRIDE;
                 let ports = self.engine.host_ports(&problem.definition, offset, None)?;

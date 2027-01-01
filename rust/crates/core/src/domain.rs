@@ -106,6 +106,7 @@ pub(crate) struct NetworkRequest {
 }
 
 pub struct HostingDomain {
+    pub(crate) local_catalog: RefCell<Option<LocalCatalog>>,
     pub store: Rc<HostStore>,
     pub engine: Rc<dyn RuntimeEngine>,
     pub platform: Rc<dyn Platform>,
@@ -187,6 +188,7 @@ impl HostingDomain {
         Ok(Rc::new_cyclic(|this| Self {
             store,
             engine,
+            local_catalog: RefCell::default(),
             platform,
             settings,
             public_probe,
@@ -460,5 +462,45 @@ impl HostingDomain {
                 )),
             },
         }
+    }
+}
+
+/// The local host publishes a complete selection for future events. Existing
+/// events continue to carry their own definitions and runtime assignments.
+#[derive(Default)]
+pub struct LocalCatalog {
+    pub items: Rc<Vec<crate::model::Problem>>,
+    pub omitted: Vec<crate::model::LeftOut>,
+    pub details: HashMap<String, Value>,
+    pub personal: HashSet<String>,
+    pub findings: Vec<String>,
+}
+
+impl HostingDomain {
+    pub(crate) fn offered_problems(&self) -> Rc<Vec<crate::model::Problem>> {
+        self.local_catalog
+            .borrow()
+            .as_ref()
+            .map_or_else(|| self.engine.catalog(), |local| Rc::clone(&local.items))
+    }
+
+    /// A rejected registration does not replace the last good definitions.
+    pub fn registration_failed(&self, message: String) {
+        if let Some(catalog) = self.local_catalog.borrow_mut().as_mut() {
+            catalog.findings = vec![message];
+        }
+    }
+
+    pub fn publish_catalog(&self, next: LocalCatalog) -> Result<()> {
+        let mut seen = HashSet::new();
+        if next
+            .items
+            .iter()
+            .any(|problem| !seen.insert(&problem.problem_id))
+        {
+            crate::fail!("Duplicate problem catalog identity.");
+        }
+        self.local_catalog.replace(Some(next));
+        Ok(())
     }
 }

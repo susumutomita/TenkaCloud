@@ -290,8 +290,10 @@ impl HostingDomain {
     }
 
     fn host_catalog(&self) -> Result<Value> {
+        let local = self.local_catalog.borrow();
+        let registered = |id: &str| local.as_ref().is_some_and(|c| c.personal.contains(id));
         let mut items = Vec::new();
-        for problem in self.engine.catalog().iter() {
+        for problem in self.offered_problems().iter() {
             let mut item = catalog_card(
                 &problem.problem_id,
                 &problem.name,
@@ -306,20 +308,32 @@ impl HostingDomain {
             if self.supports_ctfd(problem)? {
                 item.insert("supportsCtfd".into(), true.into());
             }
+            if registered(&problem.problem_id) {
+                item.insert("registered".into(), true.into());
+            }
             items.push(Value::Object(item));
         }
         let mut omitted = Vec::new();
-        for entry in self.engine.left_out() {
+        let unavailable = local
+            .as_ref()
+            .map_or_else(|| self.engine.left_out(), |c| c.omitted.clone());
+        for entry in unavailable {
             let mut row = json!(entry);
             if self.settings.local_play
-                && let Some(details) = self.engine.omitted_details(&entry.problem_id)
+                && let Some(details) = match local.as_ref() {
+                    Some(c) => c.details.get(&entry.problem_id),
+                    None => self.engine.omitted_details(&entry.problem_id),
+                }
             {
                 row["details"] = details.clone();
+                if registered(&entry.problem_id) {
+                    row["details"]["registered"] = true.into();
+                }
             }
             omitted.push(row);
         }
         let demand = self.engine.supports_on_demand();
-        Ok(json!({
+        let mut response = json!({
             "warnings": self.engine.catalog_warnings(),
             "leftOut": omitted,
             "limits": {
@@ -327,7 +341,11 @@ impl HostingDomain {
                 "maxEventJobs": if demand { MAX_EVENT_JOBS } else { MAX_JOBS },
             },
             "items": items,
-        }))
+        });
+        if let Some(local) = local.as_ref().filter(|c| !c.findings.is_empty()) {
+            response["registrationErrors"] = json!(local.findings);
+        }
+        Ok(response)
     }
 }
 
@@ -749,7 +767,7 @@ impl HostingDomain {
     }
 
     fn selected_problems(&self, body: &Map<String, Value>) -> Result<Vec<Problem>> {
-        let catalog = self.engine.catalog();
+        let catalog = self.offered_problems();
         let requested = body.get("problems").and_then(Value::as_array);
         let max = MAX_JOBS.max(catalog.len());
         let Some(requested) = requested.filter(|all| (1..=max).contains(&all.len())) else {
@@ -900,7 +918,7 @@ impl HostingDomain {
             bail!(400, "Choose one challenge.");
         }
         let problem_id = text(body.get("problemId"), "problemId", 120)?;
-        let catalog = self.engine.catalog();
+        let catalog = self.offered_problems();
         let Some(problem) = catalog.iter().find(|p| p.problem_id == problem_id) else {
             bail!(422, "This challenge is not offered on this computer.");
         };

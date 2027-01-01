@@ -100,29 +100,47 @@ fn append(store: &CatalogStore, path: &Path) -> Result<Vec<String>> {
 }
 
 /// Skip only the unreadable additions. Never fall back from an explicit catalog.
-pub(crate) fn registered(home: &Path, own: Catalog, named: &mut Option<PathBuf>) -> Result<()> {
+pub(crate) fn registered(
+    home: &Path,
+    own: Catalog,
+    named: &mut Option<PathBuf>,
+) -> Result<tenkacloud_core::domain::LocalCatalog> {
+    let mut local = tenkacloud_core::domain::LocalCatalog::default();
     let file = match Registry::read(home) {
         Ok(file) => file,
         Err(error) => {
-            warn(error);
-            return Ok(());
+            warn(&error);
+            local.findings.push(error.to_string());
+            return Ok(local);
         }
     };
     if file.sources.is_empty() {
-        return Ok(());
+        return Ok(local);
     }
     if named.is_some() {
         say("Using --catalog. Registered folders are not included.");
-        return Ok(());
+        return Ok(local);
     }
     let store = CatalogStore::at(&home.join("catalog-store"))?;
     standard(&store, own)?;
     for folder in file.sources {
-        if let Err(error) = append(&store, &folder.path) {
-            warn(format_args!("Skipping {}. {error}", folder.path.display()));
+        match append(&store, &folder.path) {
+            Ok(ids) => local.personal.extend(ids),
+            Err(error) => {
+                let message = format!("{}: {error}", folder.path.display());
+                warn(&message);
+                local.findings.push(message);
+            }
         }
     }
     *named = Some(store.directory().to_owned());
+    Ok(local)
+}
+
+fn refresh(home: &Path) -> Result<()> {
+    if crate::command::host_locally(crate::local::reload_catalog(&home.join("host"), None))? {
+        say("The running host has the updated catalog.");
+    }
     Ok(())
 }
 
@@ -148,10 +166,8 @@ pub(super) fn change(args: &[String]) -> Result<()> {
                     fail!("Not registered: {}", path.display());
                 }
                 file.save(&home)?;
-                say(format_args!(
-                    "Removed {}. Restart the host to apply.",
-                    path.display()
-                ));
+                say(format_args!("Removed {}.", path.display()));
+                refresh(&home)?;
                 return Ok(());
             }
             Some(path)
@@ -199,16 +215,26 @@ pub(super) fn change(args: &[String]) -> Result<()> {
     }
     if let Some(path) = candidate {
         say(format_args!("Source {index}: folder {}", path.display()));
-        let ids = append(&store, &path)?;
+        let ids = match append(&store, &path) {
+            Ok(ids) => ids,
+            Err(error) => {
+                let message = format!("{}: {error}", path.display());
+                if let Err(report) = crate::command::host_locally(crate::local::reload_catalog(
+                    &home.join("host"),
+                    Some(message),
+                )) {
+                    warn(report);
+                }
+                return Err(error);
+            }
+        };
         file.sources.push(Folder { path });
         file.save(&home)?;
-        say(format_args!(
-            "Registered {} problems. Restart the host to apply.",
-            ids.len()
-        ));
+        say(format_args!("Registered {} problems.", ids.len()));
         for id in ids {
             say(format_args!("  {id}"));
         }
+        refresh(&home)?;
     }
     Ok(())
 }
@@ -255,7 +281,9 @@ mod tests {
         let mut explicit = Some(source.clone());
         registered(home, own, &mut explicit)?;
         assert_eq!(explicit, Some(source));
-        registered(home, own, &mut named)?;
+        let info = registered(home, own, &mut named)?;
+        assert!(info.personal.contains("first-secret"));
+        assert_eq!(info.findings.len(), 1);
         let store = CatalogStore::at(&home.join("catalog-store"))?;
         assert_eq!(named.as_deref(), Some(store.directory()));
         let selected = store.selected()?;
