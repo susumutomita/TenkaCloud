@@ -496,6 +496,7 @@ pub fn OneAnswer() -> impl IntoView {
             sender.hand_in(t, async { Ok(answer) }, None);
         }
     };
+    let browser_catalog = played.portal.config().browser_catalog;
     let cleared = move || {
         let (title, body) = match sender.verdict.get() {
             Some(Verdict::Ok {
@@ -521,6 +522,7 @@ pub fn OneAnswer() -> impl IntoView {
             <Notice tone=Tone::Good title=title>
                 {body}
             </Notice>
+            {browser_catalog.then(|| view! { <tenkacloud_ui::author::CreateLink /> })}
         }
     };
     let form = move || {

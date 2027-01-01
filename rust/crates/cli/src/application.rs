@@ -6,7 +6,7 @@ use std::rc::Rc;
 use tenkacloud_application::{ApplicationEngine, Hosting, Timing};
 use tenkacloud_battle::{BundleLoader, coordination_catalog, keep_playable};
 use tenkacloud_cloud::{
-    CloudHosting, ConnectParts, Features, Guests, Launch, ManagedSimulator, PublicProbe,
+    Backend, CloudHosting, ConnectParts, Features, Guests, Launch, ManagedSimulator, PublicProbe,
     SimulatorSettings, SimulatorToken, Stop, TeamOf, external_id, load_connections, stack_offer,
 };
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
@@ -68,7 +68,22 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
         let _ = crate::updates::upgrade::offer(&options.data_directory, crate::command::RELEASE);
     }
     manage(&options.data_directory, async |lifecycle| {
+        let plan = match &options.simulator {
+            SimulatorChoice::Managed { binary: None, .. } => Some(crate::routing::Plan::new(
+                lifecycle.directory(),
+                &catalogs.editions,
+                assets::rust_simulator().is_some(),
+            )?),
+            SimulatorChoice::Managed {
+                binary: Some(_), ..
+            } => {
+                crate::routing::Plan::check_override(lifecycle.directory())?;
+                None
+            }
+            _ => None,
+        };
         let application = Application {
+            plan,
             options,
             assets,
             catalogs: &catalogs,
@@ -82,6 +97,7 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
 }
 
 struct Application<'a> {
+    plan: Option<crate::routing::Plan>,
     options: &'a Options,
     assets: &'a Assets,
     catalogs: &'a Catalogs,
@@ -94,7 +110,40 @@ impl Application<'_> {
     async fn run(&self, connections: &[SimulatorSettings]) -> Result<()> {
         let stop = self.lifecycle.stop();
         match &self.options.simulator {
-            SimulatorChoice::Managed { binary, .. } => self.managed(binary.as_deref(), stop).await,
+            SimulatorChoice::Managed { binary, .. } => {
+                if let Some(plan) = &self.plan {
+                    match plan.owners.as_slice() {
+                        [] => self.host(&[], None, stop).await,
+                        [owner] => {
+                            let child = self.child(*owner, None, stop).await?;
+                            child
+                                .host(stop, async |stop| {
+                                    self.host(std::slice::from_ref(child.settings()), None, &stop)
+                                        .await
+                                })
+                                .await
+                        }
+                        _ => {
+                            let go = self.child(Backend::Go, None, stop).await?;
+                            go.host(stop, async |stop| {
+                                let rust = self.child(Backend::Rust, None, &stop).await?;
+                                let both = [go.settings().clone(), rust.settings().clone()];
+                                rust.host(&stop, async |stop| self.host(&both, None, &stop).await)
+                                    .await
+                            })
+                            .await
+                        }
+                    }
+                } else {
+                    let child = self.child(Backend::Go, binary.as_deref(), stop).await?;
+                    child
+                        .host(stop, async |stop| {
+                            self.host(std::slice::from_ref(child.settings()), None, &stop)
+                                .await
+                        })
+                        .await
+                }
+            }
             SimulatorChoice::WithMachines { disk } => self.with_machines(disk, stop).await,
             _ => self.host(connections, None, stop).await,
         }
@@ -117,12 +166,25 @@ impl Application<'_> {
             .or_else(|| usual().filter(|path| path.exists()))
     }
 
-    async fn managed(&self, binary: Option<&Path>, stop: &Stop) -> Result<()> {
+    async fn child(
+        &self,
+        owner: Backend,
+        binary: Option<&Path>,
+        stop: &Stop,
+    ) -> Result<ManagedSimulator> {
         let binary = match binary {
             Some(binary) => binary.to_owned(),
+            None if owner == Backend::Rust => {
+                let Some(release) = assets::rust_simulator() else {
+                    fail!("The Rust Simulator is not bundled.");
+                };
+                release.unpack(&self.lifecycle.directory().join(owner.directory()))?
+            }
             None => Simulator::embedded(&self.simulator_directory())?,
         };
-        let bundle = self.battle_bundle();
+        let bundle = (owner == Backend::Go)
+            .then(|| self.battle_bundle())
+            .flatten();
         if let Some(bundle) = &bundle {
             say(format_args!(
                 "Virtual machines are made of {}. TenkaCloudSimulator checks and unpacks it now, which can take a minute.",
@@ -135,11 +197,7 @@ impl Application<'_> {
             battle_bundle: bundle.as_deref(),
             startup: None,
         };
-        let simulator = ManagedSimulator::start(launch, &self.platform, stop).await?;
-        let connections = std::slice::from_ref(simulator.settings());
-        simulator
-            .host(stop, async |stop| self.host(connections, None, &stop).await)
-            .await
+        ManagedSimulator::start_for(launch, &self.platform, stop, owner).await
     }
 
     async fn with_machines(&self, disk: &Path, stop: &Stop) -> Result<()> {
@@ -178,6 +236,13 @@ impl Application<'_> {
             relays_pages: true,
             guests,
         };
+        if let Some(plan) = &self.plan
+            && !connections.is_empty()
+        {
+            return CloudHosting::bundled(connections, &plan.owners, &parts)
+                .await
+                .map(Some);
+        }
         Ok(match (&self.options.simulator, connections) {
             (_, []) => None,
             (SimulatorChoice::Connections(_), all) => {
@@ -290,9 +355,29 @@ impl Application<'_> {
         }
         let without = Features::default();
         let features = simulators.map_or(&without, CloudHosting::features);
-        let mut offer = stack_offer(editions, features)?;
+        let mut offer = match &self.plan {
+            Some(plan) => plan.offer(editions, simulators)?,
+            None => stack_offer(editions, features)?,
+        };
         let mut left_out = offer.left_out;
         keep_playable(&mut offer.problems, &mut left_out);
+        if self.plan.is_some() && assets::rust_simulator().is_some() {
+            for owner in [Backend::Rust, Backend::Go] {
+                let mut problems = Vec::new();
+                for problem in &offer.problems {
+                    if Backend::owner(&problem.definition)? == owner {
+                        problems.push(problem.problem_id.as_str());
+                    }
+                }
+                if !problems.is_empty() {
+                    say(format_args!(
+                        "New events use the {} Simulator for: {}",
+                        owner.name(),
+                        problems.join(", ")
+                    ));
+                }
+            }
+        }
         let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
         let cloud = simulators.map(|simulators| simulators.engine(offer.problems, team));
         let submissions = match &self.options.submission_catalog {
@@ -416,7 +501,8 @@ impl Application<'_> {
         if matches!(
             self.options.simulator,
             SimulatorChoice::Managed { .. } | SimulatorChoice::WithMachines { .. }
-        ) && let Some(domain) = host.domain()
+        ) && !connections.is_empty()
+            && let Some(domain) = host.domain()
             && let Err(error) = domain.prepare_owned_simulator().await
         {
             warn(format_args!(
@@ -467,31 +553,55 @@ impl Application<'_> {
         let options = self.options;
         let (admin, participant) = (&host.admin_origin, &host.participant_origin);
         let state = host.database_path.display();
+        let owners = match (&self.plan, &options.simulator) {
+            (Some(plan), _) => &plan.owners[..],
+            (None, SimulatorChoice::Managed { .. }) => &[Backend::Go],
+            _ => &[],
+        };
+        let dual = self.plan.is_some() && assets::rust_simulator().is_some();
         if let ([simulator], false) = (
             connections,
-            matches!(options.simulator, SimulatorChoice::Connections(_)),
+            dual || matches!(options.simulator, SimulatorChoice::Connections(_)),
         ) {
             say(format_args!(
                 "AWS Simulator: {} ({}), which never reaches AWS.",
                 simulator.endpoint, simulator.region
             ));
         }
-        if let SimulatorChoice::Managed { binary, .. } = &options.simulator {
-            let directory = self.simulator_directory();
-            let token = directory.join(bundled::TOKEN);
-            let version = match (binary, assets::simulator()) {
-                (Some(binary), _) => format!("of {}", binary.display()),
-                (None, release) => release.map_or("", |release| release.version).to_owned(),
+        if dual {
+            say("This executable includes the Rust Simulator.");
+        }
+        for (owner, simulator) in owners.iter().zip(connections) {
+            let token = self.lifecycle.directory().join(owner.directory());
+            let token = token.join(bundled::TOKEN);
+            let name = match (&options.simulator, assets::simulator()) {
+                _ if dual => format!(
+                    "{} Simulator: {} ({}), which never reaches AWS.",
+                    owner.name(),
+                    simulator.endpoint,
+                    simulator.region
+                ),
+                (
+                    SimulatorChoice::Managed {
+                        binary: Some(binary),
+                        ..
+                    },
+                    _,
+                ) => format!("It is TenkaCloudSimulator of {}.", binary.display()),
+                (_, release) => format!(
+                    "It is TenkaCloudSimulator {}.",
+                    release.map_or("", |release| release.version)
+                ),
             };
             say(format_args!(
-                "It is TenkaCloudSimulator {version}. You see all of it at /_simulator/console/ there, with the token in {}. Give that token to nobody else.",
+                "{name} You see all of it at /_simulator/console/ there, with the token in {}. Give that token to nobody else.",
                 token.display()
             ));
-            if self.battle_bundle().is_none() {
-                say(
-                    "It has no virtual machines, so exercises with a server, such as Hello World Battle, cannot be chosen. How to prepare them once: https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#problems-with-a-server",
-                );
-            }
+        }
+        if owners.contains(&Backend::Go) && self.battle_bundle().is_none() {
+            say(
+                "There are no virtual machines, so exercises with a server, such as Hello World Battle, cannot be chosen. How to prepare them once: https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#problems-with-a-server",
+            );
         }
         if let Some(web) = &host.web_upstream {
             say(format_args!(

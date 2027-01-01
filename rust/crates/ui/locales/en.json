@@ -1,4 +1,14 @@
 {
+  "create": {
+    "nav": "Create",
+    "title": "Create your own challenge",
+    "idea": "Claude Code or Codex builds the challenge and its scoring from your topic.",
+    "question": "What should people learn or fix?",
+    "example": "Example: Check which version of an app is running",
+    "copy": "Copy instructions for Claude Code or Codex",
+    "paste": "Paste into Claude Code or Codex in an empty folder. It will tell you how to play.",
+    "prompt": "Create one local TenkaCloud challenge about the topic below. If the tenkacloud command is missing, check the official installation instructions for this release at https://tenkacloud.com/docs/getting-started/ and ask me before installing or running anything. If my-problems is absent, run `tenkacloud pack init my-problems` (append `--runtime docker/compose` for Docker). Read my-problems/AGENTS.md, then add a new challenge there without overwriting existing work. From my-problems, fix issues until `tenkacloud pack validate .` and `tenkacloud pack test .` pass. Do not deploy or execute generated code without approval. Review the files and run `tenkacloud pack add .` without enabling scripts. If registration fails, explain the error and leave existing registrations intact. On success, give me one line with the challenge title and how to start `tenkacloud` again when nobody is playing.\nTopic: {topic}"
+  },
   "organization_sign_in": {
     "field": "Invitation or organization name",
     "hint": "Paste your invitation the first time. After that, your organization's name is enough.",

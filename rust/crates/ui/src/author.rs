@@ -1,8 +1,11 @@
 //! An author hands the topic to their agent. The host never runs generated code.
+use crate::i18n::{T, use_t};
+use crate::parts::{Button, Copy, Kind};
+use crate::router::use_router;
 use leptos::prelude::*;
-use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Button, Copy, Kind};
-use tenkacloud_ui::router::use_router;
+
+/// The same menu entry on a local host and in a standalone browser.
+pub const NAV: &str = "create.nav";
 
 fn prompt(t: T, topic: &str) -> String {
     t.fill("create.prompt", [("topic", topic.trim().to_owned())])
@@ -13,16 +16,6 @@ pub fn CreateLink() -> impl IntoView {
     let router = use_router();
     let t = use_t();
     view! {<Button press=move |()|router.go("/create")>{t.at("create.title")}</Button>}
-}
-
-#[component]
-pub fn Invitation() -> impl IntoView {
-    let t = use_t();
-    view! {<aside class="card stack make-challenge">
-        <h3>{t.at("create.title")}</h3>
-        <p>{t.at("create.idea")}</p>
-        <div><CreateLink /></div>
-    </aside>}
 }
 
 #[component]

@@ -100,7 +100,10 @@ impl Stopped {
         });
     }
     fn simulator_file(&self, name: &str) -> PathBuf {
-        let directory = self.data().join("simulator");
+        self.state_file("simulator", name)
+    }
+    fn state_file(&self, child: &str, name: &str) -> PathBuf {
+        let directory = self.data().join(child);
         private(&directory).expect("simulator");
         let file = directory.join(name);
         fs::write(&file, name).expect("state");
@@ -319,7 +322,14 @@ fn one_clear_removes_the_bundled_account_and_keeps_settings_and_connections() {
         "practice.db-shm",
         "practice.db-journal",
     ]
-    .map(|name| host.simulator_file(name));
+    .into_iter()
+    .flat_map(|name| {
+        [
+            host.simulator_file(name),
+            host.state_file("simulator-rust", name),
+        ]
+    })
+    .collect::<Vec<_>>();
     let kept = ["simulator-token", "practice.db.v1.bak", "practice.db.notes"]
         .map(|name| host.simulator_file(name));
     let before = host.bytes();
@@ -333,6 +343,7 @@ fn one_clear_removes_the_bundled_account_and_keeps_settings_and_connections() {
             r#"stack="tc-creating""#,
             "bundled Simulator",
             "simulator/practice.db",
+            "simulator-rust/practice.db",
             "--simulator-endpoint",
         ] {
             assert!(text.contains(expected), "{text}");

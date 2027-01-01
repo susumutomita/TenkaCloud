@@ -312,6 +312,7 @@ pub(crate) fn select<'a>(
 
 /// The AWS, or the Simulators, that one host deploys to.
 pub struct CloudHosting {
+    pub(crate) bundled: Vec<crate::Backend>,
     /// Never empty.
     pub(crate) connections: Vec<Rc<Connection>>,
     account: Rc<dyn AccountConnection>,
@@ -335,6 +336,7 @@ impl CloudHosting {
     pub fn amazon(settings: &AmazonSettings, parts: &ConnectParts<'_>) -> Result<Self> {
         let connection = Connection::amazon(settings, parts)?;
         Ok(Self {
+            bundled: Vec::new(),
             account: Rc::clone(&connection) as Rc<dyn AccountConnection>,
             connections: vec![connection],
         })
@@ -343,6 +345,7 @@ impl CloudHosting {
     pub async fn connect(settings: &SimulatorSettings, parts: &ConnectParts<'_>) -> Result<Self> {
         let connection = Connection::open(settings, parts).await?;
         Ok(Self {
+            bundled: Vec::new(),
             account: Rc::clone(&connection) as Rc<dyn AccountConnection>,
             connections: vec![connection],
         })
@@ -374,9 +377,41 @@ impl CloudHosting {
             })?);
         }
         Ok(Self {
+            bundled: Vec::new(),
             account: Rc::new(ExplicitConnections(connections.clone())),
             connections,
         })
+    }
+
+    /// Both children bootstrap and verify their own deployment role. They share a
+    /// local account number, never an endpoint, operator token or state database.
+    pub async fn bundled(
+        settings: &[SimulatorSettings],
+        owners: &[crate::Backend],
+        parts: &ConnectParts<'_>,
+    ) -> Result<Self> {
+        if settings.is_empty()
+            || settings.len() != owners.len()
+            || settings
+                .iter()
+                .any(|entry| !entry.bootstrap || entry.authority.is_some())
+        {
+            return Err(authority_unavailable());
+        }
+        let mut connections = Vec::new();
+        for entry in settings {
+            connections.push(Connection::open(entry, parts).await?);
+        }
+        Ok(Self {
+            account: Rc::clone(&connections[0]) as Rc<dyn AccountConnection>,
+            connections,
+            bundled: owners.to_vec(),
+        })
+    }
+
+    pub fn bundled_features(&self, owner: crate::Backend) -> Option<&Features> {
+        let index = self.bundled.iter().position(|each| *each == owner)?;
+        Some(&self.connections[index].features)
     }
 
     pub fn account_connection(&self) -> Rc<dyn AccountConnection> {

@@ -52,7 +52,11 @@ fn ProblemSet() -> impl IntoView {
     let problems = watched.of(|event| {
         let row = |problem: &crate::model::Target| {
             let counts = Counts::of(event.jobs_of(&problem.problem_id).iter());
-            (problem.problem_id.clone(), counts)
+            (
+                problem.problem_id.clone(),
+                counts,
+                problem.bundled_simulator.clone(),
+            )
         };
         event.problems.iter().map(row).collect::<Vec<_>>()
     });
@@ -60,7 +64,7 @@ fn ProblemSet() -> impl IntoView {
         let count = problems.with(Vec::len).to_string();
         t.fill("event_detail.problemset_header", [("count", count)])
     });
-    let row = move |(id, counts): (String, Counts)| {
+    let row = move |(id, counts, simulator): (String, Counts, Option<String>)| {
         let name = offers.name(t, &id);
         view! {
             <Row>
@@ -69,6 +73,7 @@ fn ProblemSet() -> impl IntoView {
                         <span>{name}</span>
                         <span>
                             <code>{id}</code>
+                            {simulator.map(|name| view! { <Badge tone=Tone::Info>{format!("TenkaCloudSimulator · {name}")}</Badge> })}
                         </span>
                     </div>
                 </Cell>

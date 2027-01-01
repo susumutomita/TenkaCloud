@@ -210,6 +210,7 @@ pub struct Observation {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Target {
+    pub bundled_simulator: Option<String>,
     pub problem_id: String,
     pub default_region: Option<String>,
     pub skill_catalog: Option<Value>,

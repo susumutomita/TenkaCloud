@@ -1,4 +1,14 @@
 {
+  "create": {
+    "nav": "作る",
+    "title": "自分の問題を作る",
+    "idea": "題材を言葉で伝えると、Claude Code や Codex が環境と採点まで作ります。",
+    "question": "何を学んでほしい、または直してほしいですか",
+    "example": "例：アプリがどのバージョンで動いているかを確認する",
+    "copy": "Claude Code や Codex に渡す文をコピー",
+    "paste": "空のフォルダーで Claude Code か Codex に貼り付けてください。最後に遊び方が表示されます。",
+    "prompt": "下の題材で、手元で遊べる TenkaCloud の問題を1つ作ってください。tenkacloud コマンドが見つからなければ、このリリースに対応する公式の導入手順（https://tenkacloud.com/docs/getting-started/）を確認し、インストールや実行の前に私に確認してください。my-problems がなければ `tenkacloud pack init my-problems`（Docker の場合は `--runtime docker/compose` を追加）で用意します。my-problems/AGENTS.md を読み、既存の問題を上書きせず新しい問題を追加してください。my-problems の中で `tenkacloud pack validate .` と `tenkacloud pack test .` が通るまで直してください。確認なしでデプロイや生成コードの実行はしないでください。ファイルを確認し、スクリプトを有効にせず `tenkacloud pack add .` で登録してください。登録に失敗したら既存の登録は残し、理由を教えてください。成功したら、誰も遊んでいないときに `tenkacloud` を起動し直す手順と選ぶ問題名を1行で教えてください。\n題材：{topic}"
+  },
   "organization_sign_in": {
     "field": "招待コードまたは組織名",
     "hint": "初回は招待コードを貼り付けてください。2 回目からは組織名だけでサインインできます。",

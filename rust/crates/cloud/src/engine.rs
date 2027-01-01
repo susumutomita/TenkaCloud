@@ -60,6 +60,7 @@ fn stack_name(job: &Job, problem: &str, team: &str) -> String {
 }
 
 struct Routes {
+    bundled: Vec<crate::Backend>,
     connections: Vec<Rc<Connection>>,
     team: TeamOf,
 }
@@ -76,6 +77,21 @@ fn retained(job: &Job) -> Result<Option<(Option<SimulatorAuthority>, Option<Stri
 }
 
 impl Routes {
+    fn owning(&self, definition: &tenkacloud_core::pinned::Definition) -> Result<&Rc<Connection>> {
+        let owner = crate::Backend::owner(definition)?;
+        let index = self
+            .bundled
+            .iter()
+            .position(|each| *each == owner)
+            .ok_or_else(|| {
+                Fault::internal(format!(
+                    "The saved {} Simulator is unavailable.",
+                    owner.name()
+                ))
+            })?;
+        Ok(&self.connections[index])
+    }
+
     /// The connection that owns a job, and its team. Checked again around every request, so a job
     /// is never continued through another connection.
     fn of_job(&self, job: &Job) -> Result<(Rc<Connection>, Team)> {
@@ -94,7 +110,13 @@ impl Routes {
         // A damaged unit may name no account; the team it belongs to still does.
         let account = account.or_else(|| aws.map(|aws| aws.account_id.clone()));
         let simulated = account.is_none_or(|account| account == SIMULATOR_ACCOUNT);
-        let connection = Rc::clone(select(&self.connections, binding.as_ref())?);
+        let connection = if self.bundled.is_empty() {
+            select(&self.connections, binding.as_ref())?
+        } else {
+            let owner = self.owning(&job.definition)?;
+            select(std::slice::from_ref(owner), binding.as_ref())?
+        };
+        let connection = Rc::clone(connection);
         if simulated != connection.simulator.is_some() {
             return Err(retired_aws_runtime());
         }
@@ -295,13 +317,26 @@ impl CloudHosting {
     pub fn engine(&self, mut problems: Vec<Problem>, team: TeamOf) -> CloudFormationEngine {
         let runs = |problem: &Problem| {
             let definition = StackDefinition::parse(&problem.definition);
-            definition.is_ok_and(|definition| definition.runs_on(self.features()).is_ok())
+            let features = if self.bundled.is_empty() {
+                Some(self.features())
+            } else {
+                crate::Backend::owner(&problem.definition)
+                    .ok()
+                    .and_then(|owner| self.bundled_features(owner))
+            };
+            features.is_some_and(|features| {
+                definition.is_ok_and(|definition| definition.runs_on(features).is_ok())
+            })
         };
         problems.retain(runs);
         let connections = self.connections.clone();
         CloudFormationEngine {
             problems: Rc::new(problems),
-            routes: Rc::new(Routes { connections, team }),
+            routes: Rc::new(Routes {
+                connections,
+                team,
+                bundled: self.bundled.clone(),
+            }),
         }
     }
 }
@@ -392,7 +427,8 @@ impl CloudFormationEngine {
         let job = context.job(&problem.problem_id);
         let connection = match job {
             Some(job) => self.routes.of_job(job)?.0,
-            None => Rc::clone(&self.routes.connections[0]),
+            None if self.routes.bundled.is_empty() => Rc::clone(&self.routes.connections[0]),
+            None => Rc::clone(self.routes.owning(&problem.definition)?),
         };
         let unit = job.filter(|job| job.unit.is_some());
         let unit = unit.map(StackUnit::of).transpose()?;
