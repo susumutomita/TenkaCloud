@@ -237,7 +237,7 @@
     "selection_summary": "問題 {problems} 件 · チーム {teams} 件",
     "team_id_invalid": "「チーム識別子と実行先の設定」を開き、識別子を半角小文字・数字・ハイフンの1〜40文字に修正してください。先頭と末尾には英数字を使います。",
     "deploy_failed_header": "デプロイを始められませんでした",
-    "select_challenge": "{name} を選ぶ"
+    "selected": "選択中"
   },
   "event_detail": {
     "back_to_list": "一覧へ戻る",

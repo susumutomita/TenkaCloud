@@ -182,7 +182,7 @@
     "destination": "Deployment destination",
     "credential_name": "Credential name",
     "limits_unavailable": "Event creation limits are unavailable. Update the cloud runtime configuration before creating an event.",
-    "problem_count_invalid": "Choose at most {max} problems for this event.",
+    "problem_count_invalid": "The problem limit for this event is {max}.",
     "title": "Create new Event",
     "description": "Specify team count and problem set to create an Event. Admins and operators give out each team's access from Event details.",
     "error_header": "Failed to create",
@@ -237,7 +237,7 @@
     "selection_summary": "Problems: {problems} · Teams: {teams}",
     "team_id_invalid": "Open Team IDs and execution settings to correct the internal ID: 1–40 lowercase letters, digits or hyphens; begin and end with a letter or digit.",
     "deploy_failed_header": "The deployment could not be started",
-    "select_challenge": "Select {name}"
+    "selected": "Selected"
   },
   "event_detail": {
     "back_to_list": "Back to list",

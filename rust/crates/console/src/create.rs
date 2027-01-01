@@ -451,11 +451,26 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let mine = id.clone();
     let on = Memo::new(move |_| draft.problems.with(|chosen| chosen.contains(&mine)));
     let shared = problem.is_shared();
-    let off = Signal::derive(move || {
-        let is_full = draft.problems.with(Vec::len) >= plan.with(|plan| plan.max_problems);
-        !on.get() && (is_full || (shared && plan.with(|plan| plan.shared > 0)))
+    let reason = Memo::new(move |_| {
+        if on.get() {
+            return None;
+        }
+        let max = plan.with(|plan| plan.max_problems);
+        if max == 0 {
+            Some(t.text("event_create.limits_unavailable"))
+        } else if draft.problems.with(Vec::len) >= max {
+            Some(t.fill(
+                "event_create.problem_count_invalid",
+                [("max", max.to_string())],
+            ))
+        } else if shared && plan.with(|plan| plan.shared > 0) {
+            Some(t.text("problem_search.coordination_limit_error"))
+        } else {
+            None
+        }
     });
-    let change = move |on: bool| {
+    let change = move |event| {
+        let on = event_target_checked(&event);
         draft.problems.update(|chosen| {
             chosen.retain(|other| *other != id);
             if on {
@@ -485,14 +500,26 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
         }
     });
     let details = t.fill("event_create.problem_details", [("name", name.clone())]);
-    let select = t.fill("event_create.select_challenge", [("name", name)]);
+    let picker = view! {
+        <span class="problem-pick">
+            <label>
+                <input type="checkbox" checked=on prop:checked=on
+                    disabled=move || reason.with(Option::is_some) on:change=change />
+                <span>{name}</span>
+            </label>
+            {move || on.get().then(|| view! {
+                <span class="picked">{t.at("event_create.selected")}</span>
+            })}
+        </span>
+    }
+    .into_any();
     view! {
-        <tenkacloud_ui::parts::ChallengeCard challenge=crate::problems::challenge(t,&problem) layout="choice" chosen=on>
+        <tenkacloud_ui::parts::ChallengeCard challenge=crate::problems::challenge(t,&problem) layout="choice" chosen=on picker=picker>
             {first}
-            <Check on=on change=change off_limits=off>
-                <strong>{select}</strong>
-            </Check>
-            <More title=Signal::stored(details)>{goals} <Markdown source=description /></More>
+            {move || reason.get().map(|why| view! { <p class="strong">{why}</p> })}
+            <div class="problem-details">
+                <More title=Signal::stored(details)>{goals} <Markdown source=description /></More>
+            </div>
         </tenkacloud_ui::parts::ChallengeCard>
     }
 }
@@ -1680,6 +1707,33 @@ mod tests {
             assert_eq!(body["teams"][0]["division"], "ai");
             draft.rows.with(|rows| rows[0].division.set(String::new()));
             assert!(draft.undecided() == 1 && !draft.is_ready(&made));
+        });
+    }
+
+    #[test]
+    fn picking_a_problem_keeps_the_card_and_replaces_only_its_link() {
+        screen(|shown| {
+            let draft = Draft::new();
+            let plan = Memo::new(move |_| plan(shown.t, draft));
+            let card = || {
+                let problem = known().find("race").unwrap().clone();
+                view! {<Card problem=problem draft=draft plan=plan />}.to_html()
+            };
+            let html = card();
+            let heading = html.split("</h3>").next().unwrap();
+            assert!(heading.contains("Problem race") && heading.contains("checkbox"));
+            assert_eq!(html.matches("type=\"checkbox\"").count(), 1);
+            assert!(!html.contains("href=\"/problems/race\""));
+            for text in ["Short.", "A goal.", "web", "詳細を見る"] {
+                assert!(html.contains(text), "{text}");
+            }
+            draft.problems.set(vec!["duel".into()]);
+            let blocked = card();
+            assert!(blocked.contains("disabled"));
+            assert!(blocked.contains("対戦型の Battle は 1 つだけ選べます"));
+            draft.problems.set(vec!["race".into()]);
+            let picked = card();
+            assert!(picked.contains("選択中") && picked.contains("checked"));
         });
     }
 
