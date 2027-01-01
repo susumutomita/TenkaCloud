@@ -969,7 +969,7 @@
     "app_title": "TenkaCloud",
     "login_title": "Organizer sign-in",
     "login_subtitle": "Sign in with your organization's own account. Participants sign in at another address.",
-    "login_reset_body": "Whoever runs this service issues a new organizer key. Events, scores and environments stay.",
+    "login_reset_body": "Whoever deployed this service runs tenkacloud reset aws or tenkacloud reset cloudflare in their own terminal (tenkacloud cloud reset if it runs elsewhere). That shows a new organizer key and signs out all organizers. Events, scores and environments stay.",
     "owners_only": "Only owners of the organization manage its members.",
     "tab_members": "Members",
     "tab_invitations": "Invitations",

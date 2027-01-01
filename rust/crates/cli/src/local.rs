@@ -158,7 +158,8 @@ impl ControllerLock {
         match database.exec(LOCK) {
             Ok(()) => Ok(Self(database)),
             Err(error) => fail!(
-                "Cannot acquire the local controller lock; another process may own it. ({error})"
+                "Another tenkacloud command is using {}. Wait until it ends. If TenkaCloud runs in another terminal, stop it there with Ctrl+C, or run tenkacloud down. ({error})",
+                directory.display()
             ),
         }
     }
@@ -206,6 +207,31 @@ pub fn assert_host_database(path: &Path) -> Result<()> {
     })();
     database.close()?;
     checked
+}
+
+/// The host that another terminal runs on this data directory.
+pub struct Running {
+    /// `None` while it is starting or stopping.
+    pub organizer: Option<String>,
+}
+
+/// Asks the recorded host itself, because its PID may belong to another process by now. A host
+/// that cannot answer still holds the [`ControllerLock`].
+pub async fn running(directory: &Path) -> Result<Option<Running>> {
+    let Some((data, name)) = existing(directory)? else {
+        return Ok(None);
+    };
+    let session = Session::read(&data.join(SESSION_FILE))?.filter(Session::alive);
+    let Some(session) = session.filter(|session| session.protocol.is_some()) else {
+        return Ok(None);
+    };
+    let asked = session.command(&name, "/address", Duration::from_secs(5));
+    Ok(match asked.await {
+        Ok((_, answer)) if session.owns(&name, &answer) => Some(Running {
+            organizer: answer["organizer"].as_str().map(str::to_owned),
+        }),
+        _ => None,
+    })
 }
 
 /// Stops the host of this data directory and waits for it. Returns what to tell the organizer.
@@ -329,7 +355,10 @@ struct Control {
 impl Control {
     async fn answer(&self, request: Request) -> Reply {
         let credential = format!("Bearer {}", self.token);
-        let known = matches!(request.target.as_str(), "/down" | "/reset-organizer-key");
+        let known = matches!(
+            request.target.as_str(),
+            "/down" | "/reset-organizer-key" | "/address"
+        );
         let authorized = request
             .header(AUTHORIZATION)
             .is_some_and(|given| same_secret(given, &credential));
@@ -340,8 +369,10 @@ impl Control {
         if request.header(DIRECTORY) != Some(&encode_uri_component(&self.directory)) {
             return json_reply(409, &own);
         }
-        if request.target == "/reset-organizer-key" {
-            return self.rotated(own);
+        match request.target.as_str() {
+            "/reset-organizer-key" => return self.rotated(own),
+            "/address" => return self.address(own),
+            _ => {}
         }
         self.stopping.stop();
         let mut ended = self.ended.subscribe();
@@ -360,13 +391,22 @@ impl Control {
         json_reply(status, &answer)
     }
 
+    /// The host, unless it is still starting or already stopping.
+    fn ready(&self) -> Option<Rc<LocalHost>> {
+        let host = self.host.borrow().clone();
+        host.filter(|_| !self.stop.requested())
+    }
+
+    fn address(&self, mut own: Value) -> Reply {
+        let Some(host) = self.ready() else {
+            return json_reply(503, &own);
+        };
+        own["organizer"] = host.admin_origin.clone().into();
+        json_reply(200, &own)
+    }
+
     fn rotated(&self, mut own: Value) -> Reply {
-        let host = self
-            .host
-            .borrow()
-            .clone()
-            .filter(|_| !self.stop.requested());
-        let Some(host) = host else {
+        let Some(host) = self.ready() else {
             return json_reply(503, &own);
         };
         match host.rotate_organizer_key() {

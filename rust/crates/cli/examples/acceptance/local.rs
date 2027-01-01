@@ -86,7 +86,11 @@ impl Host {
     }
 
     async fn launch(setup: &Setup, catalog: Option<&Path>) -> Result<Self> {
-        let mut arguments: Vec<&OsStr> = vec!["start".as_ref(), "--no-browser".as_ref()];
+        let mut arguments: Vec<&OsStr> = vec![
+            "start".as_ref(),
+            "--no-browser".as_ref(),
+            "--details".as_ref(),
+        ];
         if !setup.simulator {
             arguments.push("--no-simulator".as_ref());
         }
@@ -99,7 +103,7 @@ impl Host {
         }
         let began = Instant::now();
         let mut terminal = Terminal::open(setup, &arguments, &[])?;
-        terminal.wait_for("State: ").await?;
+        terminal.wait_for("Events and results stay.").await?;
         let site = Site::enter(
             terminal.after("Host console: ")?,
             terminal.after("Participant portal: ")?,

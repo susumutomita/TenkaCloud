@@ -98,7 +98,7 @@ make local LOCAL_ARGS="--lan <host-ip> --unsafe-lan --competition-network --dock
 ## 6. The user starts it
 
 1. Give the command for their own terminal, in the root of the checkout. It fetches problems and builds again, which needs the network. Right after step 3, add `--no-build` to `LOCAL_ARGS` to skip both.
-2. The terminal shows `Host console:` and `Participant portal:`, and once `Organizer key (shown once):`, with which the user signs in. Remind them not to paste it here. In Codespaces no key is shown: the user runs `make local-reset` in a private terminal, which also ends older organizer sessions, and keeps port 5174 Private.
+2. The terminal shows once `Organizer key (shown once):`, with which the user signs in, and ends with `Next:`, what to do in the browser. Remind them not to paste the key or the link here. `--details` in `LOCAL_ARGS` adds the addresses, ports and files. In Codespaces no key is shown: the user runs `make local-reset` in a private terminal, which also ends older organizer sessions, and keeps port 5174 Private.
 3. Check with `curl --fail http://127.0.0.1:5174/healthz`, with LAN also `curl --fail http://<host-ip>:5175/healthz`.
 4. Creating the event, teams and keys: `docs/site/operate/run-an-event/page.mdx`.
 5. To stop: `make down` in another terminal. Events stay.
@@ -114,12 +114,12 @@ Ask for the failing line only, never the whole terminal, with keys removed. For 
 | `Retained unisolated Docker environments prevent remote hosting:` | Environments made without isolation are left | Trusted people only: add `--unsafe-docker-lan`. Otherwise start without `--lan`, Teardown in the console with consent, start again |
 | `Remote Docker exercises require --competition-network` | `--lan` without isolation | Native Linux that meets step 5: its command. Trusted people only: item 4 of step 4. Otherwise choose again in step 2 |
 | `This event was prepared with network isolation` | The host runs without isolation now | Start with the command of step 5, and the event stays usable. Only where that is impossible, create a new event |
-| `Docker daemon is unavailable.`, `Docker exercises are unavailable:` | Docker or Compose is missing, or the daemon is stopped | `docker compose version` fails: install Docker with Compose. `docker info` fails: `colima start`, open Docker Desktop, or `sudo systemctl start docker`. Then restart the host; during an event agree on a time first |
+| `Docker daemon is unavailable.`, `Docker with Compose: install or start it` | Docker or Compose is missing, or the daemon is stopped | `docker compose version` fails: install Docker with Compose. `docker info` fails: `colima start`, open Docker Desktop, or `sudo systemctl start docker`. Then restart the host; during an event agree on a time first |
 | `Docker has no free network address pool.`, `The configured Docker network pool has no free compact subnets.` | No free Docker networks | Show `docker network ls`; the user decides what to remove. With isolation, choose a larger pool |
-| `This local host already has a live owner. Use tenkacloud down first.`, `Cannot acquire the local controller lock; another process may own it.` | Another host uses the same data directory | If it may stop, the user runs `make down`. Events stay |
+| `TenkaCloud is already running.`, `This local host already has a live owner. Use tenkacloud down first.`, `Another tenkacloud command is using` | Another host uses the same data directory | If it may stop, the user runs `make down`. Events stay |
 | `Cannot listen on`, `Exercise gateway port` | Another process has the port | Show it with `lsof -nP -iTCP:<port> -sTCP:LISTEN`; the user decides. `--gateway-ports` moves the gateways |
 | `LAN mode uses HTTP, not TLS.` | `--unsafe-lan` is missing | Explain item 2 of step 4, then add it |
 | `--lan requires an explicit private IPv4 address of this host` | Wrong address | Item 1 of step 4 |
-| `Run tenkacloud reset in an interactive terminal to obtain a new key` | It was started without a TTY | The user runs `make local-reset` in their own terminal |
+| `Keys are never written to redirected output.` | It was started without a TTY | The user runs `make local-reset` in their own terminal |
 | `Competition networking currently supports native, rootful Linux Docker Engine 28.4.x only.`, `Both bridge netfilter families must already be enabled`, `--docker-network-pool must be an aligned private IPv4 /16 through /24 network` | A condition of step 5 is not met | Go through step 5 again; the user changes the settings |
 | The console looks old after an update | The browser kept old files | Reload with Cmd+Shift+R or Ctrl+Shift+R |

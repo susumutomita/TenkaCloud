@@ -47,7 +47,7 @@ pub(crate) trait Containers {
 #[async_trait(?Send)]
 impl Containers for DockerCli {
     async fn unreachable(&self) -> bool {
-        self.unavailable_reason().await.is_some()
+        !self.available().await
     }
     async fn assert_available(&self, requirement: Option<&NativeRequirement>) -> Result<()> {
         self.compose_cli().await?;

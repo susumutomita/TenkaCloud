@@ -969,7 +969,7 @@
     "app_title": "TenkaCloud",
     "login_title": "運営メンバーのサインイン",
     "login_subtitle": "所属組織のアカウントでサインインします。参加者は別のアドレスからサインインします。",
-    "login_reset_body": "このサービスの運用者が新しい主催者キーを発行できます。イベント、得点、問題環境は保持されます。",
+    "login_reset_body": "このサービスをデプロイした人が、自分のターミナルで tenkacloud reset aws か tenkacloud reset cloudflare を実行してください (ほかの場所で動かしている場合は tenkacloud cloud reset)。新しい主催者キーが出て、サインイン中の主催者は全員サインアウトします。イベント、得点、問題環境は残ります。",
     "owners_only": "メンバーを管理できるのは組織のオーナーだけです。",
     "tab_members": "メンバー",
     "tab_invitations": "招待",

@@ -86,14 +86,14 @@ esac
         capture = io.StringIO()
         child.logfile_read = capture
         try:
-            matched = child.expect_exact([prompt, "Details", pexpect.EOF, pexpect.TIMEOUT])
+            matched = child.expect_exact([prompt, "Events and results stay", pexpect.EOF, pexpect.TIMEOUT])
             assert matched == (0 if answer is not None else 1), (mode, matched)
             if answer is not None:
                 if answer == "EOF":
                     child.sendeof()
                 else:
                     child.sendline(answer)
-                assert child.expect_exact(["Details", prompt, pexpect.EOF, pexpect.TIMEOUT]) == 0, mode
+                assert child.expect_exact(["Events and results stay", prompt, pexpect.EOF, pexpect.TIMEOUT]) == 0, mode
             if mode not in ("disabled", "success") and "is available (installed:" not in capture.getvalue():
                 assert child.expect_exact(["is available (installed:", pexpect.TIMEOUT]) == 0
             if mode == "success":
@@ -111,7 +111,7 @@ esac
             child.close()
         text = capture.getvalue()
         version = "v3.2.0" if mode == "success" else "v3.1.0"
-        assert f"TenkaCloud {version} is running." in text and ":18175" in text
+        assert f"TenkaCloud {version} is running." in text and ":18174" in text
         assert text.count("Update failed:") == int(mode in ("failure", "unchanged"))
         changes = mode in ("success", "failure", "unchanged")
         expected = ["update", "upgrade susumutomita/tap/tenkacloud"] if changes else []

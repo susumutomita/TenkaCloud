@@ -36,7 +36,8 @@ impl Catalogs {
         match named {
             None if store.is_selected() && store.selects(own.selection)? => {}
             None => {
-                import_catalog(|| store.install_archive(own.archive), log)?;
+                // Nobody asked for an import here, so only its failure is told.
+                import_catalog(|| store.install_archive(own.archive), &mut |_| {})?;
             }
             Some(_) if provided.is_some() => {}
             Some(path) => {

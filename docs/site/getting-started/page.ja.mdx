@@ -46,9 +46,11 @@ make local
 
 <h2 id="addresses">URL と主催者キー</h2>
 
-この PC で起動すると、ブラウザーでサインイン済みの「遊ぶ」画面が開きます。開かないときは、ターミナルの Play / Host an event リンクを開いてください。10 分以内に 1 回だけ使えます。その後は主催者キーで入れます。自分でリンクを開く場合は `tenkacloud start --no-browser` で起動します。
+この PC で起動すると、ブラウザーでサインイン済みの「遊ぶ」画面が開きます。ターミナルには主催者キーが出て、最後に次にすることが並びます。ブラウザーが開かないときは、そこにあるリンクを開いてください。10 分以内に 1 回だけ使えます。その後は主催者キーで入れます。自分でリンクを開く場合は `tenkacloud start --no-browser` で起動します。
 
-起動すると、2 つの URL と主催者キーがターミナルに出ます。
+動いている間にもう一度起動すると、動いている TenkaCloud の URL が出るだけで、何も変わりません。ポート、API の文書、同梱の Simulator、データの場所も見たいときは `tenkacloud start --details` で起動します。
+
+URL は 2 つあります。
 
 | 使う人 | URL | サインインに使うもの |
 | --- | --- | --- |
@@ -59,13 +61,13 @@ make local
 
 <h3 id="port-in-use">ポートが使われているとき</h3>
 
-`Cannot listen on 127.0.0.1:5175: Address already in use` と出たら、ほかのプログラムがそのポートを使っています。そのプログラムを止めるか、別のポートを指定してください。指定は片方だけでもかまいません。
+`Cannot listen on 127.0.0.1:5175: another program uses this port.` と出たら、ほかのプログラムがそのポートを使っています。空いているポートで起動するコマンドも一緒に出ます。そのプログラムを止めるか、別のポートを指定してください。指定は片方だけでもかまいません。
 
 ```sh
 tenkacloud start --admin-port 5184 --participant-port 5185
 ```
 
-ターミナルには、指定したポートの URL が出ます。ソースから起動するときは `make local LOCAL_ARGS="--admin-port 5184 --participant-port 5185"` です。
+URL は、指定したポートに変わります。ソースから起動するときは `make local LOCAL_ARGS="--admin-port 5184 --participant-port 5185"` です。
 
 <h2 id="first-event">最初の問題で遊ぶ</h2>
 
