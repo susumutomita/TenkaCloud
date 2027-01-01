@@ -28,9 +28,25 @@
 
 TenkaCloud は、GameDay 型のチーム戦や CTF 型の問題で、ハンズオンのクラウド競技会を開くための OSS です。Rust で書かれていて、1 つの実行ファイルで動きます。自分の PC でもクラウドでも開催できます。
 
-**大会に招待された方へ:** 必要なのは、開催者から受け取る URL とチームキーだけです。
+## どこで大会を開くか
 
-## ローカルで試す (AWS 不要)
+| 場所 | よいところ | 要るもの | 使わない月の料金 | 試した範囲 |
+| --- | --- | --- | --- | --- |
+| **自分の PC** | アカウントがなくても始められる | macOS か Linux の PC | 0 | 大会を最後まで |
+| **[AWS](./docs/site/operate/deploy-paths/page.ja.mdx#aws-lambda)** (Lambda) | サーバーを置かないので、使わない間はほとんどかからない | AWS と [Turso](https://docs.turso.tech/cli/installation) のアカウント | ほぼ 0 | プロジェクト所有者が 2027 年 1 月 1 日に実際の AWS で v3.3.0 の `tenkacloud deploy aws` から大会 1 件の作成・削除まで確認 |
+| **[Cloudflare](./docs/site/operate/deploy-paths/page.ja.mdx#cloudflare-workers)** (Workers) | データベースも含めて、アカウント 1 つで済む | Cloudflare のアカウント | 0 ([無料プラン](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)) | 手元の試験で、大会を最後まで。本物の Cloudflare ではまだ |
+| **[Google Cloud](./docs/site/operate/deploy-paths/page.ja.mdx#google-run)** (Cloud Run) | URL が付くので、ドメインが要らない | Google Cloud と Turso のアカウント、Terraform | 約 47 米ドル | 手元のコンテナーで、大会を最後まで。本物の Google Cloud ではまだ |
+| **[Azure](./docs/site/operate/deploy-paths/page.ja.mdx#azure-apps)** (Container Apps) | 主催者の画面を開ける IP アドレスを絞れる | Azure と Turso のアカウント、Azure CLI | 約 27〜79 米ドル | 手元のコンテナーで、大会を最後まで。本物の Azure ではまだ |
+| **[さくらのクラウド](./docs/site/operate/deploy-paths/page.ja.mdx#sakura-server)** (サーバー) | 国内の事業者のクラウドで動かせる | さくらのクラウドと Turso のアカウント、ドメイン | サーバー 1 台分 | 手元のコンテナーで、大会を最後まで。本物のさくらのクラウドではまだ |
+| **[自分のサーバー](./docs/site/operate/deploy-paths/page.ja.mdx#linux-server)** (Linux) | 今あるサーバーを使える | Linux サーバー、Turso のアカウント、ドメイン | サーバー 1 台分 | 手元のコンテナーで、大会を最後まで。本物のサーバーではまだ |
+
+Turso はデータベースのサービスで、無料プランで始められます。料金は 2026 年 12 月の定価からの計算です。
+
+AWS を使う問題を出すときは、これとは別に、問題の環境を作る [AWS アカウントをチームごとにつなぎます](./DEPLOYMENT_GUIDE.md)。Docker を使う問題は、自分の PC で開く大会だけで使えます。
+
+## 自分の PC で開く
+
+![この問題で遊ぶを押して Hello World を開く](./docs/assets/readme/local.ja.gif)
 
 macOS か Linux で、[Homebrew](https://brew.sh/ja/) を使って入れます。
 
@@ -43,32 +59,41 @@ tenkacloud
 
 ポートが使われているときは、別のポートで起動するコマンドがターミナルに出ます。
 
-[最初の大会の開き方と、ソースからビルドする方法](./docs/site/getting-started/page.ja.mdx)
+[最初の大会の開き方](./docs/site/getting-started/page.ja.mdx)
 
 ## クラウドで開催する
 
-`make local` に必要なものと [Turso のコマンド](https://docs.turso.tech/cli/installation)を入れ、AWS CLI でサインインします。macOS では Docker も起動し、Linux では `musl-tools` も入れます。それから次を実行します。
+![模擬 AWS で料金を確認し、主催者の画面を開く](./docs/assets/readme/deploy.ja.gif)
 
 ```bash
-git clone https://github.com/susumutomita/TenkaCloud.git
-cd TenkaCloud
-make deploy
+brew install susumutomita/tap/tenkacloud
+tenkacloud deploy aws
 ```
 
-初回だけ、ブラウザーで Turso にサインインします。配置先の AWS アカウントと作るものを表示し、1 回だけ確認してから配置します。最後に 2 つの URL と主催者キーが出ます。問題や TenkaCloud を更新したら、もう一度 `make deploy` で反映します。`make destroy` で削除できます。`make deploy TO=cloudflare` なら、同じサービスが Cloudflare Workers で動き、データは Cloudflare のデータベース D1 に入ります。Turso は要らず、[無料プラン](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)（英語）に収まるように作ってあります。
+Cloudflare なら `tenkacloud deploy cloudflare` です。`y` と答えるまで、クラウドには何も作りません。
+
+初回のデプロイで表示される鍵ファイルは必ずバックアップしてください。
+
+次のクラウド用のキー再発行コマンドは v3.3.0 では使えません。
 
 2 回目からは、今の主催者キーか会社のサインインで入れます。キーがなければ、最後に出るコマンド（通常は `tenkacloud reset aws` か `tenkacloud reset cloudflare`）を実行します。確認に同意すると、選んだ組織の主催者全員がサインアウトし、本人の端末にだけ新しいキーが出ます。AWS の既定のリージョンが使えず、ほかに使えるリージョンが 1 つだけなら、デプロイもキーの出し直しもそこを使います。
 
-- 最初の配置で表示される**鍵ファイルは、必ずバックアップする**。
-- **プレビュー**である。実際の AWS と Turso で、配置と削除は確かめた。1 チームの小さな大会も開いた。Cloudflare は未検証である。
-- クラウドの利用料金がかかる。
+[更新、削除、ほかの場所の手順](./docs/site/operate/deploy-paths/page.ja.mdx)
 
-AWS の問題、サインイン、ほかのクラウド、バックアップ、撤収の手順は、[配置ガイド](./DEPLOYMENT_GUIDE.md)（英語）にあります。
+## AI エージェントに任せる
+
+Claude Code や Codex に、次の文を貼ります。自分の PC で開くときは「私の PC で動かして」に変えます。
+
+```text
+https://github.com/susumutomita/TenkaCloud/blob/main/docs/agent-setup.md を読んで、TenkaCloud を私の AWS にデプロイして。
+```
 
 ## 関連する文書
 
-- [大会の運営](./docs/site/operate/run-an-event/page.ja.mdx) · [問題の選び方](./docs/site/operate/use-existing-pack/page.ja.mdx) · [問題の作り方](./docs/site/manual/problem-author/page.ja.mdx)
-- [単一の実行ファイルと AWS Simulator](./docs/local-host.ja.md) · [AI エージェント向けの MCP サーバー](./docs/mcp.md)（英語） · [CTFd プラグイン](./integrations/ctfd/README.md)
-- [アーキテクチャ](./docs/architecture/README.md) · [開発に参加する](./CONTRIBUTING.md) · [Discussions](https://github.com/susumutomita/TenkaCloud/discussions)
+| したいこと | 読むもの |
+| --- | --- |
+| 大会を開く | [大会の運営](./docs/site/operate/run-an-event/page.ja.mdx) · [問題の選び方](./docs/site/operate/use-existing-pack/page.ja.mdx) · [CTFd プラグイン](./integrations/ctfd/README.md) · [単一の実行ファイルと AWS Simulator](./docs/local-host.ja.md) · [AI エージェント向けの MCP サーバー](./docs/mcp.md)（英語） |
+| 自分の問題を作る | [問題の作り方](./docs/site/manual/problem-author/page.ja.mdx) |
+| 質問する、開発に参加する | [アーキテクチャ](./docs/architecture/README.md) · [開発に参加する](./CONTRIBUTING.md) · [Discussions](https://github.com/susumutomita/TenkaCloud/discussions) |
 
 [Apache License 2.0](./LICENSE)。TenkaCloud は独立したプロジェクトで、Amazon Web Services, Inc. との提携・承認・後援の関係はありません。
