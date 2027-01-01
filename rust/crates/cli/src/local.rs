@@ -2,6 +2,7 @@
 //! commands other terminals use through it.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, IsTerminal, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use futures_util::future::LocalBoxFuture;
 use hyper::header::{AUTHORIZATION, HOST, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Uri};
 use rustix::process::{Pid, test_kill_process};
@@ -113,6 +115,16 @@ impl Session {
         path: &'static str,
         deadline: Duration,
     ) -> Result<(u16, Value)> {
+        self.send(data, path, None, deadline).await
+    }
+
+    async fn send(
+        &self,
+        data: &str,
+        path: &'static str,
+        body: Option<Vec<u8>>,
+        deadline: Duration,
+    ) -> Result<(u16, Value)> {
         let header = |value: &str| {
             HeaderValue::from_str(value).map_err(|error| Fault::internal(error.to_string()))
         };
@@ -126,7 +138,7 @@ impl Session {
             Method::POST,
             Uri::from_static(path),
             headers,
-            None,
+            body,
             deadline,
         )
         .await?;
@@ -342,7 +354,68 @@ pub async fn while_stopped<T>(
 /// How a managed host ended: `None` is a clean stop.
 type Outcome = Option<String>;
 
+/// What the running host offers of its registered challenges.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Offer {
+    /// Those that this computer cannot run, with the reason.
+    pub unplayable: BTreeMap<String, String>,
+    /// All that the Simulator creates, if one of them asks it for more.
+    pub resources: Vec<String>,
+}
+
+pub(crate) enum CatalogReload {
+    Inactive,
+    Applied(Offer),
+    Rejected(String),
+}
+
+pub(crate) async fn reload_catalog(
+    directory: &Path,
+    finding: Option<String>,
+) -> Result<CatalogReload> {
+    let Some((data, name)) = existing(directory)? else {
+        return Ok(CatalogReload::Inactive);
+    };
+    let Some(session) = Session::read(&data.join(SESSION_FILE))?.filter(Session::alive) else {
+        return Ok(CatalogReload::Inactive);
+    };
+    if session.protocol.is_none() {
+        return Ok(CatalogReload::Inactive);
+    }
+    let (status, answer) = session
+        .send(
+            &name,
+            "/reload-catalog",
+            finding.map(String::into_bytes),
+            Duration::from_secs(60),
+        )
+        .await?;
+    if !session.owns(&name, &answer) {
+        fail!("Could not confirm the catalog change. Check the local host.");
+    }
+    match status {
+        // A host of an earlier version says nothing about it.
+        200 => Ok(CatalogReload::Applied(match answer.get("offer") {
+            Some(offer) => Offer::deserialize(offer)?,
+            None => Offer::default(),
+        })),
+        409 => Ok(CatalogReload::Inactive),
+        422 => Ok(CatalogReload::Rejected(
+            answer["error"]
+                .as_str()
+                .unwrap_or("Catalog rejected.")
+                .to_owned(),
+        )),
+        413 => Ok(CatalogReload::Rejected("Catalog command too large.".into())),
+        _ => fail!("Unexpected local catalog response ({status})."),
+    }
+}
+
+type Reload = Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<Offer>>>;
+
 struct Control {
+    reload: RefCell<Option<Reload>>,
     token: String,
     session_id: String,
     directory: String,
@@ -353,11 +426,11 @@ struct Control {
 }
 
 impl Control {
-    async fn answer(&self, request: Request) -> Reply {
+    async fn answer(&self, mut request: Request) -> Reply {
         let credential = format!("Bearer {}", self.token);
         let known = matches!(
             request.target.as_str(),
-            "/down" | "/reset-organizer-key" | "/address"
+            "/down" | "/reset-organizer-key" | "/address" | "/reload-catalog"
         );
         let authorized = request
             .header(AUTHORIZATION)
@@ -368,6 +441,27 @@ impl Control {
         let own = json!({ "sessionId": self.session_id, "directory": self.directory });
         if request.header(DIRECTORY) != Some(&encode_uri_component(&self.directory)) {
             return json_reply(409, &own);
+        }
+        if request.target == "/reload-catalog" {
+            let Ok(message) = request.text(64 * 1024).await else {
+                return json_reply(413, &own);
+            };
+            let reload = self.reload.borrow().clone();
+            let Some(reload) = reload.filter(|_| !self.stop.requested()) else {
+                return json_reply(409, &own);
+            };
+            return match reload(message).await {
+                Ok(offer) => {
+                    let mut response = own;
+                    response["offer"] = json!(offer);
+                    json_reply(200, &response)
+                }
+                Err(error) => {
+                    let mut response = own;
+                    response["error"] = error.to_string().into();
+                    json_reply(422, &response)
+                }
+            };
         }
         match request.target.as_str() {
             "/reset-organizer-key" => return self.rotated(own),
@@ -425,6 +519,13 @@ pub struct Lifecycle {
 }
 
 impl Lifecycle {
+    pub(crate) fn on_reload(
+        &self,
+        action: impl Fn(String) -> LocalBoxFuture<'static, Result<Offer>> + 'static,
+    ) {
+        self.control.reload.replace(Some(Rc::new(action)));
+    }
+
     /// Requested by the organizer's terminal, a signal or another terminal.
     pub fn stop(&self) -> &Stop {
         &self.control.stop
@@ -491,6 +592,7 @@ pub async fn manage(
         bound.map_err(|error| Fault::internal(format!("No local control address: {error}")))?;
     let (stopping, stop) = Stop::channel();
     let control = Rc::new(Control {
+        reload: RefCell::default(),
         token: random_token(&LocalPlatform),
         session_id: random_token(&LocalPlatform),
         directory: name,

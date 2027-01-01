@@ -551,7 +551,220 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "Only items can be selected. On a local host each leftOut entry may include details with the same problemId, name, runtime, metadata and content as a display item. An imported application problem (--application) is not in the bundled catalog, so its item also carries metadata: the public part of its metadata.json."
+        "description": "Only items can be selected. On a local host each leftOut entry may include details with the same problemId, name, runtime, metadata and content as a display item. An imported application problem (--application) is not in the bundled catalog, so its item also carries metadata: the public part of its metadata.json. On the local host, registered items carry registered=true. The optional canAdd flag indicates that this administrator can manage catalog sources. Optional registrationErrors lists folder diagnostics for the organizer. Existing events retain their original definitions."
+      }
+    },
+    "/host/catalog/sources": {
+      "get": {
+        "operationId": "catalogSources",
+        "summary": "List local sources in the active catalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Registered sources, including startup diagnostics.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "canAdd": {
+                      "type": "boolean"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": ["standard", "folder", "git"]
+                          },
+                          "location": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "problemIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["id", "kind", "location", "problemIds"]
+                      }
+                    }
+                  },
+                  "required": ["canAdd", "sources"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the organizer console."
+          },
+          "403": {
+            "description": "Only the default catalog on the local 127.0.0.1 administrator listener is supported."
+          },
+          "422": {
+            "description": "Invalid source, invalid problems or rejected catalog. See message."
+          }
+        }
+      },
+      "post": {
+        "operationId": "addCatalogSource",
+        "summary": "Register a folder or a pinned public Git repository",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Updated the active selection and local registrations."
+          },
+          "401": {
+            "description": "Sign in to the organizer console."
+          },
+          "403": {
+            "description": "Only the default catalog on the local 127.0.0.1 administrator listener is supported."
+          },
+          "422": {
+            "description": "Invalid source, invalid problems or rejected catalog. See message. no_folder: this computer has no folder at the path."
+          },
+          "409": {
+            "description": "code_not_allowed. Ask the organizer to decide and repeat with allowCode."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "allowCode": {
+                        "type": "boolean",
+                        "description": "Explicit choice for plugins and panels. Omit to request confirmation if code is present."
+                      }
+                    },
+                    "required": ["path"]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "url": {
+                        "type": "string"
+                      },
+                      "ref": {
+                        "type": "string",
+                        "pattern": "^[a-fA-F0-9]{40}$"
+                      },
+                      "allowCode": {
+                        "type": "boolean",
+                        "description": "Explicit choice for plugins and panels. Omit to request confirmation if code is present."
+                      }
+                    },
+                    "required": ["url", "ref"]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/host/catalog/sources/{id}/reload": {
+      "post": {
+        "operationId": "reloadCatalogSource",
+        "summary": "Read this source again",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated the active selection and local registrations."
+          },
+          "401": {
+            "description": "Sign in to the organizer console."
+          },
+          "403": {
+            "description": "Only the default catalog on the local 127.0.0.1 administrator listener is supported."
+          },
+          "422": {
+            "description": "Invalid source, invalid problems or rejected catalog. See message. no_folder: this computer has no folder at the path."
+          },
+          "409": {
+            "description": "code_not_allowed. Ask the organizer to decide and repeat with allowCode."
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allowCode": {
+                    "type": "boolean",
+                    "description": "Explicit choice for plugins and panels. Omit to request confirmation if code is present."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/host/catalog/sources/{id}": {
+      "delete": {
+        "operationId": "removeCatalogSource",
+        "summary": "Remove a personal registration without deleting files",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated the active selection and local registrations."
+          },
+          "401": {
+            "description": "Sign in to the organizer console."
+          },
+          "403": {
+            "description": "Only the default catalog on the local 127.0.0.1 administrator listener is supported."
+          },
+          "422": {
+            "description": "Invalid source, invalid problems or rejected catalog. See message."
+          }
+        }
       }
     },
     "/events": {
@@ -728,7 +941,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful operation; response fields depend on runtime and event state.",
+            "description": "Event state and jobs. Each problem includes the saved name and an optional englishName from the event snapshot.",
             "content": {
               "application/json": {
                 "schema": {

@@ -1,6 +1,6 @@
 //! An author hands the topic to their agent. The host never runs generated code.
 use crate::i18n::{T, use_t};
-use crate::parts::{Button, Copy, Kind};
+use crate::parts::{Button, Copy, External, Kind};
 use crate::router::use_router;
 use leptos::prelude::*;
 
@@ -23,6 +23,8 @@ pub fn Create() -> impl IntoView {
     let t = use_t();
     let topic = RwSignal::new(String::new());
     let text = Signal::derive(move || topic.with(|s| prompt(t, s)));
+    let language = if t.ja() { "ja" } else { "en" };
+    let claude = format!("https://code.claude.com/docs/{language}/terminal-guide");
     view! {<section class="stack">
         <h1>{t.at("create.title")}</h1>
         <p>{t.at("create.idea")}</p>
@@ -34,6 +36,15 @@ pub fn Create() -> impl IntoView {
                 <Copy kind=Kind::Primary label=t.at("create.copy") text=text />
             </fieldset>
         </div>
-        <p>{t.at("create.paste")}</p>
+        <h2>{t.at("create.then")}</h2>
+        <ol class="steps">
+            <li><div>{t.at("create.open")}
+                <p class="row small"><span>{t.at("create.get")}</span>
+                    <External to=claude>"Claude Code"</External>
+                    <External to="https://developers.openai.com/codex/cli">"Codex"</External></p>
+            </div></li>
+            <li><div>{t.at("create.paste")}</div></li>
+            <li><div>{t.at("create.done")}</div></li>
+        </ol>
     </section>}
 }

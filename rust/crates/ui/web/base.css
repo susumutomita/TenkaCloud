@@ -928,6 +928,9 @@
     white-space: nowrap;
   }
 }
+.play-search > h1 + p {
+  margin-bottom: 16px;
+}
 .play-search .row > :first-child {
   flex: 1 1 180px;
   min-width: 0;

@@ -20,6 +20,7 @@ use tenkacloud_ui::next;
 mod preview;
 mod problems;
 mod purpose;
+mod registrations;
 mod report;
 mod scores;
 mod solo;

@@ -6,11 +6,15 @@ title: "問題を作る"
 
 ## Claude Code や Codex に頼む
 
-この PC で **作る** を開き、学んでほしいことを書いて文をコピーします。空のフォルダーで Claude Code か Codex に貼り付けます。エージェントは見本と同じ場所に新しい問題を作り、検査します。
+この PC で **作る** を開き、学んでほしいことを書いて文をコピーします。Claude Code か Codex に貼り付けます。エージェントは、新しい `my-problems` フォルダーの中で、見本と同じ場所に新しい問題を作り、検査します。
 
 ## できた問題を遊ぶ
 
-生成されたファイルを確認します。Docker の問題には Docker が必要です。元のフォルダーで `tenkacloud start --catalog my-problems` を実行し、**遊ぶ** で新しい問題名を選びます。今回はこのパックだけが表示されます。
+生成されたファイルを確認します。Docker の問題には Docker が必要です。エージェントが `tenkacloud pack add` でフォルダーを登録するので、**遊ぶ** に **自分の問題** の印が付いて、標準の問題と並びます。次に起動したときも同じです。詳しくは[自分の問題を登録する](/docs/operate/use-existing-pack/#register-local)を見てください。
+
+このフォルダーの問題だけを出すときは、`tenkacloud start --catalog my-problems` で起動します。
+
+公開 Git リポジトリは `tenkacloud pack add <HTTPS URL> --ref <40桁のコミットID>` で登録し、`tenkacloud pack remove <HTTPS URL>` で外します。プラグインとパネルは初期状態では無効です。内容を確認して信頼できる場合だけ、確認に同意するか、登録時に `--allow-code` を付けてください。
 
 ## 自分で書くときの決まり
 

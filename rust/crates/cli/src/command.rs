@@ -39,7 +39,7 @@ fn state_environment(name: &str) -> Option<String> {
 }
 
 /// Where this user's hosts and catalogs live unless `--data` says otherwise.
-fn home() -> Result<PathBuf> {
+pub(crate) fn home() -> Result<PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
     if let Some(home) = set("TENKACLOUD_HOME") {
         return std::path::absolute(&home)
@@ -83,7 +83,7 @@ fn more_descriptors(limit: Rlimit) -> Option<Rlimit> {
     })
 }
 
-pub fn host_locally(work: impl Future<Output = Result<()>>) -> Result<()> {
+pub fn host_locally<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
     let runtime = Builder::new_current_thread().enable_all().build();
     let runtime =
         runtime.map_err(|error| Fault::internal(format!("Cannot start the host: {error}")))?;
