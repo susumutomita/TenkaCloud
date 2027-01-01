@@ -14,6 +14,8 @@ title: "問題を作る"
 
 標準の問題と一緒に毎回使うには、`tenkacloud pack add my-problems` で[自分の問題を登録](/docs/operate/use-existing-pack/#register-local)します。
 
+公開 Git リポジトリは `tenkacloud pack add <HTTPS URL> --ref <40桁のコミットID>` で登録し、`tenkacloud pack remove <HTTPS URL>` で外します。プラグインとパネルは初期状態では無効です。内容を確認して信頼できる場合だけ、確認に同意するか、登録時に `--allow-code` を付けてください。
+
 ## 自分で書くときの決まり
 
 問題は 1 つのディレクトリです。中に入れるのは、問題文、参加者が作業する環境、得点の決め方です。TenkaCloud 本体のコードは要りません。

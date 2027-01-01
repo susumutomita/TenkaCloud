@@ -25,7 +25,7 @@ mod registry;
 pub(crate) use registry::registered;
 
 const USAGE: &str = "Usage: tenkacloud pack init <new directory> [--runtime <provider/engine>]\n       \
-                     tenkacloud pack add <directory>\n       tenkacloud pack list\n       tenkacloud pack remove <directory>\n       tenkacloud pack schema\n       tenkacloud pack validate <directory> [--json]\n       \
+                     tenkacloud pack add <directory> [--allow-code]\n       tenkacloud pack add <HTTPS URL> --ref <full commit> [--allow-code]\n       tenkacloud pack list\n       tenkacloud pack remove <directory or URL>\n       tenkacloud pack schema\n       tenkacloud pack validate <directory> [--json]\n       \
                      tenkacloud pack test <directory> [--json]\n       \
                      tenkacloud pack example <new directory>\n       \
                      tenkacloud pack verify-tutorial <directory>\n       \

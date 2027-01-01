@@ -1,11 +1,12 @@
 //! Local additions never change an explicit --catalog or the catalog of a cloud build.
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tempfile::{NamedTempFile, tempdir};
-use tenkacloud_catalog::{CatalogStore, Selection, import_catalog, problem_directories};
+use tenkacloud_catalog::git::GitRequest;
+use tenkacloud_catalog::{CatalogStore, Selection, Source, import_catalog, problem_directories};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_files::{Unreadable, io_fault, private_directory, read_private};
@@ -17,17 +18,102 @@ use crate::output::{say, warn};
 const NAME: &str = "added-problems.json";
 const LIMIT: u64 = 1024 * 1024;
 
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Folder {
-    path: PathBuf,
+fn location(source: &Source) -> &str {
+    match source {
+        Source::Local(local) => &local.path,
+        Source::Git(git) => &git.url,
+    }
+}
+
+fn describe(source: &Source) -> String {
+    match source {
+        Source::Local(local) => format!("folder {}", local.path),
+        Source::Git(git) => format!("Git {} at {}", git.url, git.reference),
+    }
+}
+
+fn selection(source: &Source) -> Result<Selection> {
+    Ok(serde_json::from_value(serde_json::json!({
+        "schemaVersion": 1, "sources": [source]
+    }))?)
+}
+
+fn valid(source: &Source) -> bool {
+    match source {
+        Source::Local(local) => Path::new(&local.path).is_absolute(),
+        Source::Git(git) => {
+            git.subdir.is_none() && GitRequest::new(&git.url, &git.reference, None).is_ok()
+        }
+    }
+}
+
+fn folder(name: &str) -> Result<Source> {
+    if name.contains("://") || name.starts_with('-') {
+        fail!("For a public Git repository use an HTTPS URL and --ref <full commit>.");
+    }
+    let path = Path::new(name);
+    let absolute = std::path::absolute(path).map_err(|e| io_fault(path, &e))?;
+    let path = fs::canonicalize(&absolute).unwrap_or(absolute);
+    Selection::directory(&path)?
+        .sources
+        .pop()
+        .ok_or_else(|| Fault::internal("No directory selected."))
+}
+
+fn candidate(args: &[String]) -> Result<(Source, bool)> {
+    let (args, allow) = match args {
+        [args @ .., flag] if flag == "--allow-code" => (args, true),
+        _ => (args, false),
+    };
+    let source = match args {
+        [name] => folder(name)?,
+        [url, flag, commit] if flag == "--ref" => {
+            let request = GitRequest::new(url, commit, None)?;
+            serde_json::from_value(serde_json::json!({
+                "url": url, "ref": request.commit
+            }))?
+        }
+        _ => fail!("{}", super::USAGE),
+    };
+    Ok((source, allow))
+}
+
+struct Imported {
+    ids: Vec<String>,
+    scripts: bool,
+}
+
+fn consent(source: &mut Source, allow: bool, ask: impl FnOnce() -> Result<bool>) -> Result<()> {
+    warn(
+        "Coordination plugins run on the host and have access to their match engine. Panels can access the whole participant page and session in the browser. Trust covers this source, including future folder changes.",
+    );
+    let code = allow || ask()?;
+    if !code {
+        warn("Registering with scripts disabled.");
+    }
+    match source {
+        Source::Local(local) => local.code = code,
+        Source::Git(git) => git.code = code,
+    }
+    Ok(())
+}
+
+fn ask_for_code() -> Result<bool> {
+    if !std::io::stdin().is_terminal()
+        || !std::io::stdout().is_terminal()
+        || !std::io::stderr().is_terminal()
+        || std::env::var_os("CI").is_some_and(|v| !v.is_empty())
+    {
+        return Ok(false);
+    }
+    crate::clear::confirm("Allow the scripts of this source to run? [y/N] ")
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Registry {
     schema_version: u8,
-    sources: Vec<Folder>,
+    sources: Vec<Source>,
 }
 
 impl Registry {
@@ -42,8 +128,10 @@ impl Registry {
                 let file: Self = serde_json::from_slice(&bytes).map_err(|_| {
                     Fault::internal(format!("Invalid {NAME}. Check the JSON and source paths."))
                 })?;
-                if file.schema_version != 1 || file.sources.iter().any(|s| !s.path.is_absolute()) {
-                    fail!("Invalid {NAME}. Expected schemaVersion 1 and absolute paths.");
+                if file.schema_version != 1 || file.sources.iter().any(|s| !valid(s)) {
+                    fail!(
+                        "Invalid {NAME}. Expected schemaVersion 1 and absolute paths or pinned public Git sources."
+                    );
                 }
                 Ok(file)
             }
@@ -72,8 +160,8 @@ fn standard(store: &CatalogStore, own: Catalog) -> Result<()> {
     Ok(())
 }
 
-fn append(store: &CatalogStore, path: &Path) -> Result<Vec<String>> {
-    let selection = Selection::directory(path)?;
+fn append(store: &CatalogStore, input: &Source) -> Result<Imported> {
+    let selection = selection(input)?;
     let mut added = store
         .append_for_host(&selection, check_offers)
         .map_err(|error| Fault::internal(error.for_terminal()))?;
@@ -84,6 +172,7 @@ fn append(store: &CatalogStore, path: &Path) -> Result<Vec<String>> {
         .snapshot_directory(source.revision.digest())
         .join(source.revision.problems_root());
     let mut ids = Vec::new();
+    let mut scripts = false;
     for directory in problem_directories(&root)? {
         if let Some(id) = directory.file_name() {
             ids.push(id.to_string_lossy().into_owned());
@@ -91,12 +180,10 @@ fn append(store: &CatalogStore, path: &Path) -> Result<Vec<String>> {
         if directory.join("coordination/plugin.js").is_file()
             || directory.join("portal/panels.js").is_file()
         {
-            warn(
-                "Local scripts are disabled. They could run on the host or in participants' browsers.",
-            );
+            scripts = true;
         }
     }
-    Ok(ids)
+    Ok(Imported { ids, scripts })
 }
 
 /// Skip only the unreadable additions. Never fall back from an explicit catalog.
@@ -118,16 +205,16 @@ pub(crate) fn registered(
         return Ok(local);
     }
     if named.is_some() {
-        say("Using --catalog. Registered folders are not included.");
+        say("Using --catalog. Registered sources are not included.");
         return Ok(local);
     }
     let store = CatalogStore::at(&home.join("catalog-store"))?;
     standard(&store, own)?;
-    for folder in file.sources {
-        match append(&store, &folder.path) {
-            Ok(ids) => local.personal.extend(ids),
+    for source in file.sources {
+        match append(&store, &source) {
+            Ok(imported) => local.personal.extend(imported.ids),
             Err(error) => {
-                let message = format!("{}: {error}", folder.path.display());
+                let message = format!("{}: {error}", describe(&source));
                 warn(&message);
                 local.findings.push(message);
             }
@@ -155,22 +242,26 @@ pub(super) fn change(args: &[String]) -> Result<()> {
     let mut file = Registry::read(&home)?;
     let candidate = match args {
         [verb] if verb == "list" => None,
-        [verb, name] if !name.starts_with('-') && matches!(verb.as_str(), "remove" | "add") => {
-            let path = Path::new(name);
-            let absolute = std::path::absolute(path).map_err(|e| io_fault(path, &e))?;
-            let path = fs::canonicalize(&absolute).unwrap_or(absolute);
+        [verb, name] if verb == "remove" && !name.starts_with('-') => {
+            let key = if name.contains("://") {
+                name.clone()
+            } else {
+                location(&folder(name)?).to_owned()
+            };
             let count = file.sources.len();
-            file.sources.retain(|s| s.path != path);
-            if verb == "remove" {
-                if file.sources.len() == count {
-                    fail!("Not registered: {}", path.display());
-                }
-                file.save(&home)?;
-                say(format_args!("Removed {}.", path.display()));
-                refresh(&home)?;
-                return Ok(());
+            file.sources.retain(|s| location(s) != key);
+            if file.sources.len() == count {
+                fail!("Source not registered. Run tenkacloud pack list.");
             }
-            Some(path)
+            file.save(&home)?;
+            say(format_args!("Removed {key}."));
+            refresh(&home)?;
+            return Ok(());
+        }
+        [verb, rest @ ..] if verb == "add" => {
+            let (source, allow) = candidate(rest)?;
+            file.sources.retain(|s| location(s) != location(&source));
+            Some((source, allow))
         }
         _ => fail!("{}", super::USAGE),
     };
@@ -192,33 +283,30 @@ pub(super) fn change(args: &[String]) -> Result<()> {
         ));
     }
     let mut index = standard.len() + 1;
-    for folder in &file.sources {
-        match append(&store, &folder.path) {
-            Ok(ids) => {
+    for source in &file.sources {
+        match append(&store, source) {
+            Ok(imported) => {
                 say(format_args!(
-                    "Source {index}: folder {} ({} problems)",
-                    folder.path.display(),
-                    ids.len()
+                    "Source {index}: {} ({} problems)",
+                    describe(source),
+                    imported.ids.len()
                 ));
                 index += 1;
             }
             Err(error) => {
-                warn(format_args!(
-                    "Unavailable: {}. {error}",
-                    folder.path.display()
-                ));
+                warn(format_args!("Unavailable: {}. {error}", describe(source)));
                 if candidate.is_some() {
-                    fail!("Repair or remove the unavailable folder before adding another.");
+                    fail!("Repair or remove the unavailable source before adding another.");
                 }
             }
         }
     }
-    if let Some(path) = candidate {
-        say(format_args!("Source {index}: folder {}", path.display()));
-        let ids = match append(&store, &path) {
+    if let Some((mut source, allow)) = candidate {
+        say(format_args!("Source {index}: {}", describe(&source)));
+        let Imported { ids, scripts } = match append(&store, &source) {
             Ok(ids) => ids,
             Err(error) => {
-                let message = format!("{}: {error}", path.display());
+                let message = format!("{}: {error}", describe(&source));
                 if let Err(report) = crate::command::host_locally(crate::local::reload_catalog(
                     &home.join("host"),
                     Some(message),
@@ -228,7 +316,10 @@ pub(super) fn change(args: &[String]) -> Result<()> {
                 return Err(error);
             }
         };
-        file.sources.push(Folder { path });
+        if scripts {
+            consent(&mut source, allow, ask_for_code)?;
+        }
+        file.sources.push(source);
         file.save(&home)?;
         say(format_args!("Registered {} problems.", ids.len()));
         for id in ids {
@@ -244,6 +335,75 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use tenkacloud_catalog::create_pack;
+
+    #[test]
+    fn public_git_is_pinned_and_panels_require_consent() -> Result<()> {
+        use tenkacloud_catalog::git::GitRemote;
+        const URL: &str = "https://example.invalid/pack.git";
+        const COMMIT: &str = "1234567890123456789012345678901234567890";
+        struct Synthetic;
+        impl GitRemote for Synthetic {
+            fn resolve(&self, url: &str, reference: &str) -> Result<String> {
+                assert_eq!((url, reference), (URL, COMMIT));
+                Ok(reference.to_owned())
+            }
+            fn fetch(&self, request: &GitRequest, destination: &Path) -> Result<Vec<String>> {
+                assert_eq!(request.commit, COMMIT);
+                create_pack(destination, "aws/cloudformation")?;
+                let panel = destination.join("problems/challenges/first-secret/portal/panels.js");
+                fs::create_dir_all(panel.parent().expect("portal"))
+                    .map_err(|e| io_fault(&panel, &e))?;
+                fs::write(&panel, "// synthetic panel").map_err(|e| io_fault(&panel, &e))?;
+                Ok(Vec::new())
+            }
+        }
+        let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;
+        let home = tmp.path();
+        let store = CatalogStore::below(home)?;
+        assert!(candidate(&[URL.into(), "--ref".into(), "main".into()]).is_err());
+        assert!(candidate(&[URL.into()]).is_err());
+        let mut args = vec![URL.into(), "--ref".into(), COMMIT.into()];
+        for (flag, answer) in [(false, false), (false, true), (true, false)] {
+            if flag {
+                args.push("--allow-code".into());
+            }
+            let (mut source, allow) = candidate(&args)?;
+            assert_eq!(allow, flag);
+            consent(&mut source, allow, || {
+                assert!(!flag);
+                Ok(answer)
+            })?;
+            let registry = Registry {
+                schema_version: 1,
+                sources: vec![source],
+            };
+            registry.save(home)?;
+            let saved = Registry::read(home)?;
+            assert_eq!(saved.sources, registry.sources);
+            let choice = selection(&saved.sources[0])?;
+            store.download_with(&choice, &Synthetic)?;
+            let selected = store.selected()?;
+            let snapshot = &selected[0];
+            assert_eq!(snapshot.revision.commit(), COMMIT);
+            let problem = problem_directories(&snapshot.problem_root)?;
+            assert_eq!(snapshot.shown(&problem[0]).panels.is_some(), flag || answer);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn local_code_permission_is_not_inherited_on_a_new_add() -> Result<()> {
+        let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;
+        let name = tmp.path().join("my-pack").to_string_lossy().into_owned();
+        let (mut source, allow) = candidate(&[name.clone(), "--allow-code".into()])?;
+        consent(&mut source, allow, || panic!("explicit permission"))?;
+        assert_eq!(serde_json::to_value(&source)?["code"], true);
+        let (fresh, allow) = candidate(&[name])?;
+        assert!(!allow);
+        assert_eq!(location(&source), location(&fresh));
+        assert!(serde_json::to_value(&fresh)?.get("code").is_none());
+        Ok(())
+    }
 
     #[test]
     fn folders_are_private_reloaded_and_skipped_individually() -> Result<()> {
@@ -265,10 +425,8 @@ mod tests {
         let registry = Registry {
             schema_version: 1,
             sources: vec![
-                Folder {
-                    path: home.join("missing"),
-                },
-                Folder { path: pack.clone() },
+                folder(&home.join("missing").to_string_lossy())?,
+                folder(&pack.to_string_lossy())?,
             ],
         };
         registry.save(home)?;

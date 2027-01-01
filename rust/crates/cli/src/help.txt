@@ -11,7 +11,9 @@ Usage: tenkacloud [start] [options]
        tenkacloud mcp [--env-file <private-file>]  Participant tools for an MCP client over standard input and output, for the team
                                                 that TENKACLOUD_PARTICIPANT_API_URL and TENKACLOUD_TEAM_KEY name
        tenkacloud pack init <new directory> [--runtime <provider/engine>]  Create a problem pack to begin with (including docker/compose)
-       tenkacloud pack add <directory> | list | remove <directory>  Manage local packs for the next start
+       tenkacloud pack add <directory> [--allow-code]
+       tenkacloud pack add <HTTPS URL> --ref <full commit> [--allow-code]
+       tenkacloud pack list | remove <directory or URL>  Manage local packs
        tenkacloud pack schema  Print the metadata.json schema
        tenkacloud pack validate <directory> [--json]  Check a problem pack without deploying it. Ends with 1 if it is
                                                 invalid, and with 2 if there is none
