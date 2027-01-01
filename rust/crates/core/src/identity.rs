@@ -210,8 +210,12 @@ impl HostingDomain {
 
     /// Whether the console key and its sessions open nothing.
     pub(crate) fn organizers_need_identity(&self) -> Result<bool> {
-        let identity = self.stored_identity()?;
-        Ok(self.settings.identity_required || identity.is_some_and(|it| it.in_force))
+        let active = self.organizer_identity_in_force()?;
+        Ok(self.settings.identity_required || active == Some(true))
+    }
+    /// None means there is no provider to issue an invitation for. No secret is opened.
+    pub fn organizer_identity_in_force(&self) -> Result<Option<bool>> {
+        Ok(self.stored_identity()?.map(|identity| identity.in_force))
     }
     /// Whether a team's shared key alone opens nothing.
     pub(crate) fn participants_need_identity(&self) -> Result<bool> {

@@ -68,6 +68,9 @@ TenkaCloud checks SHA256SUMS and caches the archive in `TENKACLOUD_HOME/executab
 It prints two addresses and the service key file location. On first use the organizer screen
 opens signed in. Only your private terminal shows the organizer key.
 If the browser cannot open, follow the printed recovery command in your own terminal.
+
+After redeploying, use your existing organizer key or company sign-in. If you lost the key, run the command printed last, usually `tenkacloud reset aws` or `tenkacloud reset cloudflare`. Confirming signs out all organizers of the selected organization and shows the new key only in your terminal. If AWS blocks the default region and allows just one alternative, deployment and reset both use that region.
+
 **Back up the key file.** It
 seals the keys of the teams, and nothing else can replace it.
 
@@ -118,9 +121,6 @@ data and function time, by list prices and without the free amounts. When that i
 you deploy again. This limits an attack and does not stop it at an exact amount: AWS counts with a
 delay of some minutes, in which a large attack can cost some 20 dollars more. AWS does not say whether
 it bills the requests that a closed address refuses. Set a budget in AWS Budgets, too.
-
-**Other commands** find the database of this service with `--to aws --name main`, for example to
-replace the organizer key: `tenkacloud cloud reset --to aws --name main --organization main`.
 
 Exercises in AWS accounts of the competitors need no further option. The function has a role that may
 only assume the roles which those accounts created for it, see [AWS exercises](#aws-exercises).

@@ -9,6 +9,8 @@ use tenkacloud_files::io_fault;
 use crate::clear::confirm;
 use crate::output::{ask, say};
 
+pub(super) const DEFAULT_SERVICE: &str = "main";
+
 pub(super) fn interactive() -> bool {
     io::stdin().is_terminal() && io::stdout().is_terminal() && std::env::var_os("CI").is_none()
 }
@@ -59,10 +61,10 @@ pub(crate) fn arguments(action: &str, rest: &[String]) -> Result<Option<Vec<Stri
     {
         fail!("Give the destination once, as in tenkacloud {action} {destination}.");
     }
-    let command = if action == "destroy" {
-        "remove"
-    } else {
-        "deploy"
+    let command = match action {
+        "destroy" => "remove",
+        "reset" => "reset",
+        _ => "deploy",
     };
     let mut result = vec![command.to_owned(), format!("--to={destination}")];
     result.extend_from_slice(options);
@@ -70,11 +72,11 @@ pub(crate) fn arguments(action: &str, rest: &[String]) -> Result<Option<Vec<Stri
 }
 
 /// Only examine filenames. Never open any service's key to select a default.
-pub(super) fn default_name(home: &Path) -> Result<String> {
+pub(super) fn default_name(home: &Path, confirm_at_reset: bool) -> Result<String> {
     let directory = home.join("cloud");
     let entries = match std::fs::read_dir(&directory) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok("main".into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(DEFAULT_SERVICE.into()),
         Err(error) => return Err(io_fault(&directory, &error)),
     };
     let mut names = Vec::new();
@@ -89,16 +91,15 @@ pub(super) fn default_name(home: &Path) -> Result<String> {
         }
     }
     names.sort();
-    if names.is_empty() || names.iter().any(|name| name == "main") {
-        return Ok("main".into());
+    if names.is_empty() || names.iter().any(|name| name == DEFAULT_SERVICE) {
+        return Ok(DEFAULT_SERVICE.into());
     }
     say(format_args!(
         "Services recorded on this computer: {}",
         names.join(", ")
     ));
     if let [name] = names.as_slice()
-        && interactive()
-        && confirm(&format!("Use {name}? [y/N] "))?
+        && (confirm_at_reset || (interactive() && confirm(&format!("Use {name}? [y/N] "))?))
     {
         return Ok(name.clone());
     }
@@ -111,7 +112,11 @@ mod tests {
 
     #[test]
     fn commands_reach_the_existing_operator_without_changing_consent() {
-        for (action, original) in [("deploy", "deploy"), ("destroy", "remove")] {
+        for (action, original) in [
+            ("deploy", "deploy"),
+            ("destroy", "remove"),
+            ("reset", "reset"),
+        ] {
             for target in ["aws", "cloudflare"] {
                 let args = arguments(action, &[target.into(), "--name=test".into()])
                     .unwrap()

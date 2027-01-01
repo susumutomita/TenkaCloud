@@ -144,7 +144,7 @@ With keys, organizers cannot see who is signed in, remove one person or limit ho
 | What happened | What to do | What goes on for a while |
 | --- | --- | --- |
 | A team's key leaked | Regenerate it in the event | AWS credentials that were already issued, until they end |
-| The organizer key leaked | `cloud reset --organization <name>` | Nothing |
+| The organizer key leaked | `tenkacloud reset aws` or `tenkacloud reset cloudflare` | Nothing |
 | The AWS access key leaked | Disable it in IAM, deploy with a new one | Sessions of 15 minutes that were already issued |
 | The database token leaked | Invalidate all tokens, deploy with a new one | Tokens of a Turso group, which are invalidated separately |
 | A competitor leaves | Tear the event down first, then delete the role or the pool | Without the teardown the environments stay |

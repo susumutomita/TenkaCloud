@@ -57,6 +57,8 @@ make deploy
 
 The first time you sign in to Turso in the browser. It shows the AWS account and what it creates, asks once, and prints the two addresses and the organizer key. After you change problems or this checkout, `make deploy` again brings them there. `make destroy` deletes the service. With `make deploy TO=cloudflare` the same service runs on Cloudflare Workers, with its data in Cloudflare's own database D1. It then needs no Turso and is made to fit the [free plan](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan).
 
+After redeploying, use your existing organizer key or company sign-in. If you lost the key, run the command printed last, usually `tenkacloud reset aws` or `tenkacloud reset cloudflare`. Confirming signs out all organizers of the selected organization and shows the new key only in your terminal. If AWS blocks the default region and allows just one alternative, deployment and reset both use that region.
+
 - **Back up the key file** that the first deployment names.
 - This is a **preview**. It has been set up and deleted in a real AWS account with Turso, and a small event of one team ran there. Cloudflare has not been tried.
 - The cloud services charge you for what you use.
