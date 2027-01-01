@@ -99,6 +99,7 @@ service, without the data: `tenkacloud destroy aws`, `turso db destroy tenkaclou
 | A database that you have | Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, then `tenkacloud deploy aws` |
 | Another token of the database | Set `TURSO_AUTH_TOKEN` only, then `tenkacloud deploy aws` |
 | The latest problems | `brew upgrade tenkacloud`, then `tenkacloud deploy aws`. Each release includes its own catalog |
+| Your own problems | `tenkacloud pack add ./my-problems`, then `tenkacloud deploy aws`. [What it says about them](docs/site/operate/deploy-paths/page.mdx) |
 | A newer version | Run `brew upgrade tenkacloud`, then `tenkacloud deploy aws` again. Data and addresses stay |
 | Everything deleted | `tenkacloud destroy aws`. The database and the key file stay |
 

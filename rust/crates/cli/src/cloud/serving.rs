@@ -21,6 +21,7 @@ use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::front::{Head, Role, error_body};
 use tenkacloud_core::platform::Platform;
+use tenkacloud_core::sources::Offer;
 use tenkacloud_https::http::{DirectTransport, KeptTransport};
 use tenkacloud_https::message::{Request, Response, Transport};
 use tenkacloud_replica::claim_database;
@@ -29,10 +30,10 @@ use tenkacloud_worker::{
 };
 use url::{Host, Url};
 
+use super::problems::write_down;
 use super::terms::{Aws, Terms, given};
-use super::{Database, catalog, set};
+use super::{Database, set};
 use crate::assets::Assets;
-use crate::catalogs::Catalogs;
 use crate::http::listener::client_address;
 use crate::http::transport::{self, Reply, Server, bind, handler, json_reply, reply};
 use crate::http::web::{WebFiles, content};
@@ -65,7 +66,12 @@ const VALUES: [&str; 22] = [
     "simulator-token",
     "simulator-region",
 ];
-const FLAGS: [&str; 3] = ["require-identity", "other-clouds", "help"];
+const FLAGS: [&str; 4] = [
+    "require-identity",
+    "other-clouds",
+    "standard-problems-only",
+    "help",
+];
 
 /// How often this process looks for work that nobody does.
 const LOOK: Duration = Duration::from_secs(10);
@@ -510,10 +516,13 @@ impl<'a> Wished<'a> {
         let simulated = self.simulator.is_some();
         self.terms.fit(&*database.remote, simulated).await?;
         self.terms.open_practice(&*database.remote).await?;
-        let selected = Catalogs::select(home, assets.catalog, self.terms.catalog)?;
+        let problems = &self.terms.problems;
+        let selected = problems.select(home, assets.catalog, self.terms.reach(simulated))?;
+        say(&selected.list);
         Ok(Opened {
-            catalog: catalog(&selected, self.terms.other_clouds)?,
-            web: selected.web(&assets.web)?,
+            web: selected.catalogs.web(&assets.web)?,
+            offer: problems.started(&selected),
+            catalog: selected.catalog,
             wished: self,
             outbound,
             database,
@@ -529,10 +538,16 @@ pub struct Opened<'a> {
     database: Database,
     key: String,
     catalog: Catalog,
+    offer: Offer,
     web: Rc<dyn WebFiles>,
 }
 
 impl Opened<'_> {
+    /// For a process that nothing deploys. What a deployment offers, that wrote down itself.
+    pub async fn write_down(&self) -> Result<()> {
+        write_down(&*self.database.remote, &self.offer).await
+    }
+
     pub fn served(&self, role: Role) -> Result<Rc<Served>> {
         let Wished {
             terms,
@@ -596,6 +611,7 @@ pub async fn run(
         listeners.push((role, listener, address));
     }
     let opened = wished.open(home, environment).await?;
+    opened.write_down().await?;
     let mut servers = Vec::new();
     let mut looking = None;
     for (role, listener, address) in listeners {

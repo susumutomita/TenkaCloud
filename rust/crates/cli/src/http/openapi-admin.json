@@ -551,17 +551,18 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "Only items can be selected. On a local host each leftOut entry may include details with the same problemId, name, runtime, metadata and content as a display item. An imported application problem (--application) is not in the bundled catalog, so its item also carries metadata: the public part of its metadata.json. On the local host, registered items carry registered=true. The optional canAdd flag indicates that this administrator can manage catalog sources. Optional registrationErrors lists folder diagnostics for the organizer. Existing events retain their original definitions."
+        "description": "Only items can be selected. On a local host each leftOut entry may include details with the same problemId, name, runtime, metadata and content as a display item. An imported application problem (--application) is not in the bundled catalog, so its item also carries metadata: the public part of its metadata.json. Items that the operator added to the standard ones carry registered=true. The optional canAdd flag indicates that this administrator can manage catalog sources. Optional registrationErrors lists folder diagnostics for the organizer. Existing events retain their original definitions."
       }
     },
     "/host/catalog/sources": {
       "get": {
         "operationId": "catalogSources",
-        "summary": "List local sources in the active catalog",
+        "summary": "List where the challenges come from",
+        "description": "On a local host, the sources that its administrator manages. On a shared service, what its latest deployment brought, for the owners of an organization: canAdd is false, a folder has only its name, and sources have no id.",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Registered sources, including startup diagnostics.",
+            "description": "Sources, including startup diagnostics of a local host.",
             "content": {
               "application/json": {
                 "schema": {
@@ -601,8 +602,23 @@
                             "type": "string"
                           }
                         },
-                        "required": ["id", "kind", "location", "problemIds"]
+                        "required": ["kind", "location", "problemIds"]
                       }
+                    },
+                    "deployedAt": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Only on a shared service: when it got these sources. Null if that was not written down."
+                    },
+                    "add": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Only on a shared service: the command that adds a challenge on the computer of its operator. Null if the operator keeps a catalog instead."
+                    },
+                    "deploy": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Only on a shared service: the command that deploys it again after that. Null if it has to be restarted instead."
                     }
                   },
                   "required": ["canAdd", "sources"]

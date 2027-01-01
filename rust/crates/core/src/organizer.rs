@@ -247,6 +247,7 @@ impl HostingDomain {
                 if self.can_register(principal) {
                     catalog["canAdd"] = true.into();
                 }
+                self.mark_registered(&mut catalog).await?;
                 catalog
             }
             (_, path) if path.starts_with(crate::sources::ROOT) => {

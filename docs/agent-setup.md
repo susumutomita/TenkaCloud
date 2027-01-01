@@ -11,7 +11,7 @@ Use the same commands as a person would. Answer in their language. Ask whether t
 1. Run `tenkacloud version`. If missing, ask permission before running `brew install susumutomita/tap/tenkacloud`.
 2. Run `tenkacloud deploy aws` or `tenkacloud deploy cloudflare` without approval flags or a terminal. This reports missing prerequisites or stops at the plan without creating anything.
 3. For each missing tool, explain why it is needed and ask before running the installation command shown. For missing sign-ins, have the person run the indicated command in their own terminal and sign in using their own browser. For Cloudflare have them set the account and token privately.
-4. Repeat the check. Show the service, account, region if applicable, resources and costs. Ask whether to proceed. Only with that consent run the same command with `--yes`.
+4. Repeat the check. Show the service, account, region if applicable, resources and costs. Ask whether to proceed. Also show the list of problems. If it warns that "this deployment does not have them", ask about these problems separately: only if the person agrees to lose them add `--allow-fewer-problems`. Only with that consent run the same command with `--yes`.
 5. Report both public addresses and the location of the service key file. Tell them to back it up. The first organizer screen opens signed in. If the browser cannot open, pass along the command shown for the person to run in their own terminal.
 
 ## Host on this computer

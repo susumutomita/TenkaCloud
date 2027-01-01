@@ -1,4 +1,4 @@
-//! Local additions never change an explicit --catalog or the catalog of a cloud build.
+//! Problems that somebody added on this computer. They never change an explicit --catalog.
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{IsTerminal, Write};
@@ -379,6 +379,31 @@ pub(crate) fn registered(
     Ok(local)
 }
 
+/// The same for a service that others use. It gets all of them, or nothing is deployed: whoever
+/// added one would miss it only when the event is near.
+pub(crate) fn registered_for_a_service(
+    home: &Path,
+    own: Catalog,
+    named: &mut Option<PathBuf>,
+) -> Result<()> {
+    let file = Registry::read(home)?;
+    if file.sources.is_empty() {
+        return Ok(());
+    }
+    if named.is_some() {
+        say("Using --catalog. Problems from tenkacloud pack add are not included.");
+        return Ok(());
+    }
+    let findings = load_sources(home, own, named, file)?.findings;
+    if !findings.is_empty() {
+        fail!(
+            "Some of your own problems cannot be read, so nothing was deployed. Repair them, take them out with tenkacloud pack remove, or leave all of your own out with --standard-problems-only.\n{}",
+            findings.join("\n")
+        );
+    }
+    Ok(())
+}
+
 fn load_sources(
     home: &Path,
     own: Catalog,
@@ -741,14 +766,18 @@ fn prepare(
 /// Whoever wrote the challenges hears at once which of them nobody can play here, and why.
 fn summary(ids: &[String], offer: Option<&Offer>) -> Vec<String> {
     let reason = |id: &String| offer?.unplayable.get(id);
-    let mut lines = vec![format!("Registered {} problems.", ids.len())];
+    let count = match ids.len() {
+        1 => "1 problem".into(),
+        count => format!("{count} problems"),
+    };
+    let mut lines = vec![format!("Added {count}.")];
     lines.extend(ids.iter().map(|id| match reason(id) {
         Some(reason) => format!("  {id}: cannot be played on this computer: {reason}"),
         None => format!("  {id}"),
     }));
     match offer {
         None => lines.push(
-            "TenkaCloud is not running. Start it and add them again to see whether this computer can run them."
+            "They are offered from the next start of tenkacloud on this computer, and go along with tenkacloud deploy."
                 .into(),
         ),
         Some(offer) if !offer.resources.is_empty() && ids.iter().any(|id| reason(id).is_some()) => {
@@ -772,20 +801,20 @@ mod tests {
             resources: vec!["AWS::SSM::Parameter".into(), "AWS::S3::Bucket".into()],
             ..Offer::default()
         };
-        let plain = ["Registered 2 problems.", "  one", "  two"];
+        let plain = ["Added 2 problems.", "  one", "  two"];
         assert_eq!(summary(&ids, Some(&offer)), plain);
         let reason = "the Simulator cannot create Custom::Files";
         offer.unplayable.insert("two".into(), reason.into());
         assert_eq!(
             summary(&ids, Some(&offer)),
             [
-                "Registered 2 problems.",
+                "Added 2 problems.",
                 "  one",
                 "  two: cannot be played on this computer: the Simulator cannot create Custom::Files",
                 "The Simulator on this computer creates only: AWS::SSM::Parameter, AWS::S3::Bucket",
             ]
         );
-        assert!(summary(&ids, None)[3].contains("TenkaCloud is not running"));
+        assert!(summary(&ids, None)[3].contains("tenkacloud deploy"));
     }
 
     #[tokio::test]

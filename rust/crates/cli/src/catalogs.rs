@@ -66,6 +66,13 @@ impl Catalogs {
         })
     }
 
+    /// Of every edition whose files [`Catalogs::web`] has.
+    pub fn digests(&self) -> Vec<String> {
+        let editions = self.retained.iter();
+        let digests = editions.map(|edition| edition.revision.digest().to_owned());
+        digests.collect()
+    }
+
     /// The pages of this executable, and what the problems bring along for browsers. Events that use
     /// an earlier edition find its files too.
     pub fn web(&self, pages: &Rc<dyn WebFiles>) -> Result<Rc<dyn WebFiles>> {

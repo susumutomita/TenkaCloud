@@ -16,13 +16,12 @@ use tenkacloud_replica::{clouds_in_use, editions_in_use, stacks_in_use};
 use tenkacloud_worker::CALLBACK;
 
 use super::lambda::{CLOSED, secret_names};
+use super::problems::{Change, fit, keeps_events, write_down};
 use super::terms::{Terms, given};
 use super::turso::{Place, Turso};
 use super::zip::Zip;
-use super::{Database, catalog, checked_name, key_file, organization_name, set, transport_to};
+use super::{Database, checked_name, key_file, organization_name, set, transport_to};
 use crate::amazon::enter;
-use crate::assets::Assets;
-use crate::catalogs::Catalogs;
 use crate::clear::confirm;
 use crate::options::Arguments;
 use crate::output::say;
@@ -406,9 +405,7 @@ pub async fn deploy(
     let (people, allowed) = (people(options)?, allowed(options)?);
     let first = given(options, "organization").unwrap_or(FIRST);
     organization_name(first)?;
-    let Some(assets) = Assets::embedded() else {
-        fail!("This executable was compiled without the web interfaces and the service.");
-    };
+    let assets = super::embedded()?;
     // A long build only begins when nothing else is left to ask.
     let made = given(options, "build");
     let fetch = super::linux::automatic(
@@ -457,13 +454,28 @@ pub async fn deploy(
         &environment,
     );
     let store = store.await?;
+    let problems = &terms.problems;
+    let selected = problems.select(home, assets.catalog, terms.reach(true))?;
+    terms.practiced(&selected.catalog)?;
+    let kept = CatalogStore::at(&selected.catalogs.store)?;
+    if let Some((executable, _)) = &ready {
+        fit(executable.len(), &kept, &kept.selection()?.sources)?;
+    }
+    say(&selected.list);
+    let offer = problems.deployed(&selected, options);
+    let change = match &store {
+        Store::Known(database) if running.is_some() => {
+            Change::of(&*database.remote, &offer).await?
+        }
+        _ => Change::None,
+    };
     say(plan(&stack, &own, &store, dollars));
     if failed.is_some() {
         say(format_args!(
             "The creation or the deletion of {stack} failed before. What is left of it is deleted first."
         ));
     }
-    if !agreed(options, "Go on? [y/N] ")? {
+    if !change.agreed(options)? {
         say("Nothing was changed.");
         return Ok(());
     }
@@ -491,22 +503,14 @@ pub async fn deploy(
     }
     let key = database.claim(home, service).await?;
     terms.fit(&*database.remote, true).await?;
-    let selected = Catalogs::select(home, assets.catalog, terms.catalog)?;
-    terms.practiced(&catalog(&selected, terms.other_clouds)?)?;
-    let problems = CatalogStore::at(&selected.store)?;
     let in_use = editions_in_use(&*database.remote).await?;
-    let here = problems.selection()?.all();
+    let here = kept.selection()?.all();
     let needed = [offered(running, &here), in_use.clone()].concat();
-    let editions = problems.selection()?.keeping(&needed);
+    let editions = kept.selection()?.keeping(&needed).without_places();
     let packed = digests(&editions.all());
-    if !in_use.iter().all(|digest| packed.contains(digest)) {
-        say(
-            "Events that are not over use an earlier edition of the problems, which only the machine has that deployed it. Deployed from here, their diagrams and controls go missing. Deploy from that machine, or end those events first.",
-        );
-        if !agreed(options, "Go on without them? [y/N] ")? {
-            say("The service was not changed.");
-            return Ok(());
-        }
+    if !keeps_events(&*database.remote, &packed, options).await? {
+        say("The service was not changed.");
+        return Ok(());
     }
     terms.open_practice(&*database.remote).await?;
     if let Some(command) = made {
@@ -516,7 +520,8 @@ pub async fn deploy(
         Some(ready) => ready,
         None => self::executable(options)?,
     };
-    let package = package(&executable, &problems, &editions)?;
+    fit(executable.len(), &kept, &editions.all())?;
+    let package = package(&executable, &kept, &editions)?;
     let name = format!("{}.zip", &sha256_hex(&package)[..16]);
 
     let [key_name, token_name] = secret_names(service);
@@ -589,6 +594,7 @@ pub async fn deploy(
     let parameters = parameters.map(|(name, value)| (name.to_owned(), value));
     let made = own.host(&stack, TEMPLATE, parameters.collect()).await?;
     own.clean(&bucket, &[&name, TEMPLATES]).await?;
+    write_down(&*database.remote, &offer).await?;
     // Events were created all the while, and another machine may have deployed what they got.
     let used = editions_in_use(&*database.remote).await?;
     let lost = |digest: &String| !packed.contains(digest) && !in_use.contains(digest);

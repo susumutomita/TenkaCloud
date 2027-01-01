@@ -68,6 +68,35 @@ Back up the key file here, too. [AWS problems need two more options](https://git
 
 **To keep the data at Turso instead**, create a new, empty database there without replicas, and also set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for each command.
 
+<h2 id="own-problems">Bring your own problems</h2>
+
+Problems that you added on this computer with `tenkacloud pack add` go along with every `tenkacloud deploy`. There is nothing else to name.
+
+```sh
+tenkacloud pack add ./my-problems
+tenkacloud deploy aws
+```
+
+Before it asks, the deployment lists what the service gets and what it cannot run:
+
+```text
+The service will offer:
+  standard               7 of 10: hello-world, crypto-battle, …
+  /home/you/my-problems  first-secret
+It cannot run these of yours:
+  free-coffee  Docker problems run on your own computer only
+It cannot run these standard ones:
+  3  Docker problems run on your own computer only
+```
+
+- Events that are open go on without a change. Events that you create after that can have the new problems.
+- If a problem of yours has an error, nothing is deployed, and the command says what to repair. `--standard-problems-only` leaves all of your own out.
+- If the service has problems now that this deployment does not have, for example because another computer deployed it, the command names them with their folders and asks. With `--yes` it stops, unless you also say `--allow-fewer-problems`.
+- `--catalog` deploys only what it names, without the problems that you added.
+- On AWS, problems that use AWS run without another option. Everywhere else they need `--aws-account` and `--aws-region`. [Prepare that once](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#aws-exercises)
+
+In the console, **Problems** marks them with **Your challenge**. **How to add your own** there shows the folder that they came from, when they were deployed, and the commands to run for more. Only the name of a folder goes to the service, never its path.
+
 <h2 id="shared-service-platforms">Choose a template</h2>
 
 Choose [Google Cloud](#google-run), [Azure](#azure-apps), [Sakura Cloud](#sakura-server) or [your Linux server](#linux-server). For Amazon ECS see the [deployment guide](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#run-it-in-another-cloud).

@@ -33,7 +33,7 @@ impl Snapshot {
     pub fn rules(&self, problem: &Path) -> Result<PathBuf> {
         if !self.revision.code() {
             fail!(
-                "its catalog may not run code here: whoever trusts it adds \"code\": true to its entry in catalog-sources.json"
+                "its catalog may not run code here: whoever trusts it adds it with tenkacloud pack add --allow-code, or writes \"code\": true into its entry of catalog-sources.json"
             );
         }
         let script = problem.join(PLUGIN);

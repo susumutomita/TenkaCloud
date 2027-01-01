@@ -62,8 +62,8 @@ pub struct LeftOut {
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub english_name: Option<String>,
-    /// What is missing here: `amazon`, `clouds`, `docker` or `machine`. For anything else, only the
-    /// reason tells.
+    /// What is missing here: `amazon`, `clouds`, `docker` or `machine`, or the operator's `account`
+    /// of a shared service that could run it. For anything else, only the reason tells.
     pub lacks: String,
     pub reason: String,
 }

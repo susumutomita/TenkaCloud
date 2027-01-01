@@ -68,6 +68,35 @@ tenkacloud deploy cloudflare
 
 **データを Turso に置くとき**は、Turso にレプリカのない新しい空のデータベースを作り、どのコマンドでも `TURSO_DATABASE_URL` と `TURSO_AUTH_TOKEN` も設定します。
 
+<h2 id="own-problems">自分の問題も出す</h2>
+
+この PC で `tenkacloud pack add` を使って足した問題は、`tenkacloud deploy` のたびに一緒に入ります。ほかの指定は要りません。
+
+```sh
+tenkacloud pack add ./my-problems
+tenkacloud deploy aws
+```
+
+デプロイの前に、サービスに入る問題と、クラウドでは動かない問題が出ます。
+
+```text
+The service will offer:
+  standard               7 of 10: hello-world, crypto-battle, …
+  /home/you/my-problems  first-secret
+It cannot run these of yours:
+  free-coffee  Docker problems run on your own computer only
+It cannot run these standard ones:
+  3  Docker problems run on your own computer only
+```
+
+- 開いている大会は止まらず、内容も変わりません。足した問題は、次に作る大会から選べます。
+- 自分の問題に誤りがあると、何もデプロイせずに、直すところを表示します。`--standard-problems-only` を付けると、自分の問題をすべて外してデプロイします。
+- 前に別の PC からデプロイしたときなど、今ある問題が減るときは、その名前と元のフォルダーを出して確認します。`--yes` を付けていると、そこで止まります。減らしてよければ `--allow-fewer-problems` も付けます。
+- `--catalog` を指定すると、そこに書いた問題だけが入ります。`tenkacloud pack add` で足した問題は入りません。
+- AWS を使う問題は、AWS にデプロイしたときはそのまま使えます。ほかの場所では `--aws-account` と `--aws-region` が要ります。[最初に一度だけ準備します](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#aws-exercises)（英語）
+
+主催者の画面の「問題」では、「自分の問題」が目印です。「自分の問題を足す方法」を押すと、元のフォルダー、デプロイした日時、次に足すときのコマンドが出ます。サービスに送るのはフォルダーの名前だけで、PC のどこにあるかは送りません。
+
 <h2 id="shared-service-platforms">テンプレートを選ぶ</h2>
 
 [Google Cloud](#google-run)、[Azure](#azure-apps)、[さくらのクラウド](#sakura-server)、[自分の Linux サーバー](#linux-server)から選びます。Amazon ECS は[デプロイガイド](https://github.com/susumutomita/TenkaCloud/blob/main/DEPLOYMENT_GUIDE.md#run-it-in-another-cloud)（英語）をご覧ください。
