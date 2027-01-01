@@ -326,15 +326,24 @@ pub async fn while_stopped<T>(
 /// How a managed host ended: `None` is a clean stop.
 type Outcome = Option<String>;
 
-pub(crate) async fn reload_catalog(directory: &Path, finding: Option<String>) -> Result<bool> {
+pub(crate) enum CatalogReload {
+    Inactive,
+    Applied,
+    Rejected(String),
+}
+
+pub(crate) async fn reload_catalog(
+    directory: &Path,
+    finding: Option<String>,
+) -> Result<CatalogReload> {
     let Some((data, name)) = existing(directory)? else {
-        return Ok(false);
+        return Ok(CatalogReload::Inactive);
     };
     let Some(session) = Session::read(&data.join(SESSION_FILE))?.filter(Session::alive) else {
-        return Ok(false);
+        return Ok(CatalogReload::Inactive);
     };
     if session.protocol.is_none() {
-        return Ok(false);
+        return Ok(CatalogReload::Inactive);
     }
     let (status, answer) = session
         .send(
@@ -348,12 +357,16 @@ pub(crate) async fn reload_catalog(directory: &Path, finding: Option<String>) ->
         fail!("Could not confirm the catalog change. Check the local host.");
     }
     match status {
-        200 => Ok(true),
-        409 => Ok(false),
-        _ => fail!(
-            "Registration saved. The running host kept the previous catalog. {}",
-            answer["error"].as_str().unwrap_or_default()
-        ),
+        200 => Ok(CatalogReload::Applied),
+        409 => Ok(CatalogReload::Inactive),
+        422 => Ok(CatalogReload::Rejected(
+            answer["error"]
+                .as_str()
+                .unwrap_or("Catalog rejected.")
+                .to_owned(),
+        )),
+        413 => Ok(CatalogReload::Rejected("Catalog command too large.".into())),
+        _ => fail!("Unexpected local catalog response ({status})."),
     }
 }
 

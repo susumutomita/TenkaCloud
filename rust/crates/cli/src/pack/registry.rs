@@ -13,6 +13,7 @@ use tenkacloud_files::{Unreadable, io_fault, private_directory, read_private};
 
 use crate::assets::{Assets, Catalog};
 use crate::catalogs::check_offers;
+use crate::local::CatalogReload;
 use crate::output::{say, warn};
 
 const NAME: &str = "added-problems.json";
@@ -109,7 +110,7 @@ fn ask_for_code() -> Result<bool> {
     crate::clear::confirm("Allow the scripts of this source to run? [y/N] ")
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Registry {
     schema_version: u8,
@@ -138,9 +139,8 @@ impl Registry {
         }
     }
 
-    fn save(&self, home: &Path) -> Result<()> {
-        let path = home.join(NAME);
-        let error = |e| io_fault(&path, &e);
+    fn prepare(&self, home: &Path) -> Result<NamedTempFile> {
+        let error = |e| io_fault(&home.join(NAME), &e);
         let bytes = serde_json::to_vec_pretty(self)?;
         if bytes.len() as u64 > LIMIT {
             fail!("{NAME} exceeds the size limit.");
@@ -148,7 +148,73 @@ impl Registry {
         let mut file = NamedTempFile::new_in(home).map_err(error)?;
         file.write_all(&bytes).map_err(error)?;
         file.as_file().sync_all().map_err(error)?;
-        file.persist(&path).map_err(|e| error(e.error))?;
+        Ok(file)
+    }
+
+    fn save(&self, home: &Path) -> Result<()> {
+        let path = home.join(NAME);
+        self.prepare(home)?
+            .persist(&path)
+            .map_err(|e| io_fault(&path, &e.error))?;
+        Ok(())
+    }
+}
+
+/// Hold the same directory lock from the first read through the host's reply.
+/// Prepare the rollback before exposing the candidate, even on a nearly full disk.
+struct Registration<'a> {
+    home: &'a Path,
+    _lock: File,
+    previous: Registry,
+}
+
+impl<'a> Registration<'a> {
+    fn begin(home: &'a Path) -> Result<Self> {
+        let lock = File::open(home).map_err(|e| io_fault(home, &e))?;
+        lock.try_lock().map_err(|_| {
+            Fault::internal(
+                "Cannot lock the registration directory. Retry after the other command finishes.",
+            )
+        })?;
+        Ok(Self {
+            home,
+            _lock: lock,
+            previous: Registry::read(home)?,
+        })
+    }
+
+    fn publish(
+        self,
+        next: &Registry,
+        reload: impl FnOnce() -> Result<CatalogReload>,
+    ) -> Result<()> {
+        let rollback = self.previous.prepare(self.home)?;
+        if Registry::read(self.home)?.sources != self.previous.sources {
+            fail!("Registrations changed during validation. Check tenkacloud pack list.");
+        }
+        next.save(self.home)?;
+        match reload() {
+            Ok(CatalogReload::Applied) => say("The running host has the updated catalog."),
+            Ok(CatalogReload::Inactive) => {}
+            Ok(CatalogReload::Rejected(reason)) => {
+                if !Registry::read(self.home).is_ok_and(|current| current.sources == next.sources) {
+                    fail!(
+                        "Host rejected the catalog. Cannot confirm the current registrations, so no rollback was attempted. Check tenkacloud pack list. {reason}"
+                    );
+                }
+                let path = self.home.join(NAME);
+                if let Err(error) = rollback.persist(&path) {
+                    fail!(
+                        "Host rejected the catalog. Could not restore previous registrations. Check tenkacloud pack list. {reason} {}",
+                        io_fault(&path, &error.error)
+                    );
+                }
+                fail!("Host rejected the catalog. Previous registrations restored. {reason}");
+            }
+            Err(error) => fail!(
+                "Catalog reload outcome unknown. Check tenkacloud pack list and the running host before retrying. {error}"
+            ),
+        }
         Ok(())
     }
 }
@@ -224,22 +290,12 @@ pub(crate) fn registered(
     Ok(local)
 }
 
-fn refresh(home: &Path) -> Result<()> {
-    if crate::command::host_locally(crate::local::reload_catalog(&home.join("host"), None))? {
-        say("The running host has the updated catalog.");
-    }
-    Ok(())
-}
-
 pub(super) fn change(args: &[String]) -> Result<()> {
     let home = private_directory(&crate::command::home()?)?;
-    let lock = File::open(&home).map_err(|e| io_fault(&home, &e))?;
-    lock.try_lock().map_err(|_| {
-        Fault::internal(
-            "Cannot lock the registration directory. Retry after the other command finishes.",
-        )
-    })?;
-    let mut file = Registry::read(&home)?;
+    let registration = Registration::begin(&home)?;
+    let mut file = registration.previous.clone();
+    let refresh =
+        || crate::command::host_locally(crate::local::reload_catalog(&home.join("host"), None));
     let candidate = match args {
         [verb] if verb == "list" => None,
         [verb, name] if verb == "remove" && !name.starts_with('-') => {
@@ -253,9 +309,8 @@ pub(super) fn change(args: &[String]) -> Result<()> {
             if file.sources.len() == count {
                 fail!("Source not registered. Run tenkacloud pack list.");
             }
-            file.save(&home)?;
+            registration.publish(&file, refresh)?;
             say(format_args!("Removed {key}."));
-            refresh(&home)?;
             return Ok(());
         }
         [verb, rest @ ..] if verb == "add" => {
@@ -320,12 +375,11 @@ pub(super) fn change(args: &[String]) -> Result<()> {
             consent(&mut source, allow, ask_for_code)?;
         }
         file.sources.push(source);
-        file.save(&home)?;
+        registration.publish(&file, refresh)?;
         say(format_args!("Registered {} problems.", ids.len()));
         for id in ids {
             say(format_args!("  {id}"));
         }
-        refresh(&home)?;
     }
     Ok(())
 }
@@ -335,6 +389,87 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use tenkacloud_catalog::create_pack;
+
+    #[test]
+    fn rejected_reregistration_restores_the_whole_registry_for_the_next_start() -> Result<()> {
+        let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;
+        let home = tmp.path();
+        let standard = home.join("standard");
+        create_pack(&standard, "docker/compose")?;
+        let original = CatalogStore::at(&home.join("origin/catalog-store"))?;
+        original.download(&Selection::directory(&standard)?)?;
+        let own = Catalog {
+            selection: original.selection_text()?.leak(),
+            archive: original.build_archive()?.leak(),
+        };
+        let pack = home.join("pack");
+        create_pack(&pack, "aws/cloudformation")?;
+        let previous = Registry {
+            schema_version: 1,
+            sources: vec![folder(&pack.to_string_lossy())?],
+        };
+        previous.save(home)?;
+        let mut next = previous.clone();
+        consent(&mut next.sources[0], true, || panic!("explicit permission"))?;
+        next.sources
+            .push(folder(&home.join("new").to_string_lossy())?);
+        let rejected = Registration::begin(home)?
+            .publish(&next, || {
+                assert_eq!(Registry::read(home)?.sources, next.sources);
+                assert!(Registration::begin(home).is_err());
+                Ok(CatalogReload::Rejected("--gateway-ports overlap".into()))
+            })
+            .expect_err("gateway conflict");
+        assert!(rejected.to_string().contains("--gateway-ports overlap"));
+        assert_eq!(Registry::read(home)?.sources, previous.sources);
+        let restarted = registered(home, own, &mut None)?;
+        assert!(restarted.findings.is_empty());
+        assert!(restarted.personal.contains("first-secret"));
+        let selected = CatalogStore::at(&home.join("catalog-store"))?.selected()?;
+        assert_eq!(selected.len(), 2);
+        assert!(!selected[1].revision.code());
+        let removal = Registry {
+            schema_version: 1,
+            sources: Vec::new(),
+        };
+        Registration::begin(home)?
+            .publish(&removal, || Ok(CatalogReload::Rejected("declined".into())))
+            .expect_err("rejected removal");
+        assert_eq!(Registry::read(home)?.sources, previous.sources);
+        Ok(())
+    }
+
+    #[test]
+    fn lost_reply_or_concurrent_change_never_rolls_back_blindly() -> Result<()> {
+        let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;
+        let home = tmp.path();
+        let candidate = Registry {
+            schema_version: 1,
+            sources: vec![folder(&home.join("one").to_string_lossy())?],
+        };
+        let error = Registration::begin(home)?
+            .publish(&candidate, || Err(Fault::internal("lost reply")))
+            .expect_err("unknown outcome");
+        assert!(error.to_string().contains("outcome unknown"));
+        assert_eq!(Registry::read(home)?.sources, candidate.sources);
+        let newer = Registry {
+            schema_version: 1,
+            sources: vec![folder(&home.join("two").to_string_lossy())?],
+        };
+        let removal = Registry {
+            schema_version: 1,
+            sources: Vec::new(),
+        };
+        let error = Registration::begin(home)?
+            .publish(&removal, || {
+                newer.save(home)?;
+                Ok(CatalogReload::Rejected("declined".into()))
+            })
+            .expect_err("changed during reload");
+        assert!(error.to_string().contains("no rollback"));
+        assert_eq!(Registry::read(home)?.sources, newer.sources);
+        Ok(())
+    }
 
     #[test]
     fn public_git_is_pinned_and_panels_require_consent() -> Result<()> {
