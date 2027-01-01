@@ -143,6 +143,14 @@
   ],
   "cliCommands": [
     {
+      "name": "add",
+      "usage": "tenkacloud pack add <HTTPS URL> --ref <full commit> [--allow-code]"
+    },
+    {
+      "name": "add",
+      "usage": "tenkacloud pack add <directory> [--allow-code]"
+    },
+    {
       "name": "deploy",
       "usage": "tenkacloud pack deploy <problem directory>... [--team <name>] [--region <region>] [--external-id <id>]"
     },
@@ -157,6 +165,14 @@
     {
       "name": "init",
       "usage": "tenkacloud pack init <new directory> [--runtime <provider/engine>]"
+    },
+    {
+      "name": "list",
+      "usage": "tenkacloud pack list"
+    },
+    {
+      "name": "remove",
+      "usage": "tenkacloud pack remove <directory or URL>"
     },
     {
       "name": "schema",

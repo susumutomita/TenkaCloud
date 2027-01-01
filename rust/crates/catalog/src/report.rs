@@ -8,15 +8,11 @@ use url::Url;
 use crate::acquire::{AcquisitionError, Imported};
 use crate::source::{Revision, Source};
 
-/// Runs an acquisition and logs each accepted source, or fails with a message safe to print.
-pub fn import_catalog(
-    acquire: impl FnOnce() -> std::result::Result<Vec<Imported>, AcquisitionError>,
-    log: &mut dyn FnMut(&str),
-) -> Result<Vec<Imported>> {
-    log("Catalog import started.");
-    let imported = acquire().map_err(|error| {
+impl AcquisitionError {
+    /// Safe terminal detail for a single failed import, even when other sources remain usable.
+    pub fn for_terminal(self) -> String {
         let advice = "Check catalog source configuration, access and validation.";
-        let context = match error {
+        match self {
             AcquisitionError::Active(message) => message,
             AcquisitionError::Source { source, number, .. } => {
                 let identity = Value::Object(source_identity(&source));
@@ -29,7 +25,18 @@ pub fn import_catalog(
                 AcquisitionError::Problems(groups).to_string()
             }
             AcquisitionError::Other(_) => advice.to_owned(),
-        };
+        }
+    }
+}
+
+/// Runs an acquisition and logs each accepted source, or fails with a message safe to print.
+pub fn import_catalog(
+    acquire: impl FnOnce() -> std::result::Result<Vec<Imported>, AcquisitionError>,
+    log: &mut dyn FnMut(&str),
+) -> Result<Vec<Imported>> {
+    log("Catalog import started.");
+    let imported = acquire().map_err(|error| {
+        let context = error.for_terminal();
         Fault::Internal(format!(
             "Catalog import failed; startup/build stopped. {context}"
         ))

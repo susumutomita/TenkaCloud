@@ -42,6 +42,10 @@ Environments on an external Simulator (`--simulator-endpoint` or `--simulator-co
 
 <CliCommandTable />
 
+Use `tenkacloud pack add my-problems` to keep this folder alongside standard challenges at each local start. See [Register your own problems](/docs/operate/use-existing-pack/#register-local).
+
+Register a public Git repository with `tenkacloud pack add <HTTPS URL> --ref <40-character commit>`. Remove it with `tenkacloud pack remove <HTTPS URL>`. Plugins and panels are disabled by default. Only after reviewing and trusting the source, answer yes at the prompt or append `--allow-code` to the add command.
+
 Run `tenkacloud pack validate ./catalog` for AWS or Docker problems. Pass a pack containing `tenkacloud-pack.json` or the parent of `challenges/<id>/` or `battles/<id>/`. Outside a pack, each problem needs both `README.md` and `README.ja.md`.
 
 Like `start --catalog`, validation reports the relative file, field and suggested fix. With `--json`, read `diagnostics`. Without a manifest, `packId` and `packVersion` are `null`. Startup also checks for duplicate IDs across selected sources. Check host capabilities such as Docker availability separately.

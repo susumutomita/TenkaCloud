@@ -21,8 +21,11 @@ use crate::options::Arguments;
 use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 
+mod registry;
+pub(crate) use registry::{Browser, Skipped, include_standard, registered};
+
 const USAGE: &str = "Usage: tenkacloud pack init <new directory> [--runtime <provider/engine>]\n       \
-                     tenkacloud pack schema\n       tenkacloud pack validate <directory> [--json]\n       \
+                     tenkacloud pack add <directory> [--allow-code]\n       tenkacloud pack add <HTTPS URL> --ref <full commit> [--allow-code]\n       tenkacloud pack list\n       tenkacloud pack remove <directory or URL>\n       tenkacloud pack schema\n       tenkacloud pack validate <directory> [--json]\n       \
                      tenkacloud pack test <directory> [--json]\n       \
                      tenkacloud pack example <new directory>\n       \
                      tenkacloud pack verify-tutorial <directory>\n       \
@@ -47,6 +50,15 @@ pub fn run(arguments: &[String], environment: impl Fn(&str) -> Option<String>) -
 
 fn command(arguments: &[String], environment: impl Fn(&str) -> Option<String>) -> Result<ExitCode> {
     match arguments {
+        [verb, ..] if matches!(verb.as_str(), "add" | "remove" | "list") => {
+            return match registry::change(arguments) {
+                Ok(()) => Ok(ExitCode::SUCCESS),
+                Err(error) => {
+                    warn(error);
+                    Ok(ExitCode::FAILURE)
+                }
+            };
+        }
         [command] if command == "schema" => {
             say(tenkacloud_catalog::METADATA_SCHEMA.trim_end());
             return Ok(ExitCode::SUCCESS);
@@ -92,6 +104,9 @@ fn init(directory: &Path, options: &[String]) -> Result<ExitCode> {
     ));
     say(format_args!(
         "Check it after every change: tenkacloud pack validate {next}"
+    ));
+    say(format_args!(
+        "Register for local starts: tenkacloud pack add {next}"
     ));
     say(format_args!("Play it: tenkacloud start --catalog {next}"));
     Ok(ExitCode::SUCCESS)

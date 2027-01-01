@@ -6,11 +6,15 @@ title: "Write a problem"
 
 ## Ask Claude Code or Codex
 
-Open **Create** on this computer. Describe a learning goal and copy the instructions. Paste them into Claude Code or Codex in an empty folder. The agent creates a challenge alongside the example and checks it.
+Open **Create** on this computer. Describe a learning goal and copy the instructions. Paste them into Claude Code or Codex. In a new `my-problems` folder, the agent creates a challenge alongside the example and checks it.
 
 ## Play your challenge
 
-Review the generated files first. Docker challenges need Docker. From the original directory run `tenkacloud start --catalog my-problems`. Choose **Play** and select your new title. This run shows only that pack.
+Review the generated files first. Docker challenges need Docker. The agent registers the folder with `tenkacloud pack add`, so the challenge appears in **Play** with the mark **Your challenge**, alongside the standard challenges, now and at each local start. See [Register your own problems](/docs/operate/use-existing-pack/#register-local).
+
+To see only this folder, run `tenkacloud start --catalog my-problems`.
+
+Register a public Git repository with `tenkacloud pack add <HTTPS URL> --ref <40-character commit>`. Remove it with `tenkacloud pack remove <HTTPS URL>`. Plugins and panels are disabled by default. Only after reviewing and trusting the source, answer yes at the prompt or append `--allow-code` to the add command.
 
 ## Write one by hand
 

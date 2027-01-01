@@ -73,6 +73,8 @@ struct Content {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem {
+    #[serde(default)]
+    pub registered: bool,
     #[serde(rename = "problemId")]
     pub id: String,
     name: String,
@@ -213,6 +215,10 @@ pub struct Limits {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Catalog {
+    #[serde(default, rename = "canAdd")]
+    pub can_add: bool,
+    #[serde(default, rename = "registrationErrors")]
+    pub registration_errors: Vec<String>,
     pub items: Vec<Problem>,
     pub limits: Limits,
     #[serde(default)]
@@ -239,6 +245,10 @@ pub struct LeftOut {
 }
 
 impl LeftOut {
+    /// Whether it was added on this computer.
+    pub fn registered(&self) -> bool {
+        self.details.as_ref().is_some_and(|known| known.registered)
+    }
     pub fn problem(&self, t: T) -> Problem {
         self.details.clone().unwrap_or_else(|| Problem {
             id: self.problem_id.clone(),
@@ -313,6 +323,7 @@ impl Catalog {
         items.sort_by_key(|p| {
             (
                 active != Some(&p.id),
+                !p.registered,
                 !ready(p),
                 retry != Some(&p.id),
                 solved(&p.id),
@@ -366,6 +377,7 @@ pub struct Offers {
     pub catalog: RwSignal<Option<Catalog>>,
     pub error: RwSignal<Option<String>>,
     pub loading: RwSignal<bool>,
+    polling: RwSignal<bool>,
 }
 
 impl Offers {
@@ -375,16 +387,30 @@ impl Offers {
             catalog: RwSignal::new(None),
             error: RwSignal::new(None),
             loading: RwSignal::new(false),
+            polling: RwSignal::new(false),
         };
         provide_context(offers);
         offers
     }
 
     pub fn load(self) {
-        if self.loading.get_untracked() {
+        self.request(false);
+    }
+
+    pub fn poll(self) {
+        self.request(true);
+    }
+
+    fn request(self, background: bool) {
+        if self.loading.get_untracked() || self.polling.get_untracked() {
             return;
         }
-        self.loading.set(true);
+        let busy = if background {
+            self.polling
+        } else {
+            self.loading
+        };
+        busy.set(true);
         spawn_local(async move {
             match self
                 .console
@@ -393,16 +419,32 @@ impl Offers {
             {
                 Ok(mut catalog) => {
                     let by_name = |a: &Problem, b: &Problem| {
-                        tenkacloud_core::js::locale_compare(&a.id, &b.id)
+                        b.registered
+                            .cmp(&a.registered)
+                            .then_with(|| tenkacloud_core::js::locale_compare(&a.id, &b.id))
                     };
                     catalog.items.sort_by(by_name);
                     self.error.set(None);
-                    self.catalog.set(Some(catalog));
+                    if self
+                        .catalog
+                        .with_untracked(|old| old.as_ref() != Some(&catalog))
+                    {
+                        self.catalog.set(Some(catalog));
+                    }
                 }
+                Err(_) if background => {}
                 Err(failure) => self.error.set(Some(failure.to_string())),
             }
-            self.loading.set(false);
+            busy.set(false);
         });
+    }
+
+    /// Hosts predating saved names in the event response only send the identifier.
+    pub fn event_name(self, t: T, target: &crate::model::Target) -> String {
+        match &target.name {
+            Some(name) => either(t, name, target.english_name.as_ref()).to_owned(),
+            None => self.name(t, &target.problem_id),
+        }
     }
 
     /// The name of a problem, or its identifier when it is not offered any more.

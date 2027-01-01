@@ -42,6 +42,10 @@ title: "コマンドと設定"
 
 <CliCommandTable />
 
+標準の問題と一緒に毎回使うには、`tenkacloud pack add my-problems` で[自分の問題を登録](/docs/operate/use-existing-pack/#register-local)します。
+
+公開 Git リポジトリは `tenkacloud pack add <HTTPS URL> --ref <40桁のコミットID>` で登録し、`tenkacloud pack remove <HTTPS URL>` で外します。プラグインとパネルは初期状態では無効です。内容を確認して信頼できる場合だけ、確認に同意するか、登録時に `--allow-code` を付けてください。
+
 `tenkacloud pack validate ./catalog` は、`tenkacloud-pack.json` のあるパックも、`challenges/<id>/` や `battles/<id>/` が直下にあるフォルダーも調べます。後者には問題ごとに `README.md` と `README.ja.md` が必要です。AWS と Docker の問題で同じコマンドを使います。
 
 `start --catalog` と同じく、問題の相対パス、項目、直し方を表示します。`--json` では `diagnostics` を確認してください。マニフェストがないとき、`packId` と `packVersion` は `null` です。複数の取得元の ID の重複は起動時に分かります。この PC で Docker が使えるかどうかは別に確認します。

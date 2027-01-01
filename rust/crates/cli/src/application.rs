@@ -25,14 +25,15 @@ use tenkacloud_network::{NetworkGuard, VpnIngress, load_vpn_plan};
 
 use crate::assets::{self, Assets};
 use crate::bundled::{self, Simulator};
-use crate::catalogs::Catalogs;
-use crate::local::{self, KeyDisplay, Lifecycle, manage};
+use crate::catalogs::{Catalogs, LiveFiles};
+use crate::local::{self, KeyDisplay, Lifecycle, Offer, manage};
 use crate::options::{Options, SimulatorChoice, assert_listener_ports};
 use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 use crate::server::{self, HostParts, LocalHost, Runtimes, ServerSettings};
 use crate::simulator;
 use crate::startup::{self, Access, Containers, Details, Link, OwnSimulator, Started};
+use tenkacloud_core::domain::{HostingDomain, LocalCatalog};
 
 /// What the executable brings, and where this user's state lives.
 pub struct Installation {
@@ -65,8 +66,10 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
         .iter()
         .try_for_each(SimulatorSettings::preflight)?;
     say("Starting TenkaCloud...");
-    let named = options.catalog.as_deref();
-    let catalogs = Catalogs::select(&installation.home, assets.catalog, named)?;
+    let mut named = options.catalog.clone();
+    let registered = crate::pack::registered(&installation.home, assets.catalog, &mut named)?;
+    let registered = options.catalog.is_none().then_some(registered);
+    let catalogs = Catalogs::select(&installation.home, assets.catalog, named.as_deref())?;
     let updates = options.public.is_none()
         && options.console_appliance.is_none()
         && std::env::var_os("TENKACLOUD_NO_UPDATE_CHECK").is_none();
@@ -93,6 +96,7 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
             options,
             assets,
             catalogs: &catalogs,
+            registration: registered.map(|info| (&installation.home, info)),
             lifecycle,
             named_data,
             updates,
@@ -103,11 +107,148 @@ pub async fn start(options: &Options, installation: &Installation) -> Result<()>
     .await
 }
 
+struct Inventory {
+    problems: Vec<Problem>,
+    battles: Vec<Problem>,
+    cloud: Vec<Problem>,
+    left_out: Vec<tenkacloud_core::model::LeftOut>,
+    details: std::collections::HashMap<String, serde_json::Value>,
+}
+
+fn discover(
+    editions: &[tenkacloud_catalog::Snapshot],
+    plan: Option<&crate::routing::Plan>,
+    simulators: Option<&CloudHosting>,
+    offers_docker: bool,
+    local: bool,
+    show_details: bool,
+) -> Result<Inventory> {
+    let without = Features::default();
+    let features = simulators.map_or(&without, CloudHosting::features);
+    let mut offer = match plan {
+        Some(plan) => plan.offer(editions, simulators)?,
+        None => stack_offer(editions, features)?,
+    };
+    let mut left_out = offer.left_out;
+    keep_playable(&mut offer.problems, &mut left_out);
+    let (battles, not_offered) = coordination_catalog(editions)?;
+    left_out.extend(not_offered);
+    let problems =
+        if offers_docker || local {
+            let (problems, rejected) = docker_offer(editions)?;
+            for issue in rejected {
+                let unavailable = issue.unavailable();
+                warn(&unavailable);
+                left_out.push(unavailable);
+            }
+            if offers_docker {
+                problems
+            } else {
+                left_out.extend(problems.into_iter().map(|problem| {
+                    tenkacloud_core::model::LeftOut {
+                        problem_id: problem.problem_id,
+                        name: Some(problem.name),
+                        english_name: None,
+                        lacks: "docker".into(),
+                        reason: "Docker is not available on this computer.".into(),
+                    }
+                }));
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+    let mut details = std::collections::HashMap::new();
+    if show_details {
+        for source in editions {
+            for directory in tenkacloud_catalog::problem_directories(&source.problem_root)? {
+                let Some(id) = directory.file_name().and_then(|name| name.to_str()) else {
+                    continue;
+                };
+                let Some(omitted) = left_out.iter_mut().find(|omitted| omitted.problem_id == id)
+                else {
+                    continue;
+                };
+                if !directory.join("metadata.json").exists() {
+                    continue;
+                }
+                let metadata = tenkacloud_catalog::read_metadata(&directory)?;
+                let shown = source.shown(&directory);
+                let public = tenkacloud_catalog::public_metadata(&metadata, &shown);
+                omitted.name = metadata
+                    .get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned);
+                let (runtime, providers) = match omitted.lacks.as_str() {
+                    "docker" | "docker_definition" => (Runtime::Docker, Vec::new()),
+                    "amazon" | "machine" | "clouds" => {
+                        let targets = tenkacloud_catalog::runtime_targets(&metadata)
+                            .map_err(tenkacloud_core::error::Fault::internal)?;
+                        let runtime = if matches!(targets.as_slice(), [one] if one.provider == tenkacloud_core::clouds::AMAZON && one.engine == "cloudformation")
+                        {
+                            Runtime::Cloudformation
+                        } else {
+                            Runtime::Cloud
+                        };
+                        let providers = tenkacloud_core::clouds::distinct_providers(
+                            targets.into_iter().map(|target| target.provider),
+                        );
+                        (runtime, providers)
+                    }
+                    _ => (Runtime::Cloudformation, Vec::new()),
+                };
+                let card = tenkacloud_core::organizer::catalog_card(
+                    id,
+                    omitted.name.as_deref().unwrap_or(id),
+                    runtime,
+                    providers,
+                    tenkacloud_core::model::organizer_problem_content(&metadata),
+                    Some(serde_json::Value::Object(public)),
+                );
+                details.insert(id.to_owned(), serde_json::Value::Object(card));
+                omitted.english_name = metadata
+                    .get("i18n")
+                    .and_then(|value| value.get("en"))
+                    .and_then(|value| value.get("name"))
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned);
+            }
+        }
+    }
+    Ok(Inventory {
+        problems,
+        battles,
+        cloud: offer.problems,
+        left_out,
+        details,
+    })
+}
+
+fn tell_owners(offered: &[Problem]) -> Result<()> {
+    for owner in [Backend::Rust, Backend::Go] {
+        let mut problems = Vec::new();
+        for problem in offered {
+            if Backend::owner(&problem.definition)? == owner {
+                problems.push(problem.problem_id.as_str());
+            }
+        }
+        if !problems.is_empty() {
+            say(format_args!(
+                "New events use the {} Simulator for: {}",
+                owner.name(),
+                problems.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
 struct Application<'a> {
     plan: Option<crate::routing::Plan>,
     options: &'a Options,
     assets: &'a Assets,
     catalogs: &'a Catalogs,
+    registration: Option<(&'a PathBuf, LocalCatalog)>,
     lifecycle: &'a Lifecycle,
     /// The data directory, if it is not the usual one.
     named_data: Option<&'a Path>,
@@ -271,7 +412,7 @@ impl Application<'_> {
         if stop.requested() {
             return Ok(());
         }
-        let simulators = self.simulators(connections, guests).await?;
+        let simulators = self.simulators(connections, guests).await?.map(Rc::new);
         if stop.requested() {
             return Ok(());
         }
@@ -293,8 +434,10 @@ impl Application<'_> {
             container_limits: options.container_limits,
             vpn: docker.vpn.clone().map(|vpn| Rc::new(vpn) as _),
         };
+        let files = Rc::new(LiveFiles(self.catalogs.web(&self.assets.web)?.into()));
+        let offers_docker = containers == Containers::Ready;
         let parts = HostParts {
-            files: self.catalogs.web(&self.assets.web)?,
+            files: files.clone(),
             platform: Rc::clone(&self.platform),
         };
         let host = LocalHost::start(settings, parts, |directory, store| {
@@ -302,21 +445,155 @@ impl Application<'_> {
                 engine: self.engine(
                     directory,
                     docker,
-                    simulators.as_ref(),
+                    simulators.as_deref(),
                     self.applications(directory)?,
                     store,
                 )?,
-                account_connection: simulators.as_ref().map(CloudHosting::account_connection),
+                account_connection: simulators.as_deref().map(CloudHosting::account_connection),
                 public_probe: Rc::new(PublicProbe::default()),
             })
         });
         let host = Rc::new(host.await?);
+        if let Some(domain) = host.domain() {
+            self.follow_registrations(&domain, files, simulators, offers_docker)?;
+        }
         if self.updates {
             host.check_update(crate::command::RELEASE, self.lifecycle.directory());
         }
         let served = self.serve(&host, connections, containers, stop).await;
         let stopped = host.stop(true).await;
         served.and(stopped)
+    }
+
+    /// Offers the registered problems beside the standard ones, also those that are added, changed
+    /// or removed while this host runs.
+    fn follow_registrations(
+        &self,
+        domain: &Rc<HostingDomain>,
+        files: Rc<LiveFiles>,
+        simulators: Option<Rc<CloudHosting>>,
+        offers_docker: bool,
+    ) -> Result<()> {
+        let Some((home, info)) = &self.registration else {
+            return Ok(());
+        };
+        let home = home.to_path_buf();
+        let assets = self.assets.clone();
+        let managed = self.plan.is_some();
+        let local = self.options.only_this_computer();
+        let show_details = self.shows_details();
+        let engine = &domain.engine;
+        let mut fixed = Vec::new();
+        for problem in engine.catalog().iter() {
+            use tenkacloud_core::model::{DefinitionKind, definition_kind};
+            if matches!(
+                definition_kind(&problem.definition)?,
+                DefinitionKind::Application | DefinitionKind::Submission
+            ) {
+                fixed.push(problem.clone());
+            }
+        }
+        let omitted = engine.left_out();
+        let details = omitted
+            .iter()
+            .filter_map(|row| {
+                engine
+                    .omitted_details(&row.problem_id)
+                    .map(|detail| (row.problem_id.clone(), detail.clone()))
+            })
+            .collect();
+        let mut current = LocalCatalog {
+            sources: info.sources.clone(),
+            items: engine.catalog(),
+            omitted,
+            details,
+            personal: info.personal.clone(),
+            findings: info.findings.clone(),
+        };
+        crate::pack::include_standard(&mut current, &self.catalogs.editions)?;
+        let skipped = std::cell::RefCell::new(crate::pack::Skipped::from_catalog(&current));
+        domain.publish_catalog(current)?;
+        let target = Rc::downgrade(domain);
+        let publish = Rc::new(move |mut next: LocalCatalog, catalogs: Catalogs| {
+            let domain = target
+                .upgrade()
+                .ok_or_else(|| tenkacloud_core::error::Fault::internal("Host stopped."))?;
+            if !skipped.borrow().permits(&next) {
+                let reason = next.findings.join("\n");
+                domain.registration_failed(reason.clone());
+                fail!("{reason}");
+            }
+            let plan = managed
+                .then(|| {
+                    crate::routing::Plan::default()
+                        .assign_catalog(&catalogs.editions, assets::rust_simulator().is_some())
+                })
+                .transpose()?;
+            let inventory = discover(
+                &catalogs.editions,
+                plan.as_ref(),
+                simulators.as_deref(),
+                offers_docker,
+                local,
+                show_details,
+            )?;
+            let mut items = inventory.problems;
+            items.extend(inventory.battles);
+            items.extend(fixed.iter().cloned());
+            if simulators.is_some() {
+                items.extend(inventory.cloud);
+            }
+            next.items = Rc::new(items);
+            next.omitted = inventory.left_out;
+            next.details = inventory.details;
+            let own = next.omitted.iter();
+            let own = own.filter(|left| next.personal.contains(&left.problem_id));
+            let limited = own.clone().any(|left| left.lacks == "amazon");
+            let simulator = simulators.as_ref().filter(|_| limited);
+            let offer = Offer {
+                unplayable: own
+                    .map(|left| (left.problem_id.clone(), left.reason.clone()))
+                    .collect(),
+                resources: simulator
+                    .map(|simulator| simulator.features().resources.clone())
+                    .unwrap_or_default(),
+            };
+            let web = catalogs.web(&assets.web)?;
+            // No await between publishing the definitions and their assets.
+            let accepted = crate::pack::Skipped::from_catalog(&next);
+            domain.publish_catalog(next)?;
+            skipped.replace(accepted);
+            files.0.replace(web);
+            Ok(offer)
+        });
+        let live = publish.clone();
+        let own = self.assets.catalog;
+        domain.install_sources(crate::pack::Browser {
+            home: home.clone(),
+            catalog: own,
+            refresh: move |next, catalogs| live(next, catalogs).map(drop),
+        });
+        let target = Rc::downgrade(domain);
+        self.lifecycle.on_reload(move |message| {
+            if !message.is_empty() {
+                let domain = target
+                    .upgrade()
+                    .ok_or_else(|| tenkacloud_core::error::Fault::internal("Host stopped."))?;
+                domain.registration_failed(message);
+                return Ok(Offer::default());
+            }
+            let mut named = None;
+            let mut next = crate::pack::registered(&home, own, &mut named)?;
+            let catalogs = Catalogs::select(&home, own, named.as_deref())?;
+            crate::pack::include_standard(&mut next, &catalogs.editions)?;
+            publish(next, catalogs)
+        });
+        Ok(())
+    }
+
+    /// The organizer sees what a problem is that cannot be played here.
+    fn shows_details(&self) -> bool {
+        self.options.hostname == "127.0.0.1" && self.options.public.is_none()
     }
 
     fn applications(&self, directory: &Path) -> Result<Option<ApplicationEngine>> {
@@ -359,122 +636,32 @@ impl Application<'_> {
             Containers::Unreachable => warnings.push("docker_unreachable".into()),
             Containers::Ready => {}
         }
-        let without = Features::default();
-        let features = simulators.map_or(&without, CloudHosting::features);
-        let mut offer = match &self.plan {
-            Some(plan) => plan.offer(editions, simulators)?,
-            None => stack_offer(editions, features)?,
-        };
-        let mut left_out = offer.left_out;
-        keep_playable(&mut offer.problems, &mut left_out);
+        let offers_docker = docker.containers == Containers::Ready;
+        let Inventory {
+            problems,
+            battles,
+            cloud,
+            left_out,
+            details,
+        } = discover(
+            editions,
+            self.plan.as_ref(),
+            simulators,
+            offers_docker,
+            self.options.only_this_computer(),
+            self.shows_details(),
+        )?;
         if self.options.details && self.plan.is_some() && assets::rust_simulator().is_some() {
-            for owner in [Backend::Rust, Backend::Go] {
-                let mut problems = Vec::new();
-                for problem in &offer.problems {
-                    if Backend::owner(&problem.definition)? == owner {
-                        problems.push(problem.problem_id.as_str());
-                    }
-                }
-                if !problems.is_empty() {
-                    say(format_args!(
-                        "New events use the {} Simulator for: {}",
-                        owner.name(),
-                        problems.join(", ")
-                    ));
-                }
-            }
+            tell_owners(&cloud)?;
         }
         let team: TeamOf = Rc::new(move |job| teams.team(&job.team_id));
-        let cloud = simulators.map(|simulators| simulators.engine(offer.problems, team));
+        let cloud = simulators.map(|simulators| simulators.engine(cloud, team));
         let submissions = match &self.options.submission_catalog {
             Some(path) => submission_catalog(
                 &std::fs::read_to_string(path).map_err(|error| io_fault(path, &error))?,
             )?,
             None => Vec::new(),
         };
-        let (battles, not_offered) = coordination_catalog(editions)?;
-        left_out.extend(not_offered);
-        let offers_docker = docker.containers == Containers::Ready;
-        let problems = if offers_docker || self.options.only_this_computer() {
-            let (problems, rejected) = docker_offer(editions)?;
-            for issue in rejected {
-                let unavailable = issue.unavailable();
-                warn(&unavailable);
-                left_out.push(unavailable);
-            }
-            if offers_docker {
-                problems
-            } else {
-                left_out.extend(problems.into_iter().map(|problem| LeftOut {
-                    problem_id: problem.problem_id,
-                    name: Some(problem.name),
-                    english_name: None,
-                    lacks: "docker".into(),
-                    reason: "Docker is not available on this computer.".into(),
-                }));
-                Vec::new()
-            }
-        } else {
-            Vec::new()
-        };
-        let mut details = std::collections::HashMap::new();
-        if self.options.hostname == "127.0.0.1" && self.options.public.is_none() {
-            for source in editions {
-                for directory in tenkacloud_catalog::problem_directories(&source.problem_root)? {
-                    let Some(id) = directory.file_name().and_then(|name| name.to_str()) else {
-                        continue;
-                    };
-                    let Some(omitted) =
-                        left_out.iter_mut().find(|omitted| omitted.problem_id == id)
-                    else {
-                        continue;
-                    };
-                    if !directory.join("metadata.json").exists() {
-                        continue;
-                    }
-                    let metadata = tenkacloud_catalog::read_metadata(&directory)?;
-                    let shown = source.shown(&directory);
-                    let public = tenkacloud_catalog::public_metadata(&metadata, &shown);
-                    omitted.name = metadata
-                        .get("name")
-                        .and_then(serde_json::Value::as_str)
-                        .map(str::to_owned);
-                    let (runtime, providers) = match omitted.lacks.as_str() {
-                        "docker" | "docker_definition" => (Runtime::Docker, Vec::new()),
-                        "amazon" | "machine" | "clouds" => {
-                            let targets = tenkacloud_catalog::runtime_targets(&metadata)
-                                .map_err(tenkacloud_core::error::Fault::internal)?;
-                            let runtime = if matches!(targets.as_slice(), [one] if one.provider == tenkacloud_core::clouds::AMAZON && one.engine == "cloudformation")
-                            {
-                                Runtime::Cloudformation
-                            } else {
-                                Runtime::Cloud
-                            };
-                            let providers = tenkacloud_core::clouds::distinct_providers(
-                                targets.into_iter().map(|target| target.provider),
-                            );
-                            (runtime, providers)
-                        }
-                        _ => (Runtime::Cloudformation, Vec::new()),
-                    };
-                    let card = tenkacloud_core::organizer::catalog_card(
-                        id,
-                        omitted.name.as_deref().unwrap_or(id),
-                        runtime,
-                        providers,
-                        tenkacloud_core::model::organizer_problem_content(&metadata),
-                        Some(serde_json::Value::Object(public)),
-                    );
-                    details.insert(id.to_owned(), serde_json::Value::Object(card));
-                    omitted.english_name = metadata
-                        .get("i18n")
-                        .and_then(|value| value.get("en"))
-                        .and_then(|value| value.get("name"))
-                        .and_then(serde_json::Value::as_str)
-                        .map(str::to_owned);
-                }
-            }
-        }
         let judged = applications.clone().map(|own| Rc::new(own) as _);
         let docker = docker.engine(self.options, problems, judged, directory, &self.platform)?;
         let engine = CompetitionEngine::new(CompetitionParts {

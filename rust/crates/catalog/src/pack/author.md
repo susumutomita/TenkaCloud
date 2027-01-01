@@ -10,7 +10,7 @@ Ask one question only if essential information is missing. Prefer a small local 
 - Use a new 3–32 character lowercase ID with digits and hyphens, starting with a letter or digit.
 - Match the directory, metadata.json id, template problem tags and tests. Rename Compose services too.
 - Keep tenkacloud-pack.json requiredRuntimes in sync. See `tenkacloud pack schema`.
-- Write title, shortDescription, description and instructions in the user's language and include i18n.en (use name for the English title).
+- Write title, shortDescription, description and instructions in the user's language and include i18n.en with its hints (use name for the English title).
 - Explain the situation, goal, first action, workspace and what to submit, in that order.
   Do not disclose the answer, the weakness or how the verifier works.
 - Give progressive hints (idea, example, steps) with increasing penalties. Award 100 points.
@@ -22,11 +22,18 @@ Ask one question only if essential information is missing. Prefer a small local 
 - Declare NamePrefix, TenkaCloudAccountId, ExternalId and FlagSeed. Prefix names with NamePrefix.
 - Keep the ExternalId condition, role tags and ParticipantViewerRole. Limit reads to problem resources.
 - Output ParticipantViewerRoleArn, ParameterName for the local console and the flag output named in scoring.
-- Use only resources the local Simulator supports. Update tests/flag.json for the new output.
+- The lab opens only the parameter that ParameterName outputs. Put all that participants have to read
+  into its value: one text can hold several files. Anything else takes the AWS CLI on their computer.
+- Use only what the local Simulator creates, such as SSM parameters, IAM roles, Lambda functions and
+  S3 buckets without objects. Custom resources do not work. While TenkaCloud runs,
+  `tenkacloud pack add .` names what it cannot create and lists all that it can.
+- If the topic needs more, keep the lesson and move the data to a supported resource, or use Docker.
+  Tell the author what you changed.
+- Update tests/flag.json for the new output.
 
 ## Docker
 
-- Follow free-coffee. Use docker/compose with entry, challengeEndpoints, verifyUrl and secretEnv.
+- Follow free-coffee. `tenkacloud pack init <new folder> --runtime docker/compose` writes this example. Use docker/compose with entry, challengeEndpoints, verifyUrl and secretEnv.
 - Publish only to 127.0.0.1. Use a healthcheck and run as non-root. Keep the verifier separate.
 - POST /verify receives {"submission":"answer","context":{"teamId":"team","problemId":"id"}}.
   Return HTTP 200 and {"correct":true} or {"correct":false}. Echo checkpointId for multi-verify.
@@ -37,5 +44,7 @@ Ask one question only if essential information is missing. Prefer a small local 
 ## Finish
 
 Run `tenkacloud pack validate .` after every change and `tenkacloud pack test .`. Fix every error.
+For a local registration requested by the author, run `tenkacloud pack add .` after review.
+If it says that your challenge cannot be played on this computer, fix the reason and add it again.
 Make sure a newcomer can name the first action. Give one line with the local start command and title.
 Do not deploy to a real cloud, publish, push or write credentials.
