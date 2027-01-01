@@ -22,7 +22,7 @@ use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 
 mod registry;
-pub(crate) use registry::{Browser, include_standard, registered};
+pub(crate) use registry::{Browser, Skipped, include_standard, registered};
 
 const USAGE: &str = "Usage: tenkacloud pack init <new directory> [--runtime <provider/engine>]\n       \
                      tenkacloud pack add <directory> [--allow-code]\n       tenkacloud pack add <HTTPS URL> --ref <full commit> [--allow-code]\n       tenkacloud pack list\n       tenkacloud pack remove <directory or URL>\n       tenkacloud pack schema\n       tenkacloud pack validate <directory> [--json]\n       \

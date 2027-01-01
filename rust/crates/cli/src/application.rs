@@ -490,6 +490,7 @@ impl Application<'_> {
                 findings: info.findings.clone(),
             };
             crate::pack::include_standard(&mut current, &self.catalogs.editions)?;
+            let skipped = std::cell::RefCell::new(crate::pack::Skipped::from_catalog(&current));
             domain.publish_catalog(current)?;
             let target = Rc::downgrade(&domain);
             let directory = home.clone();
@@ -503,7 +504,7 @@ impl Application<'_> {
                 }
                 let mut named = None;
                 let mut next = crate::pack::registered(&home, assets.catalog, &mut named)?;
-                if !next.findings.is_empty() {
+                if !skipped.borrow().permits(&next) {
                     let reason = next.findings.join("\n");
                     domain.registration_failed(reason.clone());
                     fail!("{reason}");
@@ -535,7 +536,9 @@ impl Application<'_> {
                 next.details = inventory.details;
                 let web = catalogs.web(&assets.web)?;
                 // No await between publishing the definitions and their assets.
+                let accepted = crate::pack::Skipped::from_catalog(&next);
                 domain.publish_catalog(next)?;
+                skipped.replace(accepted);
                 files.0.replace(web);
                 Ok(())
             });

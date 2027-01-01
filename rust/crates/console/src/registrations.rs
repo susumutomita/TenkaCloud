@@ -155,7 +155,7 @@ fn Form(#[prop(optional)] source: Option<Source<Listing>>) -> impl IntoView {
     view! {<section class="stack">
         <h2>{t.at("existing.heading")}</h2>
         <fieldset class="card stack make-challenge" style="min-width:0" disabled=off>
-            {move||view!{<Segments label=t.at("existing.heading") choices=vec![(false,t.text("existing.folder")),(true,t.text("existing.git"))] chosen=git choose=move |v|git.set(v)/>}}
+            {move||view!{<Segments label=t.at("existing.type") choices=vec![(false,t.text("existing.folder")),(true,t.text("existing.git"))] chosen=git choose=move |v|git.set(v)/>}}
             {move||if git.get(){view!{
                 <Field label=t.at("existing.url")><Line text=repo kind="url" example="https://example.org/pack.git".to_owned()/></Field>
                 <Field label=t.at("existing.commit")><Line text=revision/></Field>

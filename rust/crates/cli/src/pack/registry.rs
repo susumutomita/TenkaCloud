@@ -295,6 +295,36 @@ pub(crate) fn include_standard(
     Ok(())
 }
 
+/// A failed registration never becomes part of the baseline. Compare the
+/// actual skipped rows, not the last error message shown in the UI.
+pub(crate) struct Skipped(Vec<serde_json::Value>);
+
+impl Skipped {
+    pub fn from_catalog(catalog: &tenkacloud_core::domain::LocalCatalog) -> Self {
+        Self(
+            catalog
+                .sources
+                .iter()
+                .filter(|row| row["error"].is_string())
+                .cloned()
+                .collect(),
+        )
+    }
+
+    pub fn permits(&self, next: &tenkacloud_core::domain::LocalCatalog) -> bool {
+        if next.findings.is_empty() {
+            return true;
+        }
+        let old = &self.0;
+        let remaining = Self::from_catalog(next);
+        // Only a strict reduction can be a repair. Keep the same location,
+        // pinned revision and diagnostic for every remaining unavailable source.
+        next.findings.len() < old.len()
+            && remaining.0.len() == next.findings.len()
+            && remaining.0.iter().all(|row| old.contains(row))
+    }
+}
+
 /// Skip only the unreadable additions. Never fall back from an explicit catalog.
 pub(crate) fn registered(
     home: &Path,
@@ -491,6 +521,14 @@ fn apply(
             snapshot.revision.commit()
         ));
     }
+    let replacing = candidate.as_ref().is_some_and(|(source, _)| {
+        registration
+            .previous
+            .sources
+            .iter()
+            .any(|old| location(old) == location(source))
+    });
+    let mut requires_recovery = false;
     let mut index = standard.len() + 1;
     for source in &file.sources {
         match append(&store, source) {
@@ -504,9 +542,10 @@ fn apply(
             }
             Err(error) => {
                 warn(format_args!("Unavailable: {}. {error}", describe(source)));
-                if candidate.is_some() {
+                if candidate.is_some() && !replacing {
                     fail!("Repair or remove the unavailable source before adding another.");
                 }
+                requires_recovery = true;
             }
         }
     }
@@ -527,7 +566,12 @@ fn apply(
             })?;
         }
         file.sources.push(source);
-        registration.publish(&file, refresh)?;
+        registration.publish(&file, || match refresh()? {
+            CatalogReload::Inactive if requires_recovery => Ok(CatalogReload::Rejected(
+                "Repair or remove the other unavailable sources before registering offline.".into(),
+            )),
+            outcome => Ok(outcome),
+        })?;
         say(format_args!("Registered {} problems.", ids.len()));
         for id in ids {
             say(format_args!("  {id}"));
@@ -541,6 +585,77 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use tenkacloud_catalog::create_pack;
+    #[test]
+    fn repair_one_skipped_source_at_a_time_without_accepting_new_failures() -> Result<()> {
+        let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;
+        let home = tmp.path();
+        let standard = home.join("standard");
+        create_pack(&standard, "docker/compose")?;
+        let original = CatalogStore::at(&home.join("origin/catalog-store"))?;
+        original.download(&Selection::directory(&standard)?)?;
+        let own = Catalog {
+            selection: original.selection_text()?.leak(),
+            archive: original.build_archive()?.leak(),
+        };
+        let path = |name: &str| home.join(name).to_string_lossy().into_owned();
+        let a = folder(&path("a"))?;
+        let b = folder(&path("b"))?;
+        let c = folder(&path("c"))?;
+        let save = Registry {
+            schema_version: 1,
+            sources: vec![a.clone(), b.clone(), c.clone()],
+        };
+        save.save(home)?;
+        let read = || registered(home, own, &mut None);
+        let startup = read()?;
+        assert_eq!(startup.findings.len(), 3);
+        let skipped = std::cell::RefCell::new(Skipped::from_catalog(&startup));
+        let source = Browser {
+            home: home.to_owned(),
+            catalog: own,
+            refresh: || {
+                let next = read()?;
+                if !skipped.borrow().permits(&next) {
+                    fail!("New or unresolved catalog issue.");
+                }
+                skipped.replace(Skipped::from_catalog(&next));
+                Ok(())
+            },
+        };
+        let remove = |s: &Source| source.change(Change::Remove(&source_id(s)));
+        let reload = |s: &Source| source.change(Change::Reload(&source_id(s), None));
+        remove(&c)?;
+        assert_eq!(read()?.findings.len(), 2);
+        assert!(reload(&a).is_err());
+        create_pack(&home.join("a"), "aws/cloudformation")?;
+        let add = |name: &str| {
+            source.change(Change::Add(Addition::Folder {
+                path: path(name),
+                allow_code: None,
+            }))
+        };
+        assert!(add("another").is_err());
+        reload(&a)?;
+        let fixed = read()?;
+        assert_eq!(fixed.findings.len(), 1);
+        assert!(fixed.personal.contains("first-secret"));
+        let previous = Registry::read(home)?.sources;
+        // A newly broken sibling must still roll back removal, even if another
+        // source was previously skipped and the total count stays the same.
+        let metadata = home.join("a/problems/challenges/first-secret/metadata.json");
+        let content = fs::read(&metadata).map_err(|e| io_fault(&metadata, &e))?;
+        fs::write(&metadata, "{}").map_err(|e| io_fault(&metadata, &e))?;
+        assert!(remove(&b).is_err());
+        assert_eq!(Registry::read(home)?.sources, previous);
+        fs::write(&metadata, content).map_err(|e| io_fault(&metadata, &e))?;
+        create_pack(&home.join("b"), "aws/cloudformation")?;
+        assert!(reload(&b).is_err(), "duplicate must be refused");
+        assert_eq!(Registry::read(home)?.sources, previous);
+        remove(&b)?;
+        assert!(read()?.findings.is_empty());
+        assert_eq!(Registry::read(home)?.sources, vec![a]);
+        Ok(())
+    }
     #[test]
     fn browser_registration_waits_for_consent_and_preserves_files() -> Result<()> {
         let tmp = tempdir().map_err(|e| Fault::internal(e.to_string()))?;

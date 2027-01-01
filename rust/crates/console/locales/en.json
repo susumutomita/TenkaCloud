@@ -1,6 +1,7 @@
 {
   "existing": {
     "heading": "Add existing challenges",
+    "type": "Source type",
     "folder": "Folder",
     "git": "Public Git",
     "path": "Absolute folder path",
