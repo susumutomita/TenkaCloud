@@ -189,7 +189,7 @@ def run(server, root, browser, executable, case, output):
     capture = io.StringIO()
     terminal.logfile_read = capture
     try:
-        if terminal.expect(["Events and results stay", pexpect.EOF, pexpect.TIMEOUT]):
+        if terminal.expect(["Your results stay", pexpect.EOF, pexpect.TIMEOUT]):
             raise RuntimeError(f"{case}: startup failed")
         ready = time.monotonic() - started
         for _ in range(100):

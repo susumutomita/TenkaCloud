@@ -64,7 +64,7 @@ def start(executable, directory):
     terminal = pexpect.spawn(executable, args, env=env, encoding="utf-8")
     try:
         # Never include terminal output or a private URL in a failed assertion.
-        if terminal.expect(["Events and results stay", pexpect.EOF, pexpect.TIMEOUT], timeout=150):
+        if terminal.expect(["Your results stay", pexpect.EOF, pexpect.TIMEOUT], timeout=150):
             raise RuntimeError("The local host did not start")
         for _ in range(100):
             if link.exists() and link.stat().st_size:

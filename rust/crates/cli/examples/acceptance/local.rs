@@ -103,7 +103,7 @@ impl Host {
         }
         let began = Instant::now();
         let mut terminal = Terminal::open(setup, &arguments, &[])?;
-        terminal.wait_for("Events and results stay.").await?;
+        terminal.wait_for("Your results stay.").await?;
         let site = Site::enter(
             terminal.after("Host console: ")?,
             terminal.after("Participant portal: ")?,

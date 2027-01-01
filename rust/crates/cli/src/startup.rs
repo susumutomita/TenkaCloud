@@ -3,8 +3,6 @@
 
 use std::path::{Path, PathBuf};
 
-const MACHINES: &str = "https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#problems-with-a-server";
-
 /// The host that has just started.
 pub struct Started<'a> {
     pub release: &'a str,
@@ -65,16 +63,20 @@ pub fn message(started: &Started) -> String {
         1 => "1 challenge is ready.".to_owned(),
         ready => format!("{ready} challenges are ready."),
     };
-    let mut text = format!("TenkaCloud {release} is running. {challenges}\n");
+    let purpose = match started.participants {
+        None => "Solve hands-on cloud challenges in the browser. No cloud account is needed.",
+        Some(_) => "Teams solve hands-on cloud challenges in their browsers, for points.",
+    };
+    let mut text = format!("TenkaCloud {release} is running. {challenges}\n{purpose}\n");
     let missing = missing(started);
     if !missing.is_empty() {
-        text.push_str("\nOther challenges also need\n");
+        text.push_str("\nOptional, for more challenges:\n");
         missing.iter().for_each(|line| indent(&mut text, line));
     }
     if let Access::Terminal { key, .. } = started.access {
         text.push_str(&format!(
-            "\nOrganizer key (shown once): {key}\nOnly needed to sign in again. Lost it? {} shows a new one.\n",
-            command("reset", started.data)
+            "\nOrganizer key (shown once): {key}\nYour password if the browser asks. No need to save: each start shows a new one.\nLost it while TenkaCloud runs? {}\n",
+            new_key(started.data)
         ));
     }
     text.push_str("\nNext:\n");
@@ -94,19 +96,32 @@ fn indent(text: &mut String, line: &str) {
     text.push('\n');
 }
 
+/// How to get another key. The name of the command sounds as if it deleted something.
+fn new_key(data: Option<&Path>) -> String {
+    let reset = command("reset", data);
+    format!("Run {reset}. Your results are safe.")
+}
+
+/// How this host is stopped.
+fn stop(started: &Started) -> String {
+    match started.access {
+        Access::Terminal { .. } => "press Ctrl+C here".to_owned(),
+        _ => format!("run {}", command("down", started.data)),
+    }
+}
+
 fn missing(started: &Started) -> Vec<String> {
     let containers = match started.containers {
         Containers::Ready => None,
-        Containers::Unreachable => Some(
-            "Docker with Compose: install or start it, then start TenkaCloud again.".to_owned(),
-        ),
-        Containers::NotOffered => {
-            Some("Docker Compose, which is not offered in public mode.".to_owned())
-        }
+        Containers::Unreachable => Some(format!(
+            "Docker: install or start it, {}, then start TenkaCloud again.",
+            stop(started)
+        )),
+        Containers::NotOffered => Some("Docker: not offered in public mode.".to_owned()),
     };
-    let machines = started
-        .machines_missing
-        .then(|| format!("a virtual machine: {MACHINES}"));
+    let machines = started.machines_missing.then(|| {
+        "Virtual machine: challenges that need one show the steps in the browser.".to_owned()
+    });
     containers.into_iter().chain(machines).collect()
 }
 
@@ -144,16 +159,19 @@ fn steps(started: &Started) -> Vec<String> {
         ),
     };
     let then = match started.participants {
-        None => "Your own challenge: Create in the menu, with Claude Code or Codex.".to_owned(),
+        None => "Make your own challenge with Claude Code or Codex: Create in the menu.".to_owned(),
         Some(participants) => {
             format!("Participants open {participants} and enter the key of their team.")
         }
     };
-    let end = match started.access {
-        Access::Terminal { .. } => "press Ctrl+C here".to_owned(),
-        _ => format!("run {}", command("down", started.data)),
+    let kept = match started.participants {
+        None => "Your results stay.",
+        Some(_) => "Events and results stay.",
     };
-    let end = format!("When you are done, {end}. Events and results stay.");
+    let end = format!(
+        "To stop, {}. To go on later, start it the same way.\n{kept}",
+        stop(started)
+    );
     vec![enter, then, end]
 }
 
@@ -166,9 +184,9 @@ pub fn already_running(organizer: Option<&str>, data: Option<&Path>) -> String {
             "TenkaCloud is starting or stopping in another terminal. Nothing was changed.\n\nNext:\n  1. Wait a moment and look at that terminal.\n  2. To stop it, run {down}."
         );
     };
-    let reset = command("reset", data);
+    let reset = new_key(data);
     format!(
-        "TenkaCloud is already running. Nothing was changed.\n\nNext:\n  1. Open {organizer} in your browser.\n     Asked for a key you do not have? {reset} shows a new one.\n  2. To stop TenkaCloud, run {down}."
+        "TenkaCloud is already running on this computer. Nothing was changed.\n\nNext:\n  1. Open {organizer} in your browser.\n     Asked for a key? It is in the terminal where you started TenkaCloud.\n     Lost it? {reset}\n  2. To stop it, press Ctrl+C in that terminal or run {down}.\n     Your results stay.\n  3. Started Docker just now? To use it, stop TenkaCloud and start it again."
     )
 }
 
@@ -290,16 +308,19 @@ mod tests {
             said,
             format!(
                 "TenkaCloud v3.3.0 is running. 31 challenges are ready.
+Solve hands-on cloud challenges in the browser. No cloud account is needed.
 
 Organizer key (shown once): {KEY}
-Only needed to sign in again. Lost it? tenkacloud reset shows a new one.
+Your password if the browser asks. No need to save: each start shows a new one.
+Lost it while TenkaCloud runs? Run tenkacloud reset. Your results are safe.
 
 Next:
   1. In the browser window that just opened, pick a challenge and press Play.
      No window? Open this link. It works once, within 10 minutes:
      {url}
-  2. Your own challenge: Create in the menu, with Claude Code or Codex.
-  3. When you are done, press Ctrl+C here. Events and results stay."
+  2. Make your own challenge with Claude Code or Codex: Create in the menu.
+  3. To stop, press Ctrl+C here. To go on later, start it the same way.
+     Your results stay."
             )
         );
     }
@@ -320,7 +341,7 @@ Next:
                 .sum();
             assert!(rows <= 23, "{rows} rows:\n{said}");
             assert_eq!(said.matches(HERE).count(), 1, "{said}");
-            let long = |line: &&str| line.len() > 80 && !line.contains("https://");
+            let long = |line: &&str| line.len() > 80;
             assert_eq!(said.lines().find(long), None);
         }
     }
@@ -335,11 +356,11 @@ Next:
                 ..started(Access::Public)
             })
         };
-        assert!(!said(Containers::Ready, false).contains("also need"));
+        assert!(!said(Containers::Ready, false).contains("Optional"));
         let both = said(Containers::Unreachable, true);
         assert!(both.starts_with("TenkaCloud v3.3.0 is running. 1 challenge is ready.\n"));
         assert!(both.contains(
-            "Other challenges also need\n  Docker with Compose: install or start it, then start TenkaCloud again.\n  a virtual machine: https://"
+            "Optional, for more challenges:\n  Docker: install or start it, run tenkacloud down, then start TenkaCloud again.\n  Virtual machine: "
         ));
         assert!(said(Containers::NotOffered, false).contains("not offered in public mode"));
     }
@@ -383,8 +404,17 @@ Next:
     #[test]
     fn a_second_start_names_the_running_one() {
         let said = already_running(Some(HERE), None);
-        assert!(said.starts_with("TenkaCloud is already running. Nothing was changed.\n"));
-        for part in [HERE, "tenkacloud reset shows", "run tenkacloud down."] {
+        assert!(
+            said.starts_with(
+                "TenkaCloud is already running on this computer. Nothing was changed.\n"
+            )
+        );
+        for part in [
+            HERE,
+            "Lost it? Run tenkacloud reset. Your results are safe.",
+            "run tenkacloud down.\n     Your results stay.",
+            "Started Docker just now?",
+        ] {
             assert!(said.contains(part), "{said}");
         }
         let data = Path::new("/home/me/it's here");
