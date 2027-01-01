@@ -168,8 +168,12 @@ pub struct Event {
 
 impl Event {
     async fn draft(host: &Site, problem: &'static str) -> Result<Self> {
+        Self::draft_for(host, problem, matches!(problem, HELLO | PAGE | VIEWER)).await
+    }
+
+    async fn draft_for(host: &Site, problem: &'static str, stack: bool) -> Result<Self> {
         println!("{problem}");
-        let account = if matches!(problem, HELLO | PAGE | VIEWER) {
+        let account = if stack {
             json!(host.account)
         } else {
             Value::Null
@@ -182,7 +186,7 @@ impl Event {
             // There is one account, so one team uses it.
             teams[0]["awsAccountId"] = account;
         }
-        let teams = if matches!(problem, HELLO | PAGE | VIEWER | APPLICATION) {
+        let teams = if stack || problem == APPLICATION {
             &teams[..1]
         } else {
             &teams[..]
@@ -206,7 +210,12 @@ impl Event {
     }
 
     pub(super) async fn create(host: &Site, problem: &'static str) -> Result<Self> {
-        let event = Self::draft(host, problem).await?;
+        Self::draft(host, problem).await?.deploy(host).await
+    }
+
+    async fn deploy(self, host: &Site) -> Result<Self> {
+        let event = self;
+        let problem = event.problem;
         host.organize("POST", &format!("{}/deploy", event.path), json!({}))
             .await?;
         if problem == DOCKER {
@@ -647,3 +656,7 @@ pub async fn running(host: &Site, event: &Event, team: usize) -> Result<String> 
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
 }
+
+// Release-only participant exercises. This example is not linked into the product.
+mod verified;
+pub use verified::verified;

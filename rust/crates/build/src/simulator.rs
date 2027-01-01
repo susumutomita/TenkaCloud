@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use flate2::Compression;
@@ -34,6 +34,8 @@ struct Pin {
     commit: String,
     /// The digest of the executable for each platform.
     sha256: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    rust_sha256: BTreeMap<String, String>,
 }
 
 impl Pin {
@@ -81,18 +83,48 @@ fn pack(executable: &[u8], version: &str, expected: &str, directory: &Path) -> B
 /// Puts the pinned release for this machine into `directory`, for the executable to be built.
 pub fn provide(root: &Path, directory: &Path) -> Built<PathBuf> {
     let (pin, platform) = (Pin::read(root)?, platform()?);
+    if !pin.rust_sha256.is_empty() {
+        if !PLATFORMS.iter().eq(pin.rust_sha256.keys()) {
+            return Err("Incomplete Rust Simulator pin".into());
+        }
+        provide_one(
+            &pin.version,
+            &format!("tenkacloud-simulator-rust_{platform}"),
+            &pin.rust_sha256[&platform],
+            &directory.join("rust"),
+        )?;
+    }
     let expected = pin.sha256.get(&platform);
     let expected = expected.ok_or_else(|| format!("{PIN} names no digest for {platform}."))?;
+    provide_one(
+        &pin.version,
+        &format!("tenkacloud-simulator_{platform}"),
+        expected,
+        directory,
+    )?;
+    // The Go-only pin must not pick up a Rust executable from an earlier build.
+    let release = json!({"version":pin.version,"sha256":expected,"rustSha256":pin.rust_sha256.get(&platform)});
+    fs::write(directory.join("release.json"), release.to_string())?;
+    Ok(directory.to_owned())
+}
+
+fn provide_one(version: &str, name: &str, expected: &str, directory: &Path) -> Built<()> {
     let there = fs::read(directory.join("release.json")).ok();
     let there = there.and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok());
-    if there.is_some_and(|there| there["sha256"] == **expected) {
-        return Ok(directory.to_owned());
+    if there.is_some_and(|there| there["sha256"] == expected && there["version"] == version)
+        && directory.join("simulator.gz").is_file()
+    {
+        let mut bytes = Vec::new();
+        let file = fs::File::open(directory.join("simulator.gz"))?;
+        flate2::read::GzDecoder::new(file).read_to_end(&mut bytes)?;
+        if js::sha256_hex(&bytes) != expected {
+            return Err(format!("The cached {name} does not match {PIN}.").into());
+        }
+        return Ok(());
     }
-    let name = format!("tenkacloud-simulator_{platform}");
-    eprintln!("Downloading TenkaCloudSimulator {}...", pin.version);
-    let executable = fetch(&asset(&pin.version, &name))?;
-    pack(&executable, &pin.version, expected, directory)?;
-    Ok(directory.to_owned())
+    eprintln!("Downloading {name} {version}...");
+    let executable = fetch(&asset(version, name))?;
+    pack(&executable, version, expected, directory)
 }
 
 /// What a pack says about the pinned release, whose own license the `permission` of MIT is.
@@ -142,7 +174,21 @@ fn pin(version: &str, checksums: &str, build: &[u8]) -> Built<Pin> {
         let digest = digest(&format!("tenkacloud-simulator_{platform}"))?;
         Ok((platform.to_owned(), digest.to_owned()))
     });
+    let mut rust_sha256 = BTreeMap::new();
+    if digests
+        .keys()
+        .any(|name| name.starts_with("tenkacloud-simulator-rust_"))
+    {
+        for platform in PLATFORMS {
+            let hash = digest(&format!("tenkacloud-simulator-rust_{platform}"))?;
+            if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("Invalid Rust Simulator digest".into());
+            }
+            rust_sha256.insert(platform.to_owned(), hash.to_owned());
+        }
+    }
     Ok(Pin {
+        rust_sha256,
         version: version.to_owned(),
         commit: build.source_commit,
         sha256: sha256.into_iter().collect::<Built<_>>()?,
@@ -195,6 +241,49 @@ mod tests {
     }
 
     #[test]
+    fn both_pins_are_checked_and_a_go_only_pin_ignores_an_earlier_rust_cache() {
+        let place = tempfile::tempdir().unwrap();
+        let root = place.path();
+        let directory = root.join("simulator");
+        let rust = directory.join("rust");
+        let version = "v1.2.3";
+        let go_hash = sha256_hex(b"go fixture");
+        let rust_hash = sha256_hex(b"rust fixture");
+        pack(b"go fixture", version, &go_hash, &directory).unwrap();
+        pack(b"rust fixture", version, &rust_hash, &rust).unwrap();
+        let hashes = |digest: &str| {
+            PLATFORMS
+                .map(|platform| (platform.to_owned(), digest.to_owned()))
+                .into_iter()
+                .collect()
+        };
+        let mut pin = Pin {
+            version: version.to_owned(),
+            commit: "fixture".into(),
+            sha256: hashes(&go_hash),
+            rust_sha256: hashes(&rust_hash),
+        };
+        let write =
+            |pin: &Pin| fs::write(root.join(super::PIN), serde_json::to_vec(pin).unwrap()).unwrap();
+        let read = || {
+            serde_json::from_slice::<serde_json::Value>(
+                &fs::read(directory.join("release.json")).unwrap(),
+            )
+            .unwrap()
+        };
+        write(&pin);
+        super::provide(root, &directory).unwrap();
+        assert_eq!(read()["sha256"], go_hash);
+        assert_eq!(read()["rustSha256"], rust_hash);
+        fs::copy(directory.join("simulator.gz"), rust.join("simulator.gz")).unwrap();
+        assert!(super::provide(root, &directory).is_err());
+        pin.rust_sha256.clear();
+        write(&pin);
+        super::provide(root, &directory).unwrap();
+        assert!(read()["rustSha256"].is_null());
+    }
+
+    #[test]
     fn this_repository_names_a_whole_release() {
         let pin = Pin::read(&crate::root().unwrap()).unwrap();
         assert!(PLATFORMS.iter().eq(pin.sha256.keys()));
@@ -214,6 +303,22 @@ mod tests {
             let names = PLATFORMS.map(|platform| format!("d1  tenkacloud-simulator_{platform}\n"));
             format!("{}  BUILDINFO.json\n{}", sha256_hex(build), names.concat())
         };
+        let published = build("v1.2.3", 1);
+        let mut both = checksums(&published);
+        for platform in PLATFORMS {
+            both.push_str(&format!(
+                "{}  tenkacloud-simulator-rust_{platform}\n",
+                sha256_hex(platform)
+            ));
+            if platform != "linux_arm64" {
+                assert!(pin("v1.2.3", &both, published.as_bytes()).is_err());
+            }
+        }
+        let dual = pin("v1.2.3", &both, published.as_bytes()).unwrap();
+        for platform in PLATFORMS {
+            assert_eq!(dual.rust_sha256[platform], sha256_hex(platform));
+            assert_eq!(dual.sha256[platform], "d1");
+        }
         let named = |build: &str| pin("v1.2.3", &checksums(build), build.as_bytes());
         let pinned = named(&build("v1.2.3", 1)).unwrap();
         assert_eq!((&*pinned.version, &*pinned.commit), ("v1.2.3", "c0"));

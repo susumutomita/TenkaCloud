@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use rustix::fs::{AtFlags, unlinkat};
 use serde_json::json;
-use tenkacloud_cloud::CloudFormationEngine;
+use tenkacloud_cloud::{Backend, CloudFormationEngine};
 use tenkacloud_core::db::{SqlDatabase, integer, text};
 use tenkacloud_core::engine::{InternetAccessGrant, NetworkRetention, NetworkState, RuntimeEngine};
 use tenkacloud_core::error::Result;
@@ -148,8 +148,8 @@ struct PracticeFile {
     modified: SystemTime,
 }
 
-fn practice_files(data: &Path) -> Result<Vec<PracticeFile>> {
-    let directory = data.join("simulator");
+fn practice_files(data: &Path, owner: Backend) -> Result<Vec<PracticeFile>> {
+    let directory = data.join(owner.directory());
     let Some(stat) = lstat(&directory)? else {
         return Ok(Vec::new());
     };
@@ -177,14 +177,14 @@ fn practice_files(data: &Path) -> Result<Vec<PracticeFile>> {
 
 /// Docker cleanup may take time. Check all targets again, then unlink only by
 /// name in the checked directory, even if the path is replaced with a link.
-fn remove_practice(data: &Path, reviewed: &[PracticeFile]) -> Result<()> {
-    let path = data.join("simulator");
+fn remove_practice(data: &Path, owner: Backend, reviewed: &[PracticeFile]) -> Result<()> {
+    let path = data.join(owner.directory());
     let fault = |error| io_fault(&path, &error);
     let directory = (!reviewed.is_empty())
         .then(|| open_read(&path))
         .transpose()
         .map_err(fault)?;
-    if practice_files(data)? != reviewed {
+    if practice_files(data, owner)? != reviewed {
         fail!("Simulator data changed during cleanup. History retained.");
     }
     let Some(directory) = directory else {
@@ -264,7 +264,7 @@ struct Plan {
     events: Vec<HostedEvent>,
     jobs: Vec<Job>,
     simulated: Vec<String>,
-    practice: Vec<PracticeFile>,
+    practice: [Vec<PracticeFile>; 2],
     teams: i64,
     /// Of every row that would be deleted.
     fingerprint: String,
@@ -308,7 +308,10 @@ impl Plan {
             events,
             jobs,
             simulated,
-            practice: practice_files(data)?,
+            practice: [
+                practice_files(data, Backend::Go)?,
+                practice_files(data, Backend::Rust)?,
+            ],
             teams: teams.first().map_or(Ok(0), |row| integer(row, 0))?,
             fingerprint: sha256_hex(content),
         })
@@ -352,22 +355,24 @@ impl Plan {
         for environment in &self.simulated {
             write(environment.clone());
         }
-        if !self.practice.is_empty() {
+        if self.practice.iter().any(|files| !files.is_empty()) {
             write(
                 "Delete all environments in the bundled Simulator, including unfinished work."
                     .to_owned(),
             );
-            let directory = data.join("simulator");
-            for file in &self.practice {
-                write(format!(
-                    "  Remove file: {}",
-                    quoted(directory.join(&file.name))
-                ));
+            for (owner, files) in [Backend::Go, Backend::Rust].into_iter().zip(&self.practice) {
+                let directory = data.join(owner.directory());
+                for file in files {
+                    write(format!(
+                        "  Remove file: {}",
+                        quoted(directory.join(&file.name))
+                    ));
+                }
             }
         } else if !self.simulated.is_empty() {
             write("No bundled Simulator database was found. Only local records will be cleared for these environments.".to_owned());
         }
-        if !self.simulated.is_empty() || !self.practice.is_empty() {
+        if !self.simulated.is_empty() || self.practice.iter().any(|files| !files.is_empty()) {
             write("External Simulator environments (--simulator-endpoint or --simulator-connections) remain on their servers. Only their local history is cleared.".to_owned());
         }
         for job in self.owned()? {
@@ -505,7 +510,8 @@ impl Target<'_> {
                 }
             }
             // A failed file removal rolls back the history deletion.
-            remove_practice(self.data, &reviewed.practice)
+            remove_practice(self.data, Backend::Go, &reviewed.practice[0])?;
+            remove_practice(self.data, Backend::Rust, &reviewed.practice[1])
         })
     }
 

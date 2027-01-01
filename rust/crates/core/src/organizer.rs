@@ -700,6 +700,11 @@ fn problem_entries(event: &HostedEvent) -> Value {
     let entries = event.problems.iter().map(|problem| {
         let mut entry =
             crate::object!({ "problemId": problem.problem_id, "defaultRegion": "local" });
+        if let Ok(value) = problem.definition.member("bundledSimulator")
+            && matches!(value.as_str(), Some("Rust" | "Go"))
+        {
+            entry.insert("bundledSimulator".into(), value.clone());
+        }
         insert_some(&mut entry, "skillCatalog", problem.skill_catalog.clone());
         Value::Object(entry)
     });
