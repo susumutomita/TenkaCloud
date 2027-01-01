@@ -784,7 +784,8 @@ fn summary(ids: &[String], offer: Option<&Offer>) -> Vec<String> {
             let all = offer.resources.join(", ");
             lines.push(format!("The Simulator on this computer creates only: {all}"));
         }
-        Some(_) => {}
+        Some(_) if ids.iter().any(|id| reason(id).is_some()) => {}
+        Some(_) => lines.push("They are in Play now, marked Your challenge.".to_owned()),
     }
     lines
 }
@@ -801,7 +802,12 @@ mod tests {
             resources: vec!["AWS::SSM::Parameter".into(), "AWS::S3::Bucket".into()],
             ..Offer::default()
         };
-        let plain = ["Added 2 problems.", "  one", "  two"];
+        let plain = [
+            "Added 2 problems.",
+            "  one",
+            "  two",
+            "They are in Play now, marked Your challenge.",
+        ];
         assert_eq!(summary(&ids, Some(&offer)), plain);
         let reason = "the Simulator cannot create Custom::Files";
         offer.unplayable.insert("two".into(), reason.into());

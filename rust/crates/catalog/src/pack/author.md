@@ -11,7 +11,8 @@ Ask one question only if essential information is missing. Prefer a small local 
 - Match the directory, metadata.json id, template problem tags and tests. Rename Compose services too.
 - Keep tenkacloud-pack.json requiredRuntimes in sync.
 - `tenkacloud pack schema` prints every field of metadata.json. Use no other field.
-- Write name, shortDescription, description and instructions in the user's language and include i18n.en with its hints.
+- Write name, shortDescription, description and instructions in the user's language. Unless that is
+  English, include i18n.en with its hints.
 - Explain the situation, goal, first action, workspace and what to submit, in that order.
   Do not disclose the answer, the weakness or how the verifier works.
 - Participants never see description, which is for organizers. Explain the solution in writeup. It
@@ -21,7 +22,8 @@ Ask one question only if essential information is missing. Prefer a small local 
 
 ## AWS
 
-- Follow first-secret. Set cfnParameters.FlagSeed to __RANDOM_PASSWORD__.
+- Follow first-secret. Set cfnParameters.FlagSeed to __RANDOM_PASSWORD__. Every parameter with that
+  value gets 32 random letters and digits of its own, so wrong answers can look like the right one.
 - Declare NamePrefix, TenkaCloudAccountId, ExternalId and FlagSeed. Prefix names with NamePrefix.
 - Keep the ExternalId condition, role tags and ParticipantViewerRole. Limit reads to problem resources.
 - Output ParticipantViewerRoleArn, ParameterName for the local console and the flag output named in scoring.
