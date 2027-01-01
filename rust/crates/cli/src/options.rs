@@ -42,8 +42,9 @@ const VALUES: [&str; 28] = [
     "simulator-region",
     "catalog",
 ];
-const FLAGS: [&str; 10] = [
+const FLAGS: [&str; 11] = [
     "no-browser",
+    "details",
     "unsafe-lan",
     "unsafe-docker-lan",
     "competition-network",
@@ -196,6 +197,8 @@ pub struct Options {
     pub docker_network_pool: Option<String>,
     pub competition_network: bool,
     pub no_browser: bool,
+    /// The start also lists addresses, ports and files that a player does not need.
+    pub details: bool,
     pub unsafe_docker_lan: bool,
     pub vpn_peer_path: Option<PathBuf>,
     pub simulator: SimulatorChoice,
@@ -633,6 +636,14 @@ impl Options {
             && origin == format!("http://127.0.0.1:{}", self.admin_port)
     }
 
+    /// Nobody takes part from another device.
+    pub(crate) fn only_this_computer(&self) -> bool {
+        self.hostname == "127.0.0.1"
+            && self.public.is_none()
+            && self.console_appliance.is_none()
+            && self.vpn_peer_path.is_none()
+    }
+
     /// `home` holds the state of an installation that did not name its own directories.
     pub fn parse(arguments: &[String], home: &Path, environment: Environment<'_>) -> Result<Self> {
         let parsed = Arguments::parse(arguments, &VALUES, &FLAGS).map_err(|error| {
@@ -748,6 +759,7 @@ impl Options {
             docker_network_pool: pool.map(parse_docker_network_pool).transpose()?,
             competition_network,
             no_browser: arguments.flag("no-browser"),
+            details: arguments.flag("details"),
             unsafe_docker_lan: arguments.flag("unsafe-docker-lan"),
             vpn_peer_path: vpn.map(absolute).transpose()?,
             simulator,

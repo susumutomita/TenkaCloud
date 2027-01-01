@@ -46,9 +46,11 @@ This downloads the problems, builds the program and starts it. The first time ta
 
 <h2 id="addresses">The addresses and the organizer key</h2>
 
-Your browser opens Play signed in when you start on this computer. If it stays closed, open the private Play / Host an event link in the terminal once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
+Your browser opens Play signed in when you start on this computer. The terminal shows the organizer key and ends with what to do next. If no browser opens, open the link there once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
 
-After the start the terminal shows two addresses and the organizer key.
+If you start TenkaCloud again while it runs, the terminal shows its address and changes nothing. `tenkacloud start --details` also lists the ports, the API documents, the built-in Simulator and the place of the data.
+
+There are two addresses:
 
 | Who | Address | Signs in with |
 | --- | --- | --- |
@@ -59,13 +61,13 @@ Every start shows a new organizer key, once, and the earlier one stops working. 
 
 <h3 id="port-in-use">When a port is in use</h3>
 
-`Cannot listen on 127.0.0.1:5175: Address already in use` means that another program uses the port. Stop that program, or choose other ports, with one or both of these options:
+`Cannot listen on 127.0.0.1:5175: another program uses this port.` comes with a command that uses a free port. Stop that program, or choose other ports yourself, with one or both of these options:
 
 ```sh
 tenkacloud start --admin-port 5184 --participant-port 5185
 ```
 
-The terminal then shows the addresses with these ports. In a checkout: `make local LOCAL_ARGS="--admin-port 5184 --participant-port 5185"`.
+The addresses then have these ports. In a checkout: `make local LOCAL_ARGS="--admin-port 5184 --participant-port 5185"`.
 
 <h2 id="first-event">Play your first challenge</h2>
 

@@ -21,5 +21,6 @@ pub mod platform;
 mod routing;
 pub mod server;
 pub mod simulator;
+mod startup;
 pub mod terraform;
 mod updates;

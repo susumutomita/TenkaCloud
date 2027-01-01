@@ -39,9 +39,9 @@ brew install susumutomita/tap/tenkacloud
 tenkacloud
 ```
 
-Your browser opens the organizer screen signed in. If it stays closed, open the private Organizer link in the terminal once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
+Your browser opens the list of challenges signed in. Pick one and press **Play**. The terminal ends with these next steps and a link for the case that no browser opens. The link works once, within ten minutes. After that, use the organizer key.
 
-If it says `Cannot listen on 127.0.0.1:5175`, another program uses that port: start it with `tenkacloud start --participant-port 5176`.
+If a port is in use, the terminal shows the command that starts TenkaCloud on another one.
 
 No AWS account is needed. [How to run the first event, and how to build it from the source](https://tenkacloud.com/docs/getting-started/)
 

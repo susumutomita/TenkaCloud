@@ -37,8 +37,6 @@ const CLI_CHOICE: &str = "TENKACLOUD_COMPOSE_CLI";
 
 pub(crate) const DAEMON_UNAVAILABLE: &str = "Docker daemon is unavailable. Start Docker Desktop or Docker Engine, then retry the deployment from the host console.";
 
-const UNAVAILABLE: &str = "Docker exercises are unavailable: the Docker CLI, Compose or daemon could not be reached. Native problems remain available. Install/start Docker, then restart the host at an agreed maintenance time to refresh this catalog.";
-
 /// How Docker CLI generations, Docker Desktop and Compose v1 say that no daemon answers.
 static NO_DAEMON: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
@@ -261,14 +259,14 @@ impl DockerCli {
         self.resolve_until(|| Instant::now() + PROBE).await
     }
 
-    /// Why container exercises cannot be offered. Reads only; all probes share three seconds, so
-    /// that a host without Docker starts without a noticeable delay.
-    pub async fn unavailable_reason(&self) -> Option<&'static str> {
+    /// Whether container exercises can be offered: Compose is there and a daemon answers. Reads
+    /// only; all probes share three seconds, so that a host without Docker starts without a
+    /// noticeable delay.
+    pub async fn available(&self) -> bool {
         let deadline = Instant::now() + PROBE;
         let info = ["info", "--format", "{{.ServerVersion}}"];
-        let available = self.resolve_until(|| deadline).await.is_ok()
-            && self.succeeds("docker", &info, deadline).await;
-        (!available).then_some(UNAVAILABLE)
+        self.resolve_until(|| deadline).await.is_ok()
+            && self.succeeds("docker", &info, deadline).await
     }
 
     /// Runs one operation of a unit's project and waits for its end.
@@ -656,12 +654,12 @@ mod tests {
 
     #[tokio::test]
     async fn availability_needs_compose_and_a_daemon_that_answers() {
-        assert_eq!(FakeDocker::new("").cli().unavailable_reason().await, None);
+        assert!(FakeDocker::new("").cli().available().await);
         let stopped = FakeDocker::new("case \"$1\" in info) exit 1;; esac");
-        assert_eq!(stopped.cli().unavailable_reason().await, Some(UNAVAILABLE));
+        assert!(!stopped.cli().available().await);
         let started = Instant::now();
         let hanging = FakeDocker::new("exec sleep 30");
-        assert_eq!(hanging.cli().unavailable_reason().await, Some(UNAVAILABLE));
+        assert!(!hanging.cli().available().await);
         assert!(started.elapsed() < Duration::from_secs(4));
     }
 }

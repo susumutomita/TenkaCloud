@@ -27,6 +27,7 @@ use crate::http::transport::{bind, origin};
 use crate::http::web::WebFiles;
 use crate::options::{ConsoleAppliance, PublicExposure};
 use crate::output::say;
+use crate::startup::port_in_use;
 use tenkacloud_core::front::Role;
 use tenkacloud_files::{has_database_state, persistent_key, prepare_database, private_directory};
 
@@ -189,11 +190,38 @@ pub struct LocalHost {
     running: RefCell<Running>,
 }
 
-async fn listen(hostname: &str, port: u16) -> Result<(TcpListener, u16)> {
+/// `option` moves the listener to another port.
+async fn listen(
+    settings: &ServerSettings,
+    hostname: &str,
+    port: u16,
+    option: Option<&str>,
+) -> Result<(TcpListener, u16)> {
+    let address = format!("{hostname}:{port}");
     match bind(hostname, port).await {
         Ok((listener, address)) => Ok((listener, address.port())),
-        Err(error) => fail!("Cannot listen on {hostname}:{port}: {error}"),
+        Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+            let other = option.zip(free_port(settings, hostname, port));
+            fail!("{}", port_in_use(&address, other))
+        }
+        Err(error) => fail!("Cannot listen on {address}: {error}"),
     }
+}
+
+/// The next port that neither this host nor another program uses.
+fn free_port(settings: &ServerSettings, hostname: &str, taken: u16) -> Option<u16> {
+    let gateways = settings.gateway_ports;
+    let appliance = settings.console_appliance.as_ref();
+    let own = |port: u16| {
+        port == settings.admin_port
+            || port == settings.participant_port
+            || appliance.is_some_and(|appliance| port == appliance.web_port)
+            || (gateways.start..=gateways.end).contains(&port)
+    };
+    (taken..=u16::MAX)
+        .filter(|port| !own(*port))
+        .take(100)
+        .find(|port| std::net::TcpListener::bind((hostname, *port)).is_ok())
 }
 
 fn assert_exposure(settings: &ServerSettings) -> Result<()> {
@@ -225,18 +253,28 @@ struct Sockets {
 
 impl Sockets {
     async fn bind(settings: &ServerSettings) -> Result<Self> {
-        let (participant, participant_port) =
-            listen(&settings.hostname, settings.participant_port).await?;
+        // The registration of a VPN fixes the participants' port.
+        let moved = settings.vpn.is_none().then_some("participant-port");
+        let (participant, participant_port) = listen(
+            settings,
+            &settings.hostname,
+            settings.participant_port,
+            moved,
+        )
+        .await?;
         let admin_hostname = if settings.public.is_some() {
             "0.0.0.0"
         } else {
             "127.0.0.1"
         };
-        let (admin, admin_port) = listen(admin_hostname, settings.admin_port).await?;
+        let moved = Some("admin-port");
+        let (admin, admin_port) =
+            listen(settings, admin_hostname, settings.admin_port, moved).await?;
         let mut ports = vec![admin_port, participant_port];
         let web = match &settings.console_appliance {
             Some(appliance) => {
-                let (web, port) = listen("127.0.0.1", appliance.web_port).await?;
+                let moved = Some("web-port");
+                let (web, port) = listen(settings, "127.0.0.1", appliance.web_port, moved).await?;
                 ports.push(port);
                 Some((web, port))
             }
