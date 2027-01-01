@@ -539,9 +539,41 @@ fn place(
     Some(checked())
 }
 
+/// Return only local AWS stacks, before deciding which child processes to start.
+pub fn stack_directories(snapshots: &[Snapshot]) -> Result<Vec<std::path::PathBuf>> {
+    let mut stacks = Vec::new();
+    for source in snapshots {
+        for directory in problem_directories(&source.problem_root)? {
+            if !directory.join("metadata.json").exists() {
+                continue;
+            }
+            let id = directory
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            if matches!(
+                place(id, &read_metadata(&directory)?, &Features::default()),
+                Some(Ok(Place::Stack))
+            ) {
+                stacks.push(directory);
+            }
+        }
+    }
+    Ok(stacks)
+}
+
 /// The problems of the selected catalogs that need a cloud: on AWS all of them, on a Simulator
 /// those whose stack it can create, and in other clouds those of a host that operates them.
 pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackOffer> {
+    stack_offer_where(snapshots, features, |_| true)
+}
+
+/// During inspection, skip only directories that failed the structural checks.
+pub fn stack_offer_where(
+    snapshots: &[Snapshot],
+    features: &Features,
+    include: impl Fn(&Path) -> bool,
+) -> Result<StackOffer> {
     let mut offer = StackOffer::default();
     // What is wrong with a problem is said before what this host lacks for it.
     let simulated = !features.amazon && !features.other_clouds;
@@ -553,7 +585,7 @@ pub fn stack_offer(snapshots: &[Snapshot], features: &Features) -> Result<StackO
     let asked = if simulated { &everything } else { features };
     for source in snapshots {
         for directory in problem_directories(&source.problem_root)? {
-            if !directory.join("metadata.json").exists() {
+            if !include(&directory) || !directory.join("metadata.json").exists() {
                 continue;
             }
             let name = directory.file_name().and_then(|name| name.to_str());

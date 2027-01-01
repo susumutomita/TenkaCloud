@@ -218,6 +218,8 @@ fn a_locked_or_ended_event_takes_no_more_answers_and_keeps_its_history() {
         // The organizer still sees how every team came to its score.
         let detail = format!("/events/{event}?withScoreEvents=true");
         let detail = f.admin("GET", &detail, None).await?.body;
+        assert_eq!(detail["teardownStatus"], "complete");
+        assert_eq!(detail["cloudChargesPossible"], false);
         assert_eq!(detail["status"], "ARCHIVED");
         let timelines = detail["scoreEventsByTeam"].as_array().cloned();
         let red = timelines.unwrap_or_default().into_iter();

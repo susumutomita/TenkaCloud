@@ -22,6 +22,7 @@ No change needs a cloud account to be developed and tested. Only problems that r
 
 | Command | What it does |
 | --- | --- |
+| `make deploy`, `make destroy` | Developer build and removal for AWS or `TO=cloudflare`. Both use the same commands as the release. Deploy fetches the current catalog. Review the account and costs before approving any change |
 | `make local` | Builds everything and starts the host. `make down` stops it and keeps its data |
 | `make lint` | Checks Markdown, JavaScript and JSON |
 | `make test` | Checks the format and the rules of the Rust code, and runs every test |

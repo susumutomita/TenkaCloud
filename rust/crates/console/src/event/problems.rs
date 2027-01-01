@@ -49,10 +49,15 @@ fn ProblemSet() -> impl IntoView {
     let t = use_t();
     let watched = use_watched();
     let offers = use_offers();
-    let problems = watched.of(|event| {
+    let problems = watched.of(move |event| {
         let row = |problem: &crate::model::Target| {
             let counts = Counts::of(event.jobs_of(&problem.problem_id).iter());
-            (problem.problem_id.clone(), counts)
+            (
+                problem.problem_id.clone(),
+                offers.event_name(t, problem),
+                counts,
+                problem.bundled_simulator.clone(),
+            )
         };
         event.problems.iter().map(row).collect::<Vec<_>>()
     });
@@ -60,8 +65,7 @@ fn ProblemSet() -> impl IntoView {
         let count = problems.with(Vec::len).to_string();
         t.fill("event_detail.problemset_header", [("count", count)])
     });
-    let row = move |(id, counts): (String, Counts)| {
-        let name = offers.name(t, &id);
+    let row = move |(id, name, counts, simulator): (String, String, Counts, Option<String>)| {
         view! {
             <Row>
                 <Cell>
@@ -69,6 +73,7 @@ fn ProblemSet() -> impl IntoView {
                         <span>{name}</span>
                         <span>
                             <code>{id}</code>
+                            {simulator.map(|name| view! { <Badge tone=Tone::Info>{format!("TenkaCloudSimulator · {name}")}</Badge> })}
                         </span>
                     </div>
                 </Cell>
@@ -391,6 +396,19 @@ mod tests {
             page = view! { <EventProblems /> }.to_html();
         });
         page
+    }
+
+    #[test]
+    fn a_renamed_catalog_entry_does_not_rename_an_existing_event_problem() {
+        let page = shown(
+            "docker",
+            json!({
+                "problems": [{"problemId":"p1", "name":"大会開始時の問題", "englishName":"Original challenge","bundledSimulator":"Go"}]
+            }),
+        );
+        assert!(page.contains("大会開始時の問題"));
+        assert!(!page.contains("Problem p1"));
+        assert!(page.contains("TenkaCloudSimulator · Go"));
     }
 
     #[test]

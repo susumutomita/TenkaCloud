@@ -5,10 +5,16 @@ Usage: tenkacloud [start] [options]
        tenkacloud reset  [--data <directory>]   Issue a new organizer key in this terminal; revoke organizer sessions
        tenkacloud clear  [--data <directory>] [--plan] [--yes]  After down, delete local history, owned Docker data and the bundled Simulator's state
                                                 --plan lists what would be deleted. --yes skips confirmation. External Simulators keep their data.
+       tenkacloud deploy [aws|cloudflare]        Show the account, plan and costs before creating or updating a service
+       tenkacloud destroy [aws|cloudflare]       Remove the service, retaining its database
        tenkacloud cloud <command>               Host for many organizations in a cloud, see below
        tenkacloud mcp [--env-file <private-file>]  Participant tools for an MCP client over standard input and output, for the team
                                                 that TENKACLOUD_PARTICIPANT_API_URL and TENKACLOUD_TEAM_KEY name
-       tenkacloud pack init <new directory> [--runtime <provider/engine>]  Create a problem pack to begin with
+       tenkacloud pack init <new directory> [--runtime <provider/engine>]  Create a problem pack to begin with (including docker/compose)
+       tenkacloud pack add <directory> [--allow-code]
+       tenkacloud pack add <HTTPS URL> --ref <full commit> [--allow-code]
+       tenkacloud pack list | remove <directory or URL>  Manage local packs
+       tenkacloud pack schema  Print the metadata.json schema
        tenkacloud pack validate <directory> [--json]  Check a problem pack without deploying it. Ends with 1 if it is
                                                 invalid, and with 2 if there is none
        tenkacloud pack test <directory> [--json]  Run the tests that its problems have of their scoring (tests/*.json),
@@ -38,6 +44,8 @@ Options of start:
   --admin-port 5174       Host console; loopback unless using public origins
   --participant-port 5175 Participant portal
   --gateway-ports 5200-5239  Exercise gateways, leased only by active local environments
+  --no-browser            Print the link that signs in, and open no browser
+  --details               Also print the addresses, ports, files and Simulators of this host
   --submission-catalog <file>  Organizer-owned fixed-edition answer / self-report catalog
   --application <directory>  Run an application of this machine with its own start command and use it as a problem (repeatable, same-machine hosting only). The directory is the application itself, which gets a draft problem, or a problem directory with an application.json
 
@@ -70,12 +78,12 @@ Other machines:
                           Native console-only appliance behind an operator-managed TLS proxy
   --web-port 5176 --web-services web  Loopback Web broker and declared HTTP service IDs
 
-Commands of cloud. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database. Two kinds of service do not need
+Hosting. The service name defaults to main. Use --name for another service. TURSO_DATABASE_URL and TURSO_AUTH_TOKEN name the service's database. Two kinds of service do not need
 them: --to aws --name <service> finds the database of one on AWS Lambda with every command, and --name <service> with
 CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN that of one on Workers that uses Cloudflare's D1. The service runs on
-Cloudflare Workers (deploy), as this executable on AWS Lambda (deploy --to aws), or in a container or on a machine of
+Cloudflare Workers (tenkacloud deploy cloudflare), as this executable on AWS Lambda (tenkacloud deploy aws), or in a container or on a machine of
 AWS, Google Cloud, Azure or any other (serve):
-  deploy --name <service>         Create or update the service on Workers, in the account that CLOUDFLARE_ACCOUNT_ID
+  tenkacloud deploy cloudflare    Create or update the service on Workers, in the account that CLOUDFLARE_ACCOUNT_ID
                                   and CLOUDFLARE_API_TOKEN name. Without TURSO_DATABASE_URL its database is one in D1
                                   that it creates, for which the token needs the permission to edit D1 too.
                                   --admin-domain <host> --participant-domain <host> give it domains of the account
@@ -92,18 +100,28 @@ AWS, Google Cloud, Azure or any other (serve):
                                   and --access-participant <audience tag> also has the service refuse everything that did
                                   not come through these applications of Cloudflare Access; organizers, participants or
                                   both. A later deployment names them again, or says --drop-protection
-                                  --catalog <path> offers other problems, as for start; a later deployment names it again
+                                  Your own problems, added with tenkacloud pack add on this computer, go along with the
+                                  standard ones. It lists them first, with those that it cannot run.
+                                  --standard-problems-only leaves your own out. If problems go away that the service has
+                                  now, it asks; with --yes it stops unless you add --allow-fewer-problems.
+                                  --catalog <path> offers only other problems, as for start; a later deployment names it
+                                  again
                                   --practice-battle <problem id> with --practice-seats <n> lets anybody who opens the
                                   participants' address play that Battle alone, without a key, <n> people at a time.
                                   Choose one that a single player can play. --practice-minutes <m> is how long one of them
                                   lasts (30). A later deployment names them again; without them practice ends
-  deploy --name <service> --to aws
+  tenkacloud reset aws | tenkacloud reset cloudflare   [--name <service>] [--organization <name>]
+                                  After redeploying, use your existing organizer key or company sign-in.
+                                  If you lost the key, confirm once to sign out all organizers of that organization
+                                  and display a new key only in your terminal. As for deploy, if AWS blocks the default
+                                  region and allows just one other, it uses that region. Select one with --region.
+  tenkacloud deploy aws
                                   Create or update the service as one function of AWS Lambda, in the account that
                                   AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY name or that the AWS CLI is signed in to.
                                   It shows the account, what it creates and what that costs, and asks first; --yes
                                   answers for you. Its database is the one that the variables name, or that the service
-                                  has already, or a new one that it creates with the command of Turso. Of the options above --other-clouds, --require-identity, --catalog and
-                                  --practice-battle apply. Exercises in AWS accounts of the competitors need no option.
+                                  has already, or a new one that it creates with the command of Turso. Of the options above --other-clouds,
+                                  --require-identity, those for the problems and --practice-battle apply. Exercises in AWS accounts of the competitors need no option.
                                   --people <n> is how many people it is for (100). --dollars <n> is what twelve hours may
                                   cost, in US dollars and by the service's own estimate (a twentieth of the people). More
                                   closes both addresses until you deploy again, so that nobody can run up your bill.
@@ -112,7 +130,8 @@ AWS, Google Cloud, Azure or any other (serve):
                                   only one that the organization of the account allows. --memory <MB> is what each process
                                   has (1024), and --organization <name> which one it creates if there is none (main)
                                   --executable <file> is what runs there: this version of TenkaCloud for Linux. On Linux
-                                  it is this executable itself. --build <command> makes that file once you have agreed
+                                  it uses this executable. On a Mac the release fetches the same Linux version after
+                                  confirmation and checks SHA256SUMS. The first organization opens in your browser.
   serve --admin-origin <https address> --participant-origin <https address>
                                   Run the service here, behind a proxy or load balancer that ends TLS and keeps the Host
                                   header. It keeps nothing on this machine, so several can run at once.
@@ -123,23 +142,26 @@ AWS, Google Cloud, Azure or any other (serve):
                                   Cloud, without any AWS key; on Amazon ECS it uses the role of its task.
                                   --aws-templates <https address> is a private folder of Amazon S3 that has the templates
                                   for the competitors' accounts. The console then opens AWS with everything filled in;
-                                  deploy --to aws arranges that by itself.
+                                  tenkacloud deploy aws arranges that by itself.
                                   The options of deploy apply too, except the domains. Every option can be a variable,
                                   such as TENKACLOUD_ADMIN_ORIGIN for --admin-origin
   key --name <service>            Create the key of a service on this machine, or find it, and say in which file it is
   template --for <platform>       Print what an operator applies with the platform's own tool to have the service there:
                                   aws (CloudFormation), google (Terraform), azure (Bicep), machine (systemd), or image
                                   (the Dockerfile of the container that the first three run). aws-lambda is what
-                                  deploy --to aws applies by itself
+                                  tenkacloud deploy aws applies by itself
+                                  google and azure pin this release by digest. With --custom-image, skip GHCR and
+                                  supply image when applying the template (also registryName for a private Azure registry)
   aws-operator                    Print the CloudFormation template that creates this user, which may do nothing
                                   but assume the competitors' roles. With its parameter GoogleCloud=yes the user may also
                                   vouch for one identity per organization, which Google Cloud then trusts. With
                                   GoogleServiceAccountId it creates a role for a service on Google Cloud instead
-  remove --name <service> --yes   Take the service out of the account; its database stays, also one in D1. With
-                                  --to aws it deletes the function and all that belongs to it, and asks first unless
-                                  --yes is given
+  tenkacloud destroy cloudflare --yes   Remove both Workers. Keep the database, including D1.
+  tenkacloud destroy aws                Delete the function and its stack. Ask first unless --yes is given.
+
+Other commands of tenkacloud cloud:
   build --output <new directory>  Write both Workers, the organizer's and the participants', without deploying them
-                                  --catalog and --other-clouds choose the problems, as for deploy
+                                  --catalog, --standard-problems-only and --other-clouds choose the problems, as for deploy
                                   With --page <directory of tenkacloud-build page> write a web page instead that holds
                                   a whole event inside of the visitor's browser. --problems <id,…> names its problems
   create --organization <name>    Add an organization, and issue its organizer key in this terminal
@@ -147,7 +169,6 @@ AWS, Google Cloud, Azure or any other (serve):
                                   OpenID Connect provider instead, and its first owner's invitation is shown.
                                   TENKACLOUD_OIDC_CLIENT_SECRET is the client's secret, if it has one.
                                   --participants-with-keys leaves the keys of the teams to the participants
-  reset --organization <name>     Issue a new organizer key in this terminal; revoke organizer sessions
   identity --name <service> --organization <name> --issuer <https address> --client-id <id>
                                   Have an existing organization sign in with this provider from now on
   invite-owner --name <service> --organization <name>  Invite an owner, for example when none is left

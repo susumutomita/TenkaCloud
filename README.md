@@ -22,7 +22,7 @@ People learn by doing, and the results show up as scores.
 ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/susumutomita/TenkaCloud)
 ![GitHub repo size](https://img.shields.io/github/repo-size/susumutomita/TenkaCloud)
 
-<a href="https://www.producthunt.com/products/tenkacloud?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-tenkacloud" target="_blank" rel="noopener noreferrer"><img alt="TenkaCloud - Open-source cloud competitions on real AWS accounts | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1209524&amp;theme=light&amp;t=1785406694086"></a>
+<a href="https://www.producthunt.com/products/tenkacloud?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-tenkacloud" target="_blank" rel="noopener noreferrer"><img alt="TenkaCloud - Open-source cloud competitions with problems you write | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1209524&amp;theme=light&amp;t=1785406694086"></a>
 
 </div>
 
@@ -33,12 +33,12 @@ TenkaCloud is an open-source platform for hands-on cloud competitions, from Game
 | Where | What is good about it | You need | Cost of a month without events | Tried so far |
 | --- | --- | --- | --- | --- |
 | **Your PC** | You can start without any account | A PC with macOS or Linux | 0 | A whole event |
-| **[AWS](./docs/site/operate/deploy-paths/page.mdx#aws-lambda)** (Lambda) | No server, so it costs next to nothing while nobody uses it | Accounts at AWS and [Turso](https://docs.turso.tech/cli/installation) | Nearly 0 | An event of one team on real AWS |
+| **[AWS](./docs/site/operate/deploy-paths/page.mdx#aws-lambda)** (Lambda) | No server, so it costs next to nothing while nobody uses it | Accounts at AWS and [Turso](https://docs.turso.tech/cli/installation) | Nearly 0 | On January 1, 2027, the project owner ran `tenkacloud deploy aws` with v3.3.0 on real AWS, then created and deleted one event |
 | **[Cloudflare](./docs/site/operate/deploy-paths/page.mdx#cloudflare-workers)** (Workers) | One account is enough, also for the database | A Cloudflare account | 0 ([free plan](./DEPLOYMENT_GUIDE.md#on-cloudflares-free-plan)) | A whole event in local tests. Not yet on real Cloudflare |
-| **[Google Cloud](./docs/site/operate/deploy-paths/page.mdx#shared-service-platforms)** (Cloud Run) | It comes with addresses, so you need no domain | Accounts at Google Cloud and Turso, Terraform, Docker | About 47 US dollars | A whole event in a local container. Not yet on real Google Cloud |
-| **[Azure](./docs/site/operate/deploy-paths/page.mdx#shared-service-platforms)** (Container Apps) | You can limit from which IP addresses organizers get in | Accounts at Azure and Turso, the Azure CLI, Docker | About 27 to 79 US dollars | A whole event in a local container. Not yet on real Azure |
-| **[Sakura Cloud](./docs/site/operate/deploy-paths/page.mdx#shared-service-platforms)** (server) | It runs at a provider in Japan | Accounts at Sakura Cloud and Turso, a domain | One server | A whole event in a local container. Not yet on real Sakura Cloud |
-| **[Your own server](./docs/site/operate/deploy-paths/page.mdx#shared-service-platforms)** (Linux) | You can use a server that you have | A Linux server, a Turso account, a domain | One server | A whole event in a local container. Not yet on a real server |
+| **[Google Cloud](./docs/site/operate/deploy-paths/page.mdx#google-run)** (Cloud Run) | It comes with addresses, so you need no domain | Accounts at Google Cloud and Turso, Terraform | About 47 US dollars | A whole event in a local container. Not yet on real Google Cloud |
+| **[Azure](./docs/site/operate/deploy-paths/page.mdx#azure-apps)** (Container Apps) | You can limit from which IP addresses organizers get in | Accounts at Azure and Turso, the Azure CLI | About 27 to 79 US dollars | A whole event in a local container. Not yet on real Azure |
+| **[Sakura Cloud](./docs/site/operate/deploy-paths/page.mdx#sakura-server)** (server) | It runs at a provider in Japan | Accounts at Sakura Cloud and Turso, a domain | One server | A whole event in a local container. Not yet on real Sakura Cloud |
+| **[Your own server](./docs/site/operate/deploy-paths/page.mdx#linux-server)** (Linux) | You can use a server that you have | A Linux server, a Turso account, a domain | One server | A whole event in a local container. Not yet on a real server |
 
 Turso is a database service with a free plan to begin with. The costs are calculated from the list prices of December 2026.
 
@@ -55,6 +55,10 @@ brew install susumutomita/tap/tenkacloud
 tenkacloud
 ```
 
+Your browser opens the list of challenges signed in. Pick one and press **Play**. The terminal ends with these next steps and a link for the case that no browser opens. The link works once, within ten minutes. After that, use the organizer key.
+
+If a port is in use, the terminal shows the command that starts TenkaCloud on another one.
+
 [How to run the first event](https://tenkacloud.com/docs/getting-started/)
 
 ## Host in the cloud
@@ -67,6 +71,12 @@ tenkacloud deploy aws
 ```
 
 For Cloudflare, use `tenkacloud deploy cloudflare`. Nothing is created in the cloud until you answer `y`.
+
+Back up the key file named on the first deployment.
+
+The following cloud reset commands are unavailable in v3.3.0.
+
+After redeploying, use your existing organizer key or company sign-in. If you lost the key, run the command printed last, usually `tenkacloud reset aws` or `tenkacloud reset cloudflare`. Confirming signs out all organizers of the selected organization and shows the new key only in your terminal. If AWS blocks the default region and allows just one alternative, deployment and reset both use that region.
 
 [Update, delete, and the steps for the other places](./docs/site/operate/deploy-paths/page.mdx)
 

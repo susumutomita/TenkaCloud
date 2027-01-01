@@ -34,6 +34,7 @@ pub static TEXTS: Texts = Texts {
 enum Screen {
     Start,
     Play,
+    Create,
     Events,
     NewEvent,
     Ctfd,
@@ -51,6 +52,7 @@ fn screen(parts: &[String], config: &Config) -> Screen {
     match *parts {
         [] => Screen::Start,
         ["play"] if config.local_play => Screen::Play,
+        ["create"] if config.local_play => Screen::Create,
         ["events"] => Screen::Events,
         ["events", "new", "ctfd"] if config.keys && !config.organizations => Screen::Ctfd,
         ["events", "new"] => Screen::NewEvent,
@@ -70,6 +72,7 @@ enum Step {
     Wait,
     Login,
     Inside,
+    Invitations(String, bool),
     /// Somewhere else.
     Go(String),
 }
@@ -88,7 +91,14 @@ fn step(console: Console, router: Router) -> Step {
             let wanted = console.wanted.get_value();
             Step::Go(wanted.unwrap_or_else(|| landing(&console.config()).into()))
         }
-        (true, true, _) => Step::Inside,
+        (true, true, _) => match router.parts().as_slice() {
+            [events, id, mode]
+                if events == "events" && matches!(mode.as_str(), "project" | "print") =>
+            {
+                Step::Invitations(id.clone(), mode == "print")
+            }
+            _ => Step::Inside,
+        },
     }
 }
 
@@ -114,6 +124,9 @@ fn App() -> impl IntoView {
     move || match step.get() {
         Step::Wait => ().into_any(),
         Step::Login => view! { <Login /> }.into_any(),
+        Step::Invitations(id, print) => {
+            view! {<crate::invites::Invitations id=id print=print/>}.into_any()
+        }
         Step::Inside => view! { <Inside /> }.into_any(),
         Step::Go(path) => view! { <Redirect to=path /> }.into_any(),
     }
@@ -133,6 +146,7 @@ fn places(config: &Config) -> Vec<Section> {
             "",
             vec![
                 Place::new("/play", "solo.nav"),
+                Place::new("/create", tenkacloud_ui::author::NAV),
                 Place::new("/events", "solo.host"),
             ],
         )];
@@ -239,6 +253,9 @@ fn Inside() -> impl IntoView {
     let offers = Offers::provide(console);
     if config.local_play && !config.in_page {
         crate::solo::PlayConnection::provide(console);
+        Effect::new(move |_| {
+            browser::every(5_000, move || offers.poll());
+        });
     }
     Effect::new(move || offers.load());
     // A new number builds the screen anew, which asks for everything again.
@@ -286,6 +303,7 @@ fn Inside() -> impl IntoView {
                 renewed.track();
                 match shown.get() {
                     Screen::Start => view! { <Redirect to=start /> }.into_any(),
+                    Screen::Create => view! {<div class="stack"><tenkacloud_ui::author::Create /><crate::registrations::Existing preview=preview /></div>}.into_any(),
                     Screen::Play if preview => view! { <crate::preview::Play /> }.into_any(),
                     Screen::Play => view! { <crate::solo::Play /> }.into_any(),
                     Screen::Events => view! { <Events /> }.into_any(),
@@ -413,6 +431,7 @@ mod tests {
             let config = shown.console.config();
             assert_eq!(find("/competitor-accounts", &config), Screen::Unknown);
             assert_eq!(find("/members", &config), Screen::Members);
+            assert_eq!(find("/create", &config), Screen::Unknown);
             let names: Vec<_> = places(&config).iter().map(|(name, _)| *name).collect();
             assert_eq!(
                 names,
@@ -436,7 +455,8 @@ mod tests {
                 let sections = places(&config);
                 assert_eq!(sections.len(), 1);
                 assert_eq!(sections[0].0, "");
-                assert_eq!(sections[0].1.len(), 2);
+                assert_eq!(sections[0].1.len(), 3);
+                assert_eq!(super::screen(&["create".into()], &config), Screen::Create);
             },
         );
     }

@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 use tenkacloud_catalog::{
-    Finding, RUNTIMES, create_example, create_pack, inspect_pack, published_digest, test_pack,
+    Finding, RUNTIMES, create_example, create_pack, inspect_catalog, published_digest, test_pack,
     verify_tutorial,
 };
 use tenkacloud_cloud::{Trial, TrialAccount};
@@ -21,8 +21,13 @@ use crate::options::Arguments;
 use crate::output::{say, warn};
 use crate::platform::LocalPlatform;
 
+mod registry;
+pub(crate) use registry::{
+    Browser, Skipped, include_standard, registered, registered_for_a_service, reread,
+};
+
 const USAGE: &str = "Usage: tenkacloud pack init <new directory> [--runtime <provider/engine>]\n       \
-                     tenkacloud pack validate <directory> [--json]\n       \
+                     tenkacloud pack add <directory> [--allow-code]\n       tenkacloud pack add <HTTPS URL> --ref <full commit> [--allow-code]\n       tenkacloud pack list\n       tenkacloud pack remove <directory or URL>\n       tenkacloud pack schema\n       tenkacloud pack validate <directory> [--json]\n       \
                      tenkacloud pack test <directory> [--json]\n       \
                      tenkacloud pack example <new directory>\n       \
                      tenkacloud pack verify-tutorial <directory>\n       \
@@ -47,6 +52,19 @@ pub fn run(arguments: &[String], environment: impl Fn(&str) -> Option<String>) -
 
 fn command(arguments: &[String], environment: impl Fn(&str) -> Option<String>) -> Result<ExitCode> {
     match arguments {
+        [verb, ..] if matches!(verb.as_str(), "add" | "remove" | "list") => {
+            return match registry::change(arguments) {
+                Ok(()) => Ok(ExitCode::SUCCESS),
+                Err(error) => {
+                    warn(error);
+                    Ok(ExitCode::FAILURE)
+                }
+            };
+        }
+        [command] if command == "schema" => {
+            say(tenkacloud_catalog::METADATA_SCHEMA.trim_end());
+            return Ok(ExitCode::SUCCESS);
+        }
         [command, problems @ ..]
             if ["deploy", "destroy"].contains(&command.as_str())
                 && problems.first().is_some_and(|it| !it.starts_with('-')) =>
@@ -84,8 +102,15 @@ fn init(directory: &Path, options: &[String]) -> Result<ExitCode> {
     created("Pack", directory, files);
     let next = directory.display();
     say(format_args!(
+        "Open Claude Code or Codex in {next} and ask: Make a new challenge about checking an app version. Follow AGENTS.md."
+    ));
+    say(format_args!(
         "Check it after every change: tenkacloud pack validate {next}"
     ));
+    say(format_args!(
+        "Register for local starts: tenkacloud pack add {next}"
+    ));
+    say(format_args!("Play it: tenkacloud start --catalog {next}"));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -99,7 +124,7 @@ fn created(what: &str, directory: &Path, files: Vec<String>) {
 fn example(directory: &Path, options: &[String]) -> Result<ExitCode> {
     Arguments::parse(options, &[], &[])?;
     created("Problem", directory, create_example(directory)?);
-    say("Give it an id, and its directory the same name, before you change the rest.");
+    say("Keep the problem ID and its directory name together.");
     Ok(ExitCode::SUCCESS)
 }
 
@@ -260,7 +285,11 @@ fn trials(
 
 fn validate(directory: &Path, options: &[String]) -> Result<ExitCode> {
     let json = Arguments::parse(options, &[], &["json"])?.flag("json");
-    let inspection = inspect_pack(directory)?;
+    let inspection = inspect_catalog(directory, crate::catalogs::check_offers).map_err(|_| {
+        tenkacloud_core::error::Fault::internal(
+            "Cannot inspect this directory. Check access and catalog files.",
+        )
+    })?;
     let (findings, problem_ids) = (&inspection.findings, &inspection.problem_ids);
     if json {
         let (id, version) = inspection.edition().unzip();
@@ -269,7 +298,7 @@ fn validate(directory: &Path, options: &[String]) -> Result<ExitCode> {
             "ok": findings.is_empty(),
             "packId": id,
             "packVersion": version,
-            "contentDigest": digest.transpose()?,
+            "contentDigest": digest.transpose().map_err(|_| tenkacloud_core::error::Fault::internal("Cannot compute the catalog digest. Check file access."))?,
             "problemIds": problem_ids,
             "diagnostics": diagnostics(findings),
         });

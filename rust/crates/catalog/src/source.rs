@@ -1,6 +1,7 @@
 //! What an organizer may select, and what an accepted selection records.
 
 use std::ops::Not;
+use std::path::Path;
 
 use regex::Regex;
 use serde::de::{DeserializeOwned, Error as _};
@@ -127,6 +128,18 @@ impl Revision {
             }),
         })
     }
+    /// As others may know it: a folder by its name, without where it is on this computer.
+    pub fn without_place(self) -> Self {
+        match self {
+            Self::Local(local) => {
+                let name = Path::new(&local.path).file_name();
+                let name = name.map_or("folder".into(), |name| name.to_string_lossy());
+                let path = name.into_owned();
+                Self::Local(LocalRevision { path, ..local })
+            }
+            Self::Git(git) => Self::Git(git),
+        }
+    }
     pub fn commit(&self) -> &str {
         match self {
             Self::Git(revision) => &revision.commit,
@@ -207,6 +220,18 @@ impl CatalogLock {
         Self {
             retained: Some(retained),
             ..self
+        }
+    }
+    /// The same editions, each [`Revision::without_place`].
+    pub fn without_places(self) -> Self {
+        let hidden = |editions: Vec<Revision>| {
+            let editions = editions.into_iter().map(Revision::without_place);
+            editions.collect::<Vec<_>>()
+        };
+        Self {
+            schema_version: self.schema_version,
+            sources: hidden(self.sources),
+            retained: self.retained.map(hidden),
         }
     }
     /// Retained editions first, then selected ones, without duplicates.

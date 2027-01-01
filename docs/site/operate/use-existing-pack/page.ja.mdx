@@ -19,6 +19,16 @@ TenkaCloud は、`catalog-sources.json` に書かれた問題を出します。�
 
 選べない問題は、主催者の **Problems** ページに理由と一緒に出ます。
 
+<h2 id="register-local">自分の問題を登録する</h2>
+
+「作る」を開いて「すでにある問題を足す」を使うか、`tenkacloud pack add ./my-problems` を実行します。どちらもフォルダーを検査して登録します。`tenkacloud` を起動すると、標準の問題と並んで選べます。`--lan` を付けてほかの人と大会を開くときも同じです。画面から足せるのは、TenkaCloud をこの PC だけで開いているときです。起動のたびにフォルダーを読み直し、読めないものがあれば端末に表示します。`--catalog` を指定したときは登録した問題を使いません。
+
+この PC で `tenkacloud deploy` を実行すると、登録した問題も一緒に入ります。[デプロイのときに出る表示](/docs/operate/deploy-paths/#own-problems)
+
+`tenkacloud pack list` で登録した取得元を確認できます。`tenkacloud pack remove ./my-problems` で登録を外しても、元のファイルは残ります。標準の設定でこの PC のホストを起動していれば、数秒で「遊ぶ」に反映されます。「自分の問題」が目印です。フォルダーを直したら同じ登録コマンドを実行してください。作成済みの大会では元の問題を使い続けます。検査に失敗したら「遊ぶ」の「修正の依頼文をコピー」でエラーをエージェントに渡せます。
+
+公開 Git リポジトリは `tenkacloud pack add <HTTPS URL> --ref <40桁のコミットID>` で登録し、`tenkacloud pack remove <HTTPS URL>` で外します。プラグインとパネルは初期状態では無効です。内容を確認して信頼できる場合だけ、確認に同意するか、登録時に `--allow-code` を付けてください。 対話できない場合は明示的な許可が必要です。フォルダーの許可は起動時に読み直す変更にも適用されます。再登録のたびに許可を選び直してください。
+
 <h2 id="catalog-source-schema">ほかの取得元を指定する</h2>
 
 `config/my-catalogs.json` のようなファイルを書きます。
@@ -65,7 +75,10 @@ CATALOG_SOURCES=config/my-catalogs.json make deploy
 
 ```sh
 tenkacloud start --catalog config/my-catalogs.json
+tenkacloud deploy aws --catalog config/my-catalogs.json
 ```
+
+次にデプロイするときも、同じファイルを指定します。`tenkacloud pack add` で足した問題なら、このファイルは要りません。
 
 <h2 id="replace-catalog">問題を変える</h2>
 

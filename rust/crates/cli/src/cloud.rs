@@ -1,21 +1,29 @@
 //! Hosting for many organizations, on Cloudflare Workers or as a process of its own:
 //! `tenkacloud cloud …`.
 
+pub(crate) mod destination;
 mod hosting;
+mod image;
 mod lambda;
+mod linux;
 mod moving;
 mod page;
+mod prepare;
+mod problems;
 mod serving;
+mod signin;
 mod terms;
 mod turso;
 mod zip;
 
+use problems::{Asked, Change, Reach, Selected};
+use signin::{Action, again};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use serde_json::{Value, json};
-use tenkacloud_battle::{BundleLoader, coordination_catalog, keep_playable};
-use tenkacloud_cloud::{Features, OPERATOR_TEMPLATE, PublicProbe, stack_offer};
+use tenkacloud_battle::BundleLoader;
+use tenkacloud_cloud::{OPERATOR_TEMPLATE, PublicProbe};
 use tenkacloud_core::competition::{CompetitionEngine, CompetitionParts};
 use tenkacloud_core::coordination::carries_a_plugin;
 use tenkacloud_core::domain::HostSettings;
@@ -24,9 +32,7 @@ use tenkacloud_core::fail;
 use tenkacloud_core::front::Role;
 use tenkacloud_core::identity::Identity;
 use tenkacloud_core::js::{iso, sha256_hex};
-use tenkacloud_core::model::LeftOut;
 use tenkacloud_core::practice::{PRACTICE, Practice};
-use tenkacloud_docker::docker_catalog;
 use tenkacloud_files::{io_fault, persistent_key, private_directory};
 use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_https::message::Transport;
@@ -40,7 +46,6 @@ use tenkacloud_worker::{
 };
 
 use crate::assets::Assets;
-use crate::catalogs::Catalogs;
 use crate::cloudflare::{Cloudflare, Outside, Told};
 use crate::http::web::{WebFiles, read};
 use crate::local::KeyDisplay;
@@ -80,7 +85,10 @@ const VALUES: [&str; 28] = [
     "page",
     "problems",
 ];
-const FLAGS: [&str; 10] = [
+const FLAGS: [&str; 13] = [
+    "standard-problems-only",
+    "allow-fewer-problems",
+    "custom-image",
     "close",
     "moved",
     "take-over",
@@ -165,77 +173,47 @@ impl Bundle {
     }
 }
 
-/// The problems a service without containers of its own can offer.
-fn catalog(catalogs: &Catalogs, other_clouds: bool) -> Result<Catalog> {
-    let editions = &catalogs.editions;
-    let everything = Features {
-        amazon: true,
-        other_clouds,
-        ..Features::default()
-    };
-    let offer = stack_offer(editions, &everything)?;
-    let (mut stacks, mut left_out) = (offer.problems, offer.left_out);
-    keep_playable(&mut stacks, &mut left_out);
-    let (battles, not_offered) = coordination_catalog(editions)?;
-    left_out.extend(not_offered);
-    left_out.iter().for_each(say);
-    let exercises = docker_catalog(editions)?;
-    if !exercises.is_empty() {
-        let names: Vec<&str> = exercises.iter().map(|each| &*each.problem_id).collect();
-        say(format_args!(
-            "Not offered: {}, because they need Docker, which this service does not run. Host them with tenkacloud on a machine of your own.",
-            names.join(", ")
-        ));
-        left_out.extend(names.into_iter().map(|id| LeftOut {
-            problem_id: id.into(),
-            name: None,
-            english_name: None,
-            lacks: "docker".into(),
-            reason: "it needs Docker, which this service does not run".into(),
-        }));
-    }
-    Ok(Catalog {
-        battles,
-        stacks,
-        left_out,
-    })
-}
-
-/// Both Workers of the service with the catalog, which can be `named`: the organizer's, then the
-/// participants'. Battles `in_use` keep their code, even if the catalog has another version now.
-fn bundles(
-    home: &Path,
-    named: Option<&Path>,
-    in_use: &[String],
-    terms: Option<&Terms<'_>>,
-    other_clouds: bool,
-) -> Result<[(Role, Bundle); 2]> {
-    let Some(assets) = Assets::embedded() else {
-        fail!("This executable was compiled without the web interfaces and the service.");
-    };
-    let catalogs = Catalogs::select(home, assets.catalog, named)?;
+/// Both Workers of the service with these problems: the organizer's, then the participants'.
+/// Battles `in_use` keep their code, even if the catalog has another version now.
+fn bundles(assets: &Assets, selected: &Selected, in_use: &[String]) -> Result<[(Role, Bundle); 2]> {
+    let Selected {
+        catalogs, catalog, ..
+    } = selected;
     let web = &*catalogs.web(&assets.web)?;
-    let catalog = catalog(&catalogs, other_clouds)?;
-    if let Some(terms) = terms {
-        terms.practiced(&catalog)?;
-    }
     let stacks = catalog.stacks.iter();
     let sharing = stacks.filter(|stack| carries_a_plugin(stack));
     let offered = catalog.battles.iter().chain(sharing);
     let offered = offered.map(|battle| &*battle.definition);
     let battles = battle_module(offered.chain(in_use.iter().map(String::as_str)))?;
-    let bundle = |role| Bundle::new(web, role, &catalog, &battles);
+    let bundle = |role| Bundle::new(web, role, catalog, &battles);
     Ok([
         (Role::Admin, bundle(Role::Admin)?),
         (Role::Participant, bundle(Role::Participant)?),
     ])
 }
 
-fn build(home: &Path, named: Option<&Path>, output: &Path, other_clouds: bool) -> Result<()> {
+fn embedded() -> Result<Assets> {
+    match Assets::embedded() {
+        Some(assets) => Ok(assets),
+        None => {
+            fail!("This executable was compiled without the web interfaces and the service.")
+        }
+    }
+}
+
+fn build(home: &Path, problems: &Asked<'_>, output: &Path, other_clouds: bool) -> Result<()> {
     if output.exists() {
         fail!("{} already exists. Name a new directory.", output.display());
     }
-    for (role, bundle) in bundles(home, named, &[], None, other_clouds)? {
+    let assets = embedded()?;
+    // Whoever deploys these files decides what the service may enter.
+    let reach = Reach {
+        amazon: true,
+        other_clouds,
+    };
+    let selected = problems.select(home, assets.catalog, reach)?;
+    say(&selected.list);
+    for (role, bundle) in bundles(&assets, &selected, &[])? {
         bundle.write(&output.join(role.as_str()))?;
     }
     say(format_args!("Wrote the service to {}.", output.display()));
@@ -254,6 +232,7 @@ pub fn transport_to(address: &str) -> Rc<dyn Transport> {
 /// The service with this name in the operator's account.
 struct Deployed {
     name: String,
+    account: String,
     cloudflare: Rc<Cloudflare>,
 }
 
@@ -265,7 +244,7 @@ impl Deployed {
             (set("CLOUDFLARE_ACCOUNT_ID"), set("CLOUDFLARE_API_TOKEN"))
         else {
             fail!(
-                "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to the account to deploy to."
+                "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN. Create a token at https://dash.cloudflare.com/profile/api-tokens with Workers Scripts: Edit and D1: Edit for your account."
             );
         };
         let api = set("CLOUDFLARE_API_BASE_URL");
@@ -273,6 +252,7 @@ impl Deployed {
         Ok(Self {
             name: name.to_owned(),
             cloudflare: Rc::new(Cloudflare::new(transport, api.as_deref(), &account, token)?),
+            account,
         })
     }
     fn script(&self, role: Role) -> String {
@@ -284,13 +264,13 @@ impl Deployed {
         format!("tenkacloud-{}", self.name)
     }
 
-    /// Where the service keeps what it stores: what the environment names, or else D1, which is
-    /// created the first time. Never another one than before, where its organizations are not.
-    async fn database(
+    /// Where the service keeps what it stores: what the environment names, or else D1, unless that
+    /// is still to be created. Never another one than before, where its organizations are not.
+    async fn known_database(
         &self,
         deployed: &[Told],
         environment: impl Fn(&str) -> Option<String>,
-    ) -> Result<Database> {
+    ) -> Result<Option<Database>> {
         if set(&environment, "TURSO_DATABASE_URL").is_some() {
             if bound(deployed).is_some() {
                 fail!(
@@ -298,11 +278,12 @@ impl Deployed {
                     self.name
                 );
             }
-            return Database::connect(environment);
+            return Database::connect(environment).map(Some);
         }
-        if let Some(database) = self.d1(deployed).await? {
-            return Ok(database);
-        }
+        self.d1(deployed).await
+    }
+
+    async fn create_database(&self) -> Result<Database> {
         let name = self.database_name();
         let id = self.cloudflare.create_database(&name).await?;
         say(format_args!("Created the database {name} in D1."));
@@ -335,17 +316,23 @@ impl Deployed {
         Ok(deployed)
     }
 
-    /// Creates the service, or replaces its code and settings. What it stored stays.
+    /// Creates the service, or replaces its code and settings, once the operator agreed to what
+    /// that means. What it stored stays.
     async fn deploy(
         &self,
         home: &Path,
         environment: impl Fn(&str) -> Option<String>,
         wanted: &Wanted<'_>,
+        options: &Arguments,
     ) -> Result<()> {
         let Wanted { domains, terms, .. } = wanted;
         let Terms {
-            aws, protection, ..
+            aws,
+            protection,
+            problems,
+            ..
         } = terms;
+        let assets = embedded()?;
         if let Some(aws) = aws {
             aws.check().await?;
         }
@@ -367,7 +354,27 @@ impl Deployed {
                 replaced = Some(account.to_owned());
             }
         }
-        let database = &self.database(&before, environment).await?;
+        let known = self.known_database(&before, environment).await?;
+        let selected = problems.select(home, assets.catalog, terms.reach(false))?;
+        terms.practiced(&selected.catalog)?;
+        say(&selected.list);
+        let offer = problems.deployed(&selected, options);
+        let change = match &known {
+            Some(database) if !before.is_empty() => Change::of(&*database.remote, &offer).await?,
+            _ => Change::None,
+        };
+        say(format_args!(
+            "Cloudflare account {}: deploy two Workers for {}. The free plan has usage limits. Paid plans can charge for requests, storage and database operations.",
+            self.account, self.name
+        ));
+        if !change.agreed(options)? {
+            say("Nothing was changed.");
+            return Ok(());
+        }
+        let database = &match known {
+            Some(database) => database,
+            None => self.create_database().await?,
+        };
         let key = database.claim(home, &self.name).await?;
         if let Some(account) = replaced
             && stacks_in_use(&*database.remote).await?
@@ -378,13 +385,12 @@ impl Deployed {
         }
         terms.fit(&*database.remote, false).await?;
         let in_use = battles_in_use(&*database.remote).await?;
-        let bundles = bundles(
-            home,
-            terms.catalog,
-            &in_use,
-            Some(terms),
-            terms.other_clouds,
-        )?;
+        let editions = selected.catalogs.digests();
+        if !problems::keeps_events(&*database.remote, &editions, options).await? {
+            say("The service was not changed.");
+            return Ok(());
+        }
+        let bundles = bundles(&assets, &selected, &in_use)?;
         terms.open_practice(&*database.remote).await?;
         let (admin, participant) = match domains {
             Some((admin, participant)) => ((*admin).to_owned(), (*participant).to_owned()),
@@ -427,8 +433,12 @@ impl Deployed {
             }
             self.cloudflare.publish(&script, domains.is_none()).await?;
         }
+        problems::write_down(&*database.remote, &offer).await?;
         say(format_args!("Organizers: {}", origin(&admin)));
         say(format_args!("Participants: {}", origin(&participant)));
+        say(
+            "Cloudflare may take a few minutes to serve these addresses. If a page does not open, wait a few minutes and reload it.",
+        );
         say(format_args!(
             "Identity providers of organizations send people back to: {}{CALLBACK} and {}{CALLBACK}",
             origin(&admin),
@@ -449,19 +459,14 @@ impl Deployed {
                 "Everybody who signs in through Cloudflare Access takes a seat of your Cloudflare One subscription. Compare its seats with the people you expect before the event.",
             );
         }
-        let in_d1 = matches!(database.kept, Kept::D1(_));
-        let service = match protection.identity_required || in_d1 {
-            true => format!(" --name {}", self.name),
-            false => String::new(),
-        };
-        let identity = match protection.identity_required {
-            true => " --issuer <https address> --client-id <id>",
-            false => "",
-        };
-        say(format_args!(
-            "A new address can take a few minutes to answer. Add an organization with: tenkacloud cloud create --organization <name>{service}{identity}"
-        ));
-        Ok(())
+        finish(
+            database,
+            options,
+            hosting::FIRST,
+            &origin(&admin),
+            protection.identity_required,
+        )
+        .await
     }
 
     /// What is deployed as this part of the service, if anything. A script of the same name that is
@@ -800,6 +805,62 @@ fn organization_name(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// The first organization belongs to the operator. Never rotate an existing
+/// organization's key, or make a way around its identity provider.
+async fn finish(
+    database: &Database,
+    options: &Arguments,
+    name: &str,
+    origin: &str,
+    identity_required: bool,
+) -> Result<()> {
+    let existing = signin::organizations_for_host(database, identity_required).await?;
+    if !existing.is_empty() {
+        say(signin::guidance(options, &existing));
+        return Ok(());
+    }
+    if identity_required {
+        let command = again(options, Action::Create, name, true);
+        say(format_args!("Add your organization with: {command}"));
+        return Ok(());
+    }
+    if !create_organization(&*database.remote, name).await? {
+        let existing = signin::organizations_for_host(database, identity_required).await?;
+        if !existing.iter().any(|entry| entry.name == name) {
+            fail!("Restore the deleted organization from its export or use a different name.");
+        }
+        say(signin::guidance(options, &existing));
+        return Ok(());
+    }
+    note(&*database.remote, name, "created").await?;
+    let organization = database.organization(name, None).await?;
+    let (key, code) = organization
+        .run(async |host| {
+            let key = host.rotate_organizer_key()?;
+            Ok((key, host.organizer_opening()?))
+        })
+        .await?;
+    say(format_args!("Created the organization {name}."));
+    let recover = again(options, Action::Reset, name, false);
+    if let Ok(mut display) = KeyDisplay::open(recover.clone()) {
+        display.show(&key)?;
+    }
+    let trusted = url::Url::parse(origin).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.origin().ascii_serialization() == origin.trim_end_matches('/')
+    });
+    let opened = trusted
+        && crate::application::launch_browser(&format!(
+            "{}/#open={code}",
+            origin.trim_end_matches('/')
+        ));
+    say(signin::guidance(
+        options,
+        &[signin::Entry::created(name, opened)],
+    ));
+    Ok(())
+}
+
 /// Creates an organization, and shows its organizer key or, with the service's `key`, the
 /// invitation of its first owner.
 async fn add_organization(
@@ -826,21 +887,6 @@ async fn add_organization(
     Ok(())
 }
 
-/// What issues the next key, or the next invitation where a service's organization needs one, for
-/// whoever gave these options.
-fn again(options: &Arguments, service: Option<&str>, organization: &str) -> String {
-    let command = match service {
-        Some(_) => "invite-owner",
-        None => "reset",
-    };
-    let named = ["to", "name", "region"].iter().filter_map(|name| {
-        let value = terms::given(options, name)?;
-        Some(format!(" --{name} {value}"))
-    });
-    let named: String = named.collect();
-    format!("tenkacloud cloud {command}{named} --organization {organization}")
-}
-
 pub async fn run(
     arguments: &[String],
     home: &Path,
@@ -852,9 +898,33 @@ pub async fn run(
     if command == "serve" {
         return serving::run(rest, home, &environment).await;
     }
-    let options = Arguments::parse(rest, &VALUES, &FLAGS)?;
+    let mut options = Arguments::parse(rest, &VALUES, &FLAGS)?;
     if options.flag("help") {
         return Ok(false);
+    }
+    // A deployment always names a cloud. A database command without --to can instead
+    // operate directly on Turso, including for a self-hosted service.
+    if command == "deploy"
+        || (matches!(
+            command.as_str(),
+            "create" | "identity" | "invite-owner" | "reset"
+        ) && set(&environment, "TURSO_DATABASE_URL").is_none())
+    {
+        options.default_value("to", || Ok("cloudflare".into()))?;
+    }
+    // Database operations with an explicit Turso address do not select a service.
+    // In particular, keys for other services on this computer are unrelated.
+    let needs_service = match command.as_str() {
+        "build" | "template" | "aws-operator" => false,
+        "reset" if options.value("to").is_some() => true,
+        "deploy" | "remove" | "key" | "identity" | "invite-owner" => true,
+        "create" if options.value("issuer").is_some() => true,
+        _ => set(&environment, "TURSO_DATABASE_URL").is_none(),
+    };
+    if needs_service {
+        options.default_value("name", || {
+            destination::default_name(home, command == "reset")
+        })?;
     }
     let required = |name: &str| match options.value(name) {
         Some(value) if !value.is_empty() => Ok(value),
@@ -889,7 +959,8 @@ pub async fn run(
             if options.flag("preview") {
                 fail!("--preview requires --page.");
             }
-            build(home, named, &output, options.flag("other-clouds"))?;
+            let problems = Asked::new(&options)?;
+            build(home, &problems, &output, options.flag("other-clouds"))?;
         }
         "deploy" if to_aws(&options)? => {
             hosting::deploy(required("name")?, &options, home, &environment).await?;
@@ -900,7 +971,9 @@ pub async fn run(
         "deploy" => {
             let wanted = Wanted::new(&options, &environment)?;
             let deployed = Deployed::new(required("name")?, &environment)?;
-            deployed.deploy(home, &environment, &wanted).await?;
+            deployed
+                .deploy(home, &environment, &wanted, &options)
+                .await?;
         }
         "key" => {
             let service = required("name")?;
@@ -916,8 +989,10 @@ pub async fn run(
         "template" => match required("for")? {
             "aws-lambda" => say(hosting::TEMPLATE.trim_end()),
             "aws" => say(include_str!("cloud/templates/aws.yaml").trim_end()),
-            "google" => say(include_str!("cloud/templates/google.tf").trim_end()),
-            "azure" => say(include_str!("cloud/templates/azure.bicep").trim_end()),
+            platform @ ("google" | "azure") => {
+                let template = image::template(platform, options.flag("custom-image"))?;
+                say(template.trim_end());
+            }
             "machine" => say(include_str!("cloud/templates/tenkacloud.service").trim_end()),
             "image" => say(include_str!("cloud/templates/Dockerfile").trim_end()),
             _ => fail!(
@@ -928,7 +1003,7 @@ pub async fn run(
             let deployed = Deployed::new(required("name")?, &environment)?;
             if !options.flag("yes") {
                 fail!(
-                    "This stops the service {0} for all of its organizations at once. Their data stays in the database, and exercises in the clouds of teams keep running, and only the service can tear them down. End those events first. Confirm with: tenkacloud cloud remove --name {0} --yes",
+                    "This stops the service {0} for all of its organizations at once. Their data stays in the database, and exercises in the clouds of teams keep running, and only the service can tear them down. End those events first. Confirm with: tenkacloud destroy cloudflare --name {0} --yes",
                     deployed.name
                 );
             }
@@ -940,7 +1015,16 @@ pub async fn run(
             let identity = provider(&options, &environment).await?;
             let service = identity.as_ref().map(|_| required("name")).transpose()?;
             // Obtained before any change: redirected output must not lose the new key.
-            let display = KeyDisplay::open(again(&options, service, name))?;
+            let display = KeyDisplay::open(again(
+                &options,
+                if service.is_some() {
+                    Action::Invite
+                } else {
+                    Action::Reset
+                },
+                name,
+                true,
+            ))?;
             let database = Database::of(&options, environment).await?;
             let key = match service {
                 Some(service) => Some(database.service_key(home, service).await?),
@@ -948,21 +1032,12 @@ pub async fn run(
             };
             add_organization(&database, name, key.as_deref(), identity, display).await?;
         }
-        "reset" => {
-            let name = required("organization")?;
-            let display = KeyDisplay::open(again(&options, None, name))?;
-            let database = Database::of(&options, environment).await?;
-            database.reset(name, display).await?;
-            note(&*database.remote, name, "organizer key replaced").await?;
-            say(format_args!(
-                "Organizer key of {name} rotated; its organizer sessions are revoked. Event and participant data are retained."
-            ));
-        }
+        "reset" => signin::reset(&options, &environment).await?,
         "identity" => {
             let (service, name) = (required("name")?, required("organization")?);
             required("issuer")?;
             let identity = provider(&options, &environment).await?;
-            let display = KeyDisplay::open(again(&options, Some(service), name))?;
+            let display = KeyDisplay::open(again(&options, Action::Invite, name, true))?;
             let database = Database::of(&options, environment).await?;
             let key = database.service_key(home, service).await?;
             database.invite(name, &key, identity, display).await?;
@@ -974,7 +1049,7 @@ pub async fn run(
         }
         "invite-owner" => {
             let (service, name) = (required("name")?, required("organization")?);
-            let display = KeyDisplay::open(again(&options, Some(service), name))?;
+            let display = KeyDisplay::open(again(&options, Action::Invite, name, true))?;
             let database = Database::of(&options, environment).await?;
             let key = database.service_key(home, service).await?;
             database.invite(name, &key, None, display).await?;
@@ -1065,6 +1140,7 @@ mod tests {
             let cloudflare = Cloudflare::new(transport, None, &"a".repeat(32), "t".to_owned())?;
             Ok(Deployed {
                 name: name.to_owned(),
+                account: "a".repeat(32),
                 cloudflare: Rc::new(cloudflare),
             })
         }
@@ -1111,6 +1187,22 @@ mod tests {
         fn elapsed(&self, _milliseconds: u64) -> LocalBoxFuture<'static, ()> {
             Box::pin(std::future::pending())
         }
+    }
+
+    #[tokio::test]
+    async fn an_explicit_database_does_not_select_a_service_or_imply_consent() {
+        let home = tempfile::tempdir().unwrap();
+        let directory = home.path().join("cloud");
+        std::fs::create_dir(&directory).unwrap();
+        for name in ["first.key", "second.key"] {
+            std::fs::write(directory.join(name), []).unwrap();
+        }
+        let args = ["delete", "--organization", "acme"].map(String::from);
+        let direct = |name: &str| (name == "TURSO_DATABASE_URL").then(|| "https://db.test".into());
+        let refusal = run(&args, home.path(), direct).await.unwrap_err();
+        assert!(refusal.to_string().contains("Confirm with:"), "{refusal}");
+        let unnamed = run(&args, home.path(), |_| None).await.unwrap_err();
+        assert!(unnamed.to_string().contains("--name"), "{unnamed}");
     }
 
     #[tokio::test]
@@ -1163,7 +1255,11 @@ mod tests {
                 "TURSO_DATABASE_URL" => address.map(str::to_owned),
                 _ => None,
             };
-            let database = service.database(&deployed, environment).await?;
+            let known = service.known_database(&deployed, environment).await?;
+            let database = match known {
+                Some(database) => database,
+                None => service.create_database().await?,
+            };
             Ok::<_, Fault>(database.address().to_owned())
         };
         assert_eq!(chosen("d1", None).await?, "its own");

@@ -1,7 +1,6 @@
 //! What the operator chose for a shared service, wherever it runs.
 
 use std::future::ready;
-use std::path::Path;
 use std::rc::Rc;
 
 use serde_json::{Value, json};
@@ -14,6 +13,7 @@ use tenkacloud_https::http::{DirectTransport, ProxiedTransport};
 use tenkacloud_replica::{Remote, clouds_in_use, create_organization, note, stacks_in_use};
 use tenkacloud_worker::Catalog;
 
+use super::problems::{Asked, Reach};
 use super::set;
 use crate::options::Arguments;
 use crate::platform::LocalPlatform;
@@ -262,7 +262,7 @@ pub struct Terms<'a> {
     pub aws: Option<Aws>,
     /// Whether teams may also bring their own connections to other clouds.
     pub other_clouds: bool,
-    pub catalog: Option<&'a Path>,
+    pub problems: Asked<'a>,
     pub protection: Protection,
     pub practice: Option<Practice>,
 }
@@ -282,7 +282,7 @@ impl<'a> Terms<'a> {
         Ok(Self {
             aws,
             other_clouds: options.flag("other-clouds"),
-            catalog: given("catalog").map(Path::new),
+            problems: Asked::new(options)?,
             protection: Protection::new(options)?,
             practice: practice(
                 given("practice-battle"),
@@ -290,6 +290,14 @@ impl<'a> Terms<'a> {
                 given("practice-minutes"),
             )?,
         })
+    }
+
+    /// What the service can enter, which `itself` is in AWS or has something that stands in for it.
+    pub fn reach(&self, itself: bool) -> Reach {
+        Reach {
+            amazon: self.aws.is_some() || itself,
+            other_clouds: self.other_clouds,
+        }
     }
 
     /// Fails while exercises run that nobody could tear down any more. A Simulator may stand in for

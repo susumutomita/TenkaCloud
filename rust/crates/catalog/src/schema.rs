@@ -1,75 +1,204 @@
-//! What an acquired tree must satisfy before it can become a snapshot.
-
-use std::path::Path;
-
-use jsonschema::Validator;
-use serde_json::{Map, Value};
+//! Validation of the same files the host will import. Never render parser errors.
+use crate::local::copy_local_catalog;
+use crate::pack::MANIFEST_NAME;
+use crate::problems::{CATEGORIES, directory_name, problem_directories, read_raw_metadata};
+use crate::source::{LocalSource, checked_problems_root};
+use crate::{
+    Finding, Inspection, Revision, Snapshot, Source, inspect_pack, internal, published_digest,
+};
+use jsonschema::{Validator, error::ValidationErrorKind};
+use serde_json::Value;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use tenkacloud_core::error::Result;
-use tenkacloud_core::fail;
 use url::Url;
 
-use crate::internal;
-use crate::pack::{self, MANIFEST_NAME};
-use crate::problems::{directory_name, problem_directories, read_raw_metadata};
+pub const METADATA_SCHEMA: &str = include_str!("metadata-schema.json");
 
-/// The contract of every `metadata.json` outside an SDK pack.
-pub(crate) const METADATA_SCHEMA: &str = include_str!("metadata-schema.json");
+/// The CLI supplies the runtime checks so catalog acquisition need not depend on engines.
+pub type OfferCheck = fn(&Snapshot, &HashSet<PathBuf>) -> Result<Vec<Finding>>;
 
-/// Validates the tree and returns where its problems are, relative to it.
-pub(crate) fn validated_problems_root(directory: &Path) -> Result<String> {
-    let root = if directory.join(MANIFEST_NAME).exists() {
-        pack::validate(directory)?.problems_root
-    } else {
-        validate_tree(directory)?;
-        ".".to_owned()
-    };
-    let problems = problem_directories(&directory.join(&root))?;
-    if problems.is_empty() {
-        fail!("Catalog contains no problem metadata");
+/// Examine the same local files, including exclusions, as an explicit startup import.
+pub fn inspect_catalog(directory: &Path, check: OfferCheck) -> Result<Inspection> {
+    if !directory.is_dir() {
+        return inspect_pack(directory);
     }
-    for directory in &problems {
-        if identity(&read_raw_metadata(directory)?) != Some(directory_name(directory)) {
-            fail!("Catalog metadata identity must match its directory");
-        }
-    }
-    Ok(root)
+    let temp = tempfile::tempdir().map_err(|e| internal("Cannot prepare validation", e))?;
+    copy_local_catalog(directory, temp.path(), temp.path())?;
+    let (mut report, _, _) = inspect_tree(temp.path(), Some(check))?;
+    for_display(&mut report.findings);
+    Ok(report)
 }
 
-fn validate_tree(root: &Path) -> Result<()> {
-    let problems = problem_directories(root)?;
-    if problems.is_empty() {
-        fail!("Catalog contains no problems");
-    }
-    let validator = metadata_validator()?;
-    let mut ids = Vec::new();
-    for directory in &problems {
-        let label = format!("Invalid catalog metadata: {}", directory.display());
-        let metadata = Value::Object(read_raw_metadata(directory)?);
-        if let Err(error) = validator.validate(&metadata) {
-            fail!("{label}: {} {error}", error.instance_path());
-        }
-        let Value::Object(metadata) = metadata else {
-            fail!("{label}");
+// Legacy SDK errors may quote arbitrary metadata. Keep only fixed rule text.
+pub(crate) fn for_display(findings: &mut [Finding]) {
+    for finding in findings {
+        let message = match finding.code {
+            "PACK_ARTIFACT_MISSING" => "supply the file or directory named by the entry",
+            "PACK_ARTIFACT_TRAVERSAL" => "use a relative artifact path inside the pack",
+            "PACK_PROBLEMS_ROOT_TRAVERSAL" | "PACK_PROBLEMS_ROOT_MISSING" => {
+                "use an existing directory inside the pack"
+            }
+            "RUNTIME_MISMATCH" => "add this provider and engine to requiredRuntimes",
+            "PACK_MANIFEST_UNREADABLE" => "check read access to the manifest",
+            "PACK_MANIFEST_INVALID" if finding.message.starts_with("is not valid JSON") => {
+                "write a valid JSON manifest"
+            }
+            "PACK_MANIFEST_INVALID" if finding.message.starts_with("duplicate dependency") => {
+                "declare each dependency only once"
+            }
+            "PROBLEM_METADATA_INVALID" if finding.path == "runtime" => {
+                "check the runtime provider, engine, entry and target references"
+            }
+            "PROBLEM_METADATA_INVALID"
+                if finding.path.is_empty()
+                    && !finding.message.starts_with("Invalid catalog metadata") =>
+            {
+                "write a valid JSON object"
+            }
+            _ => continue,
         };
-        let id = directory_name(directory);
-        if identity(&metadata) != Some(id) || !metadata.get("name").is_some_and(Value::is_string) {
-            fail!("{label}");
+        finding.message = message.into();
+    }
+}
+
+pub(crate) fn inspect_tree(
+    directory: &Path,
+    check: Option<OfferCheck>,
+) -> Result<(Inspection, String, Vec<PathBuf>)> {
+    let sdk = directory.join(MANIFEST_NAME).exists();
+    let mut report = Inspection::default();
+    let root = if sdk {
+        report = inspect_pack(directory)?;
+        let Some(root) = report.root() else {
+            return Ok((report, String::new(), Vec::new()));
+        };
+        let Ok(root) = checked_problems_root(&root) else {
+            report.find(
+                "PACK_MANIFEST_INVALID",
+                MANIFEST_NAME,
+                "problemsRoot",
+                "Invalid problems root. Use plain directory names.",
+            );
+            return Ok((report, String::new(), Vec::new()));
+        };
+        root
+    } else if CATEGORIES.iter().any(|c| directory.join(c).is_dir()) {
+        ".".to_owned()
+    } else {
+        let mut report = inspect_pack(directory)?;
+        if let Some(f) = report.findings.first_mut() {
+            f.message =
+                "Catalog contains no problems. Supply a manifest, challenges/ or battles/.".into();
         }
-        if ids.contains(&id) {
-            fail!("Duplicate catalog problem ID: {id}");
+        return Ok((report, String::new(), Vec::new()));
+    };
+    let base = directory.join(&root);
+    let problems = problem_directories(&base)?;
+    if problems.is_empty() && report.findings.is_empty() {
+        let message = "Catalog contains no problems. Add challenges/<id>/metadata.json or battles/<id>/metadata.json.";
+        report.find("PROBLEM_METADATA_INVALID", ".", "", message);
+    }
+    let validator = (!sdk).then(metadata_validator).transpose()?;
+    let mut candidates = HashSet::new();
+    for problem in &problems {
+        let relative = problem
+            .strip_prefix(directory)
+            .map_err(|e| internal("Invalid problem path", e))?;
+        let file = relative.join("metadata.json").display().to_string();
+        let id = directory_name(problem);
+        if !sdk {
+            for name in ["README.md", "README.ja.md"] {
+                if !problem.join(name).is_file() {
+                    report.find(
+                        "PROBLEM_README_MISSING",
+                        &relative.join(name).display().to_string(),
+                        "",
+                        format!("Missing {name}. Add the problem description in this file."),
+                    );
+                }
+            }
+            if report.problem_ids.iter().any(|other| other == id) {
+                let message = format!(
+                    "Duplicate catalog problem ID: {id}. Use different IDs for challenges and battles."
+                );
+                report.find("PROBLEM_ID_TAKEN", &file, "id", message);
+            }
+            report.problem_ids.push(id.into());
         }
-        ids.push(id);
-        for file in ["README.md", "README.ja.md"] {
-            if !directory.join(file).exists() {
-                fail!("Missing {file}: {}", directory.display());
+        let Ok(metadata) = read_raw_metadata(problem) else {
+            if !sdk || !problem.join("metadata.json").exists() {
+                let message = "Cannot read metadata.json. Invalid JSON or missing file. Supply a JSON object.";
+                report.find("PROBLEM_METADATA_INVALID", &file, "", message);
+            }
+            continue;
+        };
+        let metadata = Value::Object(metadata);
+        if let Some(validator) = &validator {
+            for error in validator.iter_errors(&metadata) {
+                let mut path = error.instance_path().to_string();
+                if let ValidationErrorKind::Required { property } = error.kind() {
+                    path.push('/');
+                    path.push_str(property.as_str().unwrap_or_default());
+                }
+                let rule = error.kind().keyword();
+                report.find(
+                    "PROBLEM_METADATA_INVALID",
+                    &file,
+                    path.trim_start_matches('/'),
+                    format!(
+                        "Invalid catalog metadata. Check the schema rule '{rule}' at this field."
+                    ),
+                );
             }
         }
+        if let Some(actual) = metadata["id"].as_str().filter(|actual| *actual != id) {
+            report.find(
+                "PROBLEM_ID_MISMATCH",
+                &file,
+                "id",
+                format!("id is {actual:?}, but the directory is {id:?}. Make them the same."),
+            );
+        }
+        if check.is_some()
+            && metadata["instructions"]
+                .as_str()
+                .is_none_or(|s| s.trim().is_empty())
+        {
+            report.find(
+                "PROBLEM_INSTRUCTIONS_MISSING",
+                &file,
+                "instructions",
+                "Explain the goal, first step and what participants should submit.",
+            );
+        }
+        // Do not let a broken sibling hide an independent runtime error.
+        if !report
+            .findings
+            .iter()
+            .any(|finding| finding.file.trim_start_matches("./") == file)
+        {
+            candidates.insert(problem.clone());
+        }
     }
-    Ok(())
-}
-
-fn identity(metadata: &Map<String, Value>) -> Option<&str> {
-    metadata.get("id").and_then(Value::as_str)
+    if let Some(check) = check
+        && !candidates.is_empty()
+    {
+        let digest = published_digest(directory)?;
+        let source = Source::Local(LocalSource {
+            path: ".".into(),
+            code: false,
+        });
+        let snapshot = Snapshot {
+            revision: Revision::new(&source, digest[..40].to_owned(), digest, &root)?,
+            directory: directory.to_owned(),
+            problem_root: base,
+        };
+        report.findings.extend(check(&snapshot, &candidates)?);
+    }
+    report.findings.sort();
+    report.findings.dedup();
+    Ok((report, root, problems))
 }
 
 fn metadata_validator() -> Result<Validator> {

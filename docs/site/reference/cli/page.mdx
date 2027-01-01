@@ -12,7 +12,6 @@ title: "Commands and settings"
 | `make down` | Stops it and keeps everything |
 | `make local-reset` | Shows a new organizer key |
 | `make local-clear` | After `make down`, asks before deleting all local events, their Docker environments and the bundled Simulator's data |
-| `make deploy`, `make destroy` | [Puts it into your cloud, and deletes it there](/docs/operate/deploy-paths/). `ARGS="…"` passes options |
 | `make catalog-download` | Loads and checks the [problems](/docs/operate/use-existing-pack/) without a start |
 | `make tenkacloud` | Builds the [single executable](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md#the-single-executable) |
 | `make help` | Lists all of them |
@@ -31,6 +30,8 @@ Environments on an external Simulator (`--simulator-endpoint` or `--simulator-co
 | --- | --- |
 | `tenkacloud start` | Starts TenkaCloud on this computer |
 | `tenkacloud down`, `reset`, `clear` | The same as `make down`, `make local-reset` and `make local-clear` |
+| `tenkacloud deploy aws`, `tenkacloud deploy cloudflare` | [Choose a destination and review costs](/docs/operate/deploy-paths/). Without a destination a noninteractive run only lists choices |
+| `tenkacloud destroy aws`, `tenkacloud destroy cloudflare` | Remove the service and keep its database |
 | `tenkacloud cloud …` | Creates and manages the service [in your cloud](/docs/operate/deploy-paths/) |
 | `tenkacloud pack …` | [Creates and checks problems](#pack-commands) |
 | `tenkacloud mcp` | Lets an [AI agent take part](https://github.com/susumutomita/TenkaCloud/blob/main/docs/mcp.md) |
@@ -40,6 +41,18 @@ Environments on an external Simulator (`--simulator-endpoint` or `--simulator-co
 <h2 id="pack-commands">Commands for problems</h2>
 
 <CliCommandTable />
+
+Use `tenkacloud pack add my-problems` to keep this folder alongside standard challenges at each local start and in each deployment from this computer. See [Register your own problems](/docs/operate/use-existing-pack/#register-local).
+
+Register a public Git repository with `tenkacloud pack add <HTTPS URL> --ref <40-character commit>`. Remove it with `tenkacloud pack remove <HTTPS URL>`. Plugins and panels are disabled by default. Only after reviewing and trusting the source, answer yes at the prompt or append `--allow-code` to the add command.
+
+Run `tenkacloud pack validate ./catalog` for AWS or Docker problems. Pass a pack containing `tenkacloud-pack.json` or the parent of `challenges/<id>/` or `battles/<id>/`. Outside a pack, each problem needs both `README.md` and `README.ja.md`.
+
+Like `start --catalog`, validation reports the relative file, field and suggested fix. With `--json`, read `diagnostics`. Without a manifest, `packId` and `packVersion` are `null`. Startup also checks for duplicate IDs across selected sources. Check host capabilities such as Docker availability separately.
+
+If a Docker definition fails, `pack validate` reports `PROBLEM_NOT_OFFERED` and exits with code 1. Local startup keeps the other problems and lists the affected exercise as unavailable with a reason. Fix catalog errors such as mismatched IDs and missing required fields before startup.
+
+Print the metadata schema with `tenkacloud pack schema`. Create the Docker example with `tenkacloud pack init my-problems --runtime docker/compose`.
 
 `pack verify-tutorial` checks a pack that you made from `pack init` and `pack example`: it has to have a problem of your own.
 
@@ -106,13 +119,15 @@ No other field is allowed, and Docker is not a provider here.
 
 <h2 id="metadata">metadata.json</h2>
 
-These are the fields that `pack validate` checks. Others are ignored there.
+Match `id` to the directory name. Include `instructions` that tell participants what to do first and what to submit.
 
 <MetadataFieldTable />
 
 ```json
 {
   "id": "my-problem",
+  "title": "Find the flag",
+  "instructions": "Open the stack outputs and submit the value of Flag.",
   "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
   "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
 }

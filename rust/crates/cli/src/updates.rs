@@ -1,5 +1,7 @@
 //! Checks the published version without updating the executable or delaying the host.
 
+pub(crate) mod upgrade;
+
 use std::path::Path;
 use std::time::Duration;
 
@@ -35,7 +37,7 @@ impl Notice {
     }
 }
 
-fn version(tag: &str) -> Option<[u64; 3]> {
+pub(crate) fn version(tag: &str) -> Option<[u64; 3]> {
     let mut parts = tag.strip_prefix('v')?.split('.');
     let mut numbers = [0; 3];
     for number in &mut numbers {
@@ -159,12 +161,13 @@ pub(crate) enum State {
     Checked(Option<Notice>),
 }
 
-pub(crate) fn start(installed: &'static str) -> Option<watch::Receiver<State>> {
+pub(crate) fn start(installed: &'static str, data: &Path) -> Option<watch::Receiver<State>> {
     version(installed)?;
     let target = platform()?;
     let executable = std::env::current_exe().ok()?.canonicalize().ok()?;
     let homebrew = in_homebrew(&executable)?;
     let source = if homebrew { FORMULA } else { RELEASES };
+    let data = data.to_owned();
     let (finished, state) = watch::channel(State::Pending);
     // This thread cannot hold up host startup or shutdown, even if system DNS stalls.
     std::thread::Builder::new()
@@ -172,6 +175,9 @@ pub(crate) fn start(installed: &'static str) -> Option<watch::Receiver<State>> {
         .spawn(move || {
             let notice =
                 download(source).and_then(|text| assess(installed, target, homebrew, &text));
+            if homebrew {
+                let _ = upgrade::remember(&data, target, notice.as_ref());
+            }
             finished.send_replace(State::Checked(notice));
         })
         .ok()?;

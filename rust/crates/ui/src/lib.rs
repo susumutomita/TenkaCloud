@@ -1,5 +1,6 @@
 //! What the screens of organizers and participants share.
 
+pub mod author;
 pub mod brand;
 pub mod browser;
 pub mod catalog;

@@ -32,10 +32,18 @@ struct CoordinationDefinition<'a> {
 
 /// The Battles that are nothing but their rules, and why others of them cannot be played here.
 pub fn coordination_catalog(snapshots: &[Snapshot]) -> Result<(Vec<Problem>, Vec<LeftOut>)> {
+    coordination_catalog_where(snapshots, |_| true)
+}
+
+/// During inspection, skip only directories that failed the structural checks.
+pub fn coordination_catalog_where(
+    snapshots: &[Snapshot],
+    include: impl Fn(&Path) -> bool,
+) -> Result<(Vec<Problem>, Vec<LeftOut>)> {
     let (mut problems, mut left_out) = (Vec::new(), Vec::new());
     for snapshot in snapshots {
         for directory in problem_directories(&snapshot.problem_root)? {
-            if !directory.join("metadata.json").exists() {
+            if !include(&directory) || !directory.join("metadata.json").exists() {
                 continue;
             }
             let metadata = read_metadata(&directory)?;

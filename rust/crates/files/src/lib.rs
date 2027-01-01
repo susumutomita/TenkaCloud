@@ -175,6 +175,31 @@ fn assert_owner(stat: &Metadata) -> Result<()> {
 /// directory the organizer owns, and silently applying 0700 to a shared project or home directory
 /// would lock other users and services out of unrelated files.
 pub fn private_directory(path: &Path) -> Result<PathBuf> {
+    let (directory, mode) = own_mode(path)?;
+    if mode & 0o077 != 0 {
+        fail!(
+            "Refusing to use {}: it is readable by other users. Run chmod 700 on it, or pass a dedicated --data directory.",
+            directory.display()
+        );
+    }
+    Ok(directory)
+}
+
+/// The same for a directory whose files protect themselves: others may look into it, as into the
+/// home of TenkaCloud after a start with the usual umask, but not change what is in it.
+pub fn own_directory(path: &Path) -> Result<PathBuf> {
+    let (directory, mode) = own_mode(path)?;
+    if mode & 0o022 != 0 {
+        fail!(
+            "Refusing to use {}: other users can change it. Run chmod go-w on it.",
+            directory.display()
+        );
+    }
+    Ok(directory)
+}
+
+/// A directory of this user, created for nobody else if it is missing, and its mode.
+fn own_mode(path: &Path) -> Result<(PathBuf, u32)> {
     let absolute = resolve(path)?;
     let fault = |error: &std::io::Error| io_fault(&absolute, error);
     let build = |recursive| {
@@ -198,13 +223,9 @@ pub fn private_directory(path: &Path) -> Result<PathBuf> {
         open_read(&absolute)
             .and_then(|directory| directory.set_permissions(Permissions::from_mode(0o700)))
             .map_err(|error| fault(&error))?;
-    } else if stat.mode() & 0o077 != 0 {
-        fail!(
-            "Refusing to use {}: it is readable by other users. Run chmod 700 on it, or pass a dedicated --data directory.",
-            absolute.display()
-        );
+        return Ok((absolute, 0o700));
     }
-    Ok(absolute)
+    Ok((absolute, stat.mode()))
 }
 
 fn assert_regular(stat: &Metadata) -> Result<()> {
@@ -348,10 +369,14 @@ mod tests {
         let open = Permissions::from_mode(0o755);
         std::fs::set_permissions(&shared, open).map_err(|error| io_fault(&shared, &error))?;
         assert!(refusal(private_directory(&shared)).contains("Run chmod 700"));
+        assert_eq!(own_directory(&shared)?, resolve(&shared)?);
         let stat = shared
             .metadata()
             .map_err(|error| io_fault(&shared, &error))?;
         assert_eq!(stat.mode() & 0o777, 0o755);
+        let open = Permissions::from_mode(0o775);
+        std::fs::set_permissions(&shared, open).map_err(|error| io_fault(&shared, &error))?;
+        assert!(refusal(own_directory(&shared)).contains("chmod go-w"));
         let link = root.path().join("link");
         let private = private_directory(&root.path().join("a/b"))?;
         std::os::unix::fs::symlink(&private, &link).map_err(|error| io_fault(&link, &error))?;

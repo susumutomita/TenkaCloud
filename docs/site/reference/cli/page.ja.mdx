@@ -12,7 +12,6 @@ title: "コマンドと設定"
 | `make down` | 止める。すべて残る |
 | `make local-reset` | 新しい主催者キーを表示する |
 | `make local-clear` | `make down` の後、ローカルのすべての大会とその Docker 環境、同梱の Simulator のデータを、確認してから消す |
-| `make deploy`、`make destroy` | [自分のクラウドに置く、そこから消す](/docs/operate/deploy-paths/)。`ARGS="…"` で指定を渡す |
 | `make catalog-download` | [問題](/docs/operate/use-existing-pack/)を読み込んで確かめる。起動はしない |
 | `make tenkacloud` | [単一の実行ファイル](https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md#単一の実行ファイル)を作る |
 | `make help` | すべてのコマンドを表示する。`HELP_LANG=ja` で日本語になる |
@@ -31,6 +30,8 @@ title: "コマンドと設定"
 | --- | --- |
 | `tenkacloud start` | TenkaCloud をこの PC で起動する |
 | `tenkacloud down`、`reset`、`clear` | `make down`、`make local-reset`、`make local-clear` と同じ |
+| `tenkacloud deploy aws`, `tenkacloud deploy cloudflare` | [行き先を選び、料金を確認してデプロイする](/docs/operate/deploy-paths/)。行き先なしの非対話実行では一覧だけを表示する |
+| `tenkacloud destroy aws`, `tenkacloud destroy cloudflare` | サービスを削除する。データベースは残る |
 | `tenkacloud cloud …` | [自分のクラウド](/docs/operate/deploy-paths/)のサービスを作り、管理する |
 | `tenkacloud pack …` | [問題を作り、確かめる](#pack-commands) |
 | `tenkacloud mcp` | [AI エージェントが参加](https://github.com/susumutomita/TenkaCloud/blob/main/docs/mcp.md)（英語）できるようにする |
@@ -40,6 +41,18 @@ title: "コマンドと設定"
 <h2 id="pack-commands">問題のためのコマンド</h2>
 
 <CliCommandTable />
+
+標準の問題と一緒に毎回使うには、`tenkacloud pack add my-problems` で[自分の問題を登録](/docs/operate/use-existing-pack/#register-local)します。この PC からクラウドへデプロイするときも、一緒に入ります。
+
+公開 Git リポジトリは `tenkacloud pack add <HTTPS URL> --ref <40桁のコミットID>` で登録し、`tenkacloud pack remove <HTTPS URL>` で外します。プラグインとパネルは初期状態では無効です。内容を確認して信頼できる場合だけ、確認に同意するか、登録時に `--allow-code` を付けてください。
+
+`tenkacloud pack validate ./catalog` は、`tenkacloud-pack.json` のあるパックも、`challenges/<id>/` や `battles/<id>/` が直下にあるフォルダーも調べます。後者には問題ごとに `README.md` と `README.ja.md` が必要です。AWS と Docker の問題で同じコマンドを使います。
+
+`start --catalog` と同じく、問題の相対パス、項目、直し方を表示します。`--json` では `diagnostics` を確認してください。マニフェストがないとき、`packId` と `packVersion` は `null` です。複数の取得元の ID の重複は起動時に分かります。この PC で Docker が使えるかどうかは別に確認します。
+
+Docker の問題の定義が読めないと、`pack validate` は `PROBLEM_NOT_OFFERED` を表示して終了コード 1 を返します。ローカル起動では、その問題だけを理由付きで「ここでは選べない問題」に表示します。ID の不一致や必須項目の不足など、カタログ自体の誤りは起動前に直してください。
+
+列挙する項目は `tenkacloud pack schema` で確認できます。Docker の見本は `tenkacloud pack init my-problems --runtime docker/compose` で作ります。
 
 `pack verify-tutorial` は、`pack init` と `pack example` で作ったパックを確かめます。自分の問題が入っている必要があります。
 
@@ -106,13 +119,15 @@ tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region us-eas
 
 <h2 id="metadata">metadata.json</h2>
 
-`pack validate` が確かめる項目です。ほかの項目は、そこでは無視されます。
+`id` はディレクトリ名と合わせます。必須の `instructions` には、参加者が最初にすることと、何を提出するかを書きます。
 
 <MetadataFieldTable />
 
 ```json
 {
   "id": "my-problem",
+  "title": "Find the flag",
+  "instructions": "スタックの出力を開き、Flag の値を提出してください。",
   "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
   "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
 }

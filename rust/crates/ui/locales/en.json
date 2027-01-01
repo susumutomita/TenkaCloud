@@ -1,4 +1,18 @@
 {
+  "create": {
+    "nav": "Create",
+    "title": "Create your own challenge",
+    "idea": "From your topic, the AI tool Claude Code or Codex builds the lab that people work in, and its scoring.",
+    "question": "What should players learn or fix?",
+    "example": "Example: Check which version of an app is running",
+    "copy": "Copy instructions for Claude Code or Codex",
+    "then": "After copying",
+    "open": "Open Claude Code or Codex, in any folder.",
+    "get": "Not installed yet?",
+    "paste": "Paste the instructions, send them and wait until it has finished. It makes the challenge in a folder named my-problems below the one where you opened it.",
+    "done": "Your challenge then appears in Play by itself, marked Your challenge. You do not need to add it below.",
+    "prompt": "Create one local TenkaCloud challenge about the topic below. If the tenkacloud command is missing, check the official installation instructions for this release at https://tenkacloud.com/docs/getting-started/ and ask me before installing or running anything. If my-problems is absent, run `tenkacloud pack init my-problems` (append `--runtime docker/compose` for Docker). Read my-problems/AGENTS.md, then add a new challenge there without overwriting existing work. From my-problems, fix issues until `tenkacloud pack validate .` and `tenkacloud pack test .` pass. Do not deploy or execute generated code without approval. Review the files and run `tenkacloud pack add .` without enabling scripts. If the result says that your challenge cannot be played on this computer, change it to fit the reason and add it again. If registration fails, explain the error and leave existing registrations intact. On success, give me one line with the challenge title and where to find it in Play under Your challenge. If the local host is stopped, tell me to start `tenkacloud`.\nTopic: {topic}"
+  },
   "organization_sign_in": {
     "field": "Invitation or organization name",
     "hint": "Paste your invitation the first time. After that, your organization's name is enough.",

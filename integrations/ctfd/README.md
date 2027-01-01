@@ -12,8 +12,8 @@ principal or stored credential.
 Validated with CTFd 3.8.2. Copy the `tenkacloud` directory beside CTFd's existing
 plugins and restart CTFd. CTFd already provides Flask, SQLAlchemy and requests.
 Set the non-secret `TENKACLOUD_PARTICIPANT_URL` environment variable on the CTFd
-process to the participant API base: the `Participant portal` origin that the host
-prints at startup plus `/api`, which is `http://127.0.0.1:5175/api` with the default
+process to the participant API base: the `Participant portal` origin that
+`tenkacloud start --details` prints plus `/api`, which is `http://127.0.0.1:5175/api` with the default
 `make local` ports.
 The local host listener requires the `/api` suffix. Run CTFd on the same machine
 and use the private loopback listener. Remote endpoints are rejected.

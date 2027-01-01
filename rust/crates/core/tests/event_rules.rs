@@ -635,3 +635,183 @@ fn cleanup_failure_stays_visible_and_retry_removes_the_same_lab() {
         Ok(())
     });
 }
+
+#[test]
+fn a_reload_checks_the_last_gateway_slot_before_replacing_the_catalog() {
+    use tenkacloud_core::domain::{HostSettings, LocalCatalog};
+    use tenkacloud_core::ports::PortRange;
+
+    run(async {
+        let engine = FakeEngine::with(&[]);
+        let f = Host::serve_with_settings(
+            engine.clone(),
+            engine,
+            Rc::new(LocalDatabase::memory()?),
+            TestPlatform::start(),
+            HostSettings {
+                local_play: true,
+                gateway_ports: Some(PortRange::parse_gateway("58080-58119")?),
+                ..HostSettings::new(support::MASTER_KEY)
+            },
+        )
+        .await?;
+        let previous = || -> Result<LocalCatalog> {
+            Ok(LocalCatalog {
+                omitted: vec![serde_json::from_value(json!({
+                    "problemId": "previous", "lacks": "docker", "reason": "Docker unavailable"
+                }))?],
+                ..LocalCatalog::default()
+            })
+        };
+        f.host.publish_catalog(previous()?)?;
+        f.host.assert_gateway_range()?;
+        let before = f.admin("GET", "/host/catalog", None).await?.body;
+        let candidate = LocalCatalog {
+            items: Rc::new(vec![docker_problem("added")]),
+            ..LocalCatalog::default()
+        };
+        let error = f
+            .host
+            .publish_catalog(candidate)
+            .expect_err("slot 40 overlaps");
+        assert!(
+            error
+                .to_string()
+                .contains("58080 that added publishes for runtime slot 40")
+        );
+        let mut after = f.admin("GET", "/host/catalog", None).await?.body;
+        assert_eq!(after["registrationErrors"][0], error.to_string());
+        after
+            .as_object_mut()
+            .expect("catalog")
+            .remove("registrationErrors");
+        assert_eq!(after, before);
+        f.host.assert_gateway_range()?;
+        f.host.publish_catalog(previous()?)?;
+        assert_eq!(f.admin("GET", "/host/catalog", None).await?.body, before);
+        Ok(())
+    });
+}
+
+#[test]
+fn only_the_local_organizer_can_manage_installed_sources() {
+    use tenkacloud_core::domain::{HostSettings, LocalCatalog};
+    use tenkacloud_core::sources::{Addition, CatalogSources, Change};
+    struct Records(Rc<Cell<usize>>);
+    #[async_trait::async_trait(?Send)]
+    impl CatalogSources for Records {
+        async fn change(&self, change: Change) -> Result<()> {
+            match change {
+                Change::Add(Addition::Folder {
+                    path,
+                    allow_code: None,
+                }) => assert_eq!(path, "/pack"),
+                Change::Remove(id) | Change::Reload(id, None) => assert_eq!(id, "added"),
+                _ => panic!("unexpected request"),
+            }
+            self.0.set(self.0.get() + 1);
+            Ok(())
+        }
+    }
+    run(async {
+        let root = "/host/catalog/sources";
+        let calls = Rc::new(Cell::new(0));
+        for hostname in ["0.0.0.0", "127.0.0.1"] {
+            let engine = FakeEngine::with(&[]);
+            let f = Host::serve_with_settings(
+                engine.clone(),
+                engine,
+                Rc::new(LocalDatabase::memory()?),
+                TestPlatform::start(),
+                HostSettings {
+                    local_play: true,
+                    gateway_hostname: hostname.into(),
+                    ..HostSettings::new(support::MASTER_KEY)
+                },
+            )
+            .await?;
+            assert_eq!(refusal(f.admin("GET", root, None).await).0, 403);
+            f.host.install_sources(Records(calls.clone()));
+            f.host.publish_catalog(LocalCatalog::default())?;
+            for (method, endpoint, body) in [
+                ("GET", root, None),
+                ("POST", root, Some(json!({"path":"/pack"}))),
+                ("POST", "/host/catalog/sources/added/reload", None),
+                ("DELETE", "/host/catalog/sources/added", None),
+            ] {
+                let response = f.admin(method, endpoint, body).await;
+                if hostname == "127.0.0.1" {
+                    let answer = response?;
+                    if method == "GET" {
+                        assert_eq!(answer.body["canAdd"], true);
+                    }
+                } else {
+                    assert_eq!(refusal(response).0, 403);
+                    assert_eq!(calls.get(), 0);
+                }
+            }
+        }
+        assert_eq!(calls.get(), 3);
+        Ok(())
+    })
+}
+
+#[test]
+fn event_work_and_reads_continue_during_a_source_change() {
+    use tenkacloud_core::domain::LocalCatalog;
+    use tenkacloud_core::sources::{CatalogSources, Change};
+    use tokio::sync::Notify;
+    struct Paused {
+        started: Rc<Notify>,
+        finish: Rc<Notify>,
+    }
+    #[async_trait::async_trait(?Send)]
+    impl CatalogSources for Paused {
+        async fn change(&self, _: Change) -> Result<()> {
+            self.started.notify_one();
+            self.finish.notified().await;
+            Ok(())
+        }
+    }
+
+    run(async {
+        let f = Host::start_local_play(FakeEngine::with(&["alpha"])).await?;
+        let (id, teams) = f.create(&["alpha"], &["red"]).await?;
+        f.deploy(&id).await?;
+        let started = Rc::new(Notify::new());
+        let finish = Rc::new(Notify::new());
+        f.host.install_sources(Paused {
+            started: started.clone(),
+            finish: finish.clone(),
+        });
+        f.host.publish_catalog(LocalCatalog {
+            sources: vec![json!({"id":"original"})],
+            ..Default::default()
+        })?;
+        let path = "/host/catalog/sources";
+        let add = f.admin("POST", path, Some(json!({"path":"/fixture"})));
+        let play = async {
+            started.notified().await;
+            let sources = f.admin("GET", path, None).await?;
+            assert_eq!(sources.body["sources"][0]["id"], "original");
+            f.start_event(&id).await?;
+            assert_eq!(
+                f.admin("GET", &format!("/events/{id}"), None).await?.status,
+                200
+            );
+            assert_eq!(
+                f.play(&teams[0], "GET", "/portal/me", None).await?.status,
+                200
+            );
+            finish.notify_one();
+            Ok(())
+        };
+        let (response, ()) = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            tokio::try_join!(add, play)
+        })
+        .await
+        .expect("the event must progress before acquisition completes")?;
+        assert_eq!(response.body["updated"], true);
+        Ok(())
+    });
+}

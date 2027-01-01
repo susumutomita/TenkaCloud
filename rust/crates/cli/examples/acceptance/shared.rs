@@ -341,7 +341,7 @@ impl<'a> Service<'a> {
         for expected in [
             &*service.admin,
             &*service.participant,
-            "Account 999999999999 in ap-southeast-2",
+            "Account 111122223333 in ap-southeast-2",
             "This account may not use ap-northeast-1",
             &format!("The database {stack} is created in the account organizer on Turso."),
             "This one gets a second group in aws-ap-southeast-2, near the service.",
@@ -358,6 +358,7 @@ impl<'a> Service<'a> {
         };
         // The account itself knows the database from now on.
         amazon.without_turso()?;
+        recover(setup, &said, "aws", &amazon.environment()).await?;
         if let Some(settings) = simulator {
             let token = match &settings.token {
                 SimulatorToken::File(path) => ("TOKEN_FILE", path.to_string_lossy().into()),
@@ -385,8 +386,19 @@ impl<'a> Service<'a> {
         let Host::Function(amazon) = &self.host else {
             fail!("The service is no function.");
         };
-        let service = ["--name", SERVICE, "--to", "aws", "--yes"];
-        let arguments = [&["cloud"], &command[..1], &service[..], &command[1..]].concat();
+        let service = ["--name", SERVICE, "--yes"];
+        let arguments = match command[0] {
+            "deploy" => [&["deploy", "aws"], &service[..], &command[1..]].concat(),
+            "remove" => [&["destroy", "aws"], &service[..], &command[1..]].concat(),
+            _ => [
+                &["cloud"],
+                &command[..1],
+                &["--to", "aws"],
+                &service[..],
+                &command[1..],
+            ]
+            .concat(),
+        };
         let arguments: Vec<&OsStr> = arguments.iter().map(OsStr::new).collect();
         let mut environment = amazon.environment();
         environment.extend(token.map(|token| ("TURSO_AUTH_TOKEN", token)));
@@ -651,6 +663,47 @@ fn script(role: &str) -> String {
     format!("{SERVICE}-{role}")
 }
 
+fn check_organizations(said: &str, platform: &str) -> Result<()> {
+    let direct =
+        format!("tenkacloud reset {platform} --name {SERVICE} --organization {ORGANIZATION}");
+    let invite = format!(
+        "tenkacloud cloud invite-owner --to {platform} --name {SERVICE} --organization {}",
+        members::COMPANY
+    );
+    if !said.lines().any(|s| s == direct)
+        || !said.lines().any(|s| s == invite)
+        || said.contains("Organizer key (shown once)")
+        || said.contains("#open=")
+        || said.contains("Created the organization")
+    {
+        fail!("Missing sign-in instructions for existing organizations on {platform}.");
+    }
+    Ok(())
+}
+
+/// Paste exactly the last line from the redirected first deployment back into a terminal.
+async fn recover(setup: &Setup, said: &str, target: &str, env: &[(&str, &str)]) -> Result<()> {
+    let command = said.trim_end().lines().last().unwrap_or_default();
+    if command != format!("tenkacloud reset {target} --name {SERVICE}")
+        || said.contains("Organizer key (shown once)")
+        || said.contains("#open=")
+    {
+        fail!("The redirected deployment must end with a private-terminal recovery command.");
+    }
+    let args: Vec<_> = command.split_whitespace().skip(1).map(OsStr::new).collect();
+    for yes in [false, true] {
+        let mut terminal = Terminal::open(setup, &args, env)?;
+        terminal.confirm_reset(yes).await?;
+        let shown = terminal.shown();
+        if !shown.contains("service rehearsal, organization main")
+            || (target == "aws" && !shown.contains("AWS account 111122223333 in ap-southeast-2"))
+        {
+            fail!("The confirmation did not identify the deployment.");
+        }
+    }
+    Ok(())
+}
+
 /// Has the executable deploy the service, as its operator does.
 async fn deploy(
     setup: &Setup,
@@ -658,11 +711,29 @@ async fn deploy(
     database: Option<&str>,
     options: &[&str],
 ) -> Result<()> {
-    let arguments = ["cloud", "deploy", "--name", SERVICE, "--catalog", SAMPLES];
+    let arguments = [
+        "deploy",
+        "cloudflare",
+        "--yes",
+        "--name",
+        SERVICE,
+        "--catalog",
+        SAMPLES,
+    ];
     let arguments: Vec<&OsStr> = arguments.iter().chain(options).map(OsStr::new).collect();
     let mut environment = platform::environment(&platform.address);
     environment.extend(database.map(|address| ("TURSO_DATABASE_URL", address)));
     let said = setup.run_aside(&arguments, &environment).await?;
+    if said.contains("Created the organization main.") {
+        recover(setup, &said, "cloudflare", &environment).await?;
+    }
+    if options.contains(&"--require-identity")
+        && (!said.contains("Sign in through your company")
+            || said.contains("tenkacloud reset ")
+            || said.contains("Invitation of an owner (shown once)"))
+    {
+        fail!("A service requiring company sign-in must offer only owner invitations.");
+    }
     if said.contains(platform::TOKEN) {
         fail!("The deployment shows its token: {said}");
     }
@@ -756,6 +827,105 @@ fn worker(files: &Path, role: &str, metadata: &Value) -> Result<String> {
         bindings.join(", "),
         objects.join(", "),
     ))
+}
+
+/// Gives the deployed Workers the AWS problems too, which only a service with accounts there gets.
+async fn simulated_problems(setup: &Setup, platform: &Cloudflare) -> Result<()> {
+    let built = setup.home.path().join("with-aws");
+    let arguments = ["cloud", "build", "--catalog", SAMPLES, "--other-clouds"];
+    let mut arguments = arguments.map(OsStr::new).to_vec();
+    arguments.extend([OsStr::new("--output"), built.as_os_str()]);
+    setup.run_aside(&arguments, &[]).await?;
+    for role in ROLES {
+        let file = Path::new("modules/catalog.txt");
+        let deployed = platform.files.join(script(role)).join(file);
+        std::fs::copy(built.join(role).join(file), deployed).map_err(io)?;
+    }
+    Ok(())
+}
+
+/// Has the operator add problems of their own, and deploy them without naming any others.
+async fn own_problems(
+    setup: &Setup,
+    workerd: &Path,
+    platform: &Cloudflare,
+    (rows, database): (&str, Option<&str>),
+) -> Result<()> {
+    println!("problems of the operator's own are deployed");
+    let folder = setup.home.path().join("my-problems");
+    let battle = Path::new("battles").join(BATTLE);
+    copy(
+        &Path::new(SAMPLES).with_extension("").join(&battle),
+        &folder.join(&battle),
+    )?;
+    let aws = setup.home.path().join("my-aws-problems");
+    for (step, folder, more) in [
+        ("init", &aws, None),
+        ("add", &aws, None),
+        ("add", &folder, Some("--allow-code")),
+    ] {
+        let mut arguments = vec!["pack".as_ref(), step.as_ref(), folder.as_os_str()];
+        arguments.extend(more.map(OsStr::new));
+        setup.run_aside(&arguments, &[]).await?;
+    }
+    let mut environment = platform::environment(&platform.address);
+    environment.extend(database.map(|address| ("TURSO_DATABASE_URL", address)));
+    let again = async |options: &[&str]| {
+        let deploy = ["deploy", "cloudflare", "--yes", "--name", SERVICE];
+        let arguments: Vec<&OsStr> = deploy.iter().chain(options).map(OsStr::new).collect();
+        setup.run_aside(&arguments, &environment).await
+    };
+    let said = again(&[]).await?;
+    if !said.contains("first-secret  AWS problems need --aws-account") {
+        fail!("The deployment does not say what it cannot run: {said}");
+    }
+    let place = setup.home.path().to_string_lossy();
+    for role in ROLES {
+        let catalog = platform
+            .files
+            .join(script(role))
+            .join("modules/catalog.txt");
+        if std::fs::read_to_string(catalog)
+            .map_err(io)?
+            .contains(&*place)
+        {
+            fail!("The service knows where the operator keeps the problems.");
+        }
+    }
+    // Another computer does not have them. They do not go away without a word.
+    let refused = again(&["--standard-problems-only"]).await;
+    let told = refused.err().map(|told| told.to_string());
+    let told = told.unwrap_or_default();
+    if !told.contains(BATTLE) || !told.contains("--allow-fewer-problems") {
+        fail!("Problems went away without a word: {told}");
+    }
+    let service = Service::workers(setup, workerd, platform, rows.to_owned(), None, "own")?;
+    let _running = service.start().await?;
+    let site = service.enter(&service.create("own").await?).await?;
+    let read = async |path: &str| site.organize("GET", path, Value::Null).await;
+    let offered = read("/api/host/catalog").await?;
+    let own = offered["items"].as_array().into_iter().flatten();
+    let own = own.filter(|problem| problem["registered"] == true);
+    let own: Vec<&Value> = own.map(|problem| &problem["problemId"]).collect();
+    expect("  organizers find it", &json!(own), &json!([BATTLE]))?;
+    let left_out = offered["leftOut"].as_array().into_iter().flatten();
+    let mut left_out = left_out.filter(|problem| problem["problemId"] == "first-secret");
+    let lacks = left_out.next().map(|problem| &problem["lacks"]);
+    expect(
+        "  and what the other one needs",
+        &json!(lacks),
+        &json!("account"),
+    )?;
+    let told = read("/api/host/catalog/sources").await?;
+    expect("  no browser adds more", &told["canAdd"], &json!(false))?;
+    let sources = told["sources"].as_array().into_iter().flatten();
+    let folders = sources.filter(|source| source["kind"] == "folder");
+    let folders: Vec<&Value> = folders.map(|source| &source["location"]).collect();
+    expect(
+        "  its folder",
+        &json!(folders),
+        &json!(["my-aws-problems", "my-problems"]),
+    )
 }
 
 /// Plays one script in this process and inside a Worker, each on a database of its own.
@@ -898,6 +1068,10 @@ async fn hold(
     let named = servers.sqld.as_ref().map(|_| &*database.address);
     deploy(setup, &platform, named, &options).await?;
     let first = platform.script(&script("admin"))?.metadata;
+    if simulator.is_some() {
+        // It stands in for the AWS accounts that the deployment itself cannot enter.
+        simulated_problems(setup, &platform).await?;
+    }
     let service = Service::workers(
         setup,
         workerd,
@@ -915,6 +1089,8 @@ async fn hold(
     }
     println!("deployed again, and removed");
     let guarded = [
+        // Without --other-clouds one of the samples goes.
+        "--allow-fewer-problems",
         "--require-identity",
         "--access-team",
         "company",
@@ -940,6 +1116,7 @@ async fn hold(
         other => fail!("The protection was dropped without a word: {other:?}"),
     }
     deploy(setup, &platform, named, &["--drop-protection"]).await?;
+    own_problems(setup, workerd, &platform, (&database.address, named)).await?;
     for role in ROLES {
         let again = platform.script(&script(role))?.metadata;
         let key = |metadata: &Value| {
@@ -969,13 +1146,30 @@ async fn hold(
             other => fail!("A command took another database than the service: {other:?}"),
         }
         environment.push(("TURSO_DATABASE_URL", address));
-        let arguments = ["cloud", "deploy", "--name", "another"].map(OsStr::new);
+        let arguments = ["cloud", "deploy", "--yes", "--name", "another"].map(OsStr::new);
         match setup.run_aside(&arguments, &environment).await {
             Err(error) if error.to_string().contains("a service with another key") => {}
             other => fail!("Another service took the database: {other:?}"),
         }
     }
     let arguments = ["cloud", "remove", "--name", SERVICE, "--yes"].map(OsStr::new);
+    setup.run_aside(&arguments, &environment).await?;
+    // The scripts are gone, but the database still contains the organizers.
+    let again = [
+        "deploy",
+        "cloudflare",
+        "--yes",
+        "--name",
+        SERVICE,
+        "--catalog",
+        SAMPLES,
+    ]
+    .map(OsStr::new);
+    let said = setup.run_aside(&again, &environment).await?;
+    check_organizations(&said, "cloudflare")?;
+    let reset = ["reset", "cloudflare", "--name", SERVICE].map(OsStr::new);
+    let mut terminal = Terminal::open(setup, &reset, &environment)?;
+    terminal.cancel_selection().await?;
     setup.run_aside(&arguments, &environment).await?;
     if !platform.scripts().is_empty() {
         fail!("{:?} are still deployed.", platform.scripts());
@@ -1109,7 +1303,8 @@ async fn close(service: &Service<'_>, options: &[&str]) -> Result<()> {
     let kept = std::fs::read(&key).map_err(io)?;
     std::fs::remove_file(&key).map_err(io)?;
     let dearer = [options, &["--dollars", "20"]].concat();
-    service.deploy_function(&dearer).await?;
+    let repeated = service.deploy_function(&dearer).await?;
+    check_organizations(&repeated, "aws")?;
     answers(200).await?;
     if std::fs::read(&key).map_err(io)? != kept {
         fail!("The service has another key on another machine.");
@@ -1238,6 +1433,9 @@ async fn play(
     site.organize("DELETE", CONNECTION, Value::Null).await?;
     if let Host::Function(amazon) = &service.host {
         improve(service, amazon, options, &site, &events[0]).await?;
+        // Both the previous session and a fresh sign-in with the original key still work.
+        site.events().await?;
+        service.enter(&key).await?.events().await?;
     }
     println!("by its schedule alone");
     unattended(&site, SCHEDULE).await?;

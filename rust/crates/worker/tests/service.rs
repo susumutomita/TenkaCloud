@@ -23,7 +23,7 @@ use tenkacloud_core::platform::Platform as _;
 use tenkacloud_core::practice::PRACTICE;
 use tenkacloud_https::message::Transport;
 use tenkacloud_replica::{
-    clouds_in_use, create_organization, delete_organization, restore, stacks_in_use,
+    clouds_in_use, create_organization, delete_organization, record_offer, restore, stacks_in_use,
 };
 use tenkacloud_worker::{Body, Catalog, Machine, Reply, Service, battle_module};
 use tokio::task::LocalSet;
@@ -840,6 +840,63 @@ fn an_organizer_reads_why_a_problem_cannot_be_chosen() {
 }
 
 #[test]
+fn an_owner_reads_which_problems_the_operator_brought_and_how_to_bring_more() {
+    serving(async |stage| {
+        const SOURCES: &str = "/api/host/catalog/sources";
+        let organizer = stage.sign_in("acme").await?;
+        let read = async |target: &str| {
+            let answer = stage.organize(&organizer, "GET", target, Value::Null);
+            told(&answer.await)
+        };
+        let nothing = json!({
+            "canAdd": false, "deployedAt": null, "sources": [], "add": null, "deploy": null,
+        });
+        assert_eq!(read(SOURCES).await, nothing);
+        let before = read("/api/host/catalog").await;
+        assert_eq!(before["items"][0]["registered"], Value::Null);
+
+        let battle = before["items"][0]["problemId"].clone();
+        let offer = json!({
+            "sources": [{
+                "kind": "folder", "location": "mine", "revision": "1", "problemIds": [battle],
+            }],
+            "add": "tenkacloud pack add <folder>", "deploy": "tenkacloud deploy aws",
+        });
+        record_offer(&*stage.shared, &offer.to_string()).await?;
+        let told = read(SOURCES).await;
+        assert!(
+            told["deployedAt"]
+                .as_str()
+                .is_some_and(|at| at.ends_with('Z'))
+        );
+        for field in ["sources", "add", "deploy"] {
+            assert_eq!(told[field], offer[field], "{field}");
+        }
+        assert_eq!(
+            read("/api/host/catalog").await["items"][0]["registered"],
+            true
+        );
+
+        // Nobody brings a problem from a browser.
+        for (method, target) in [
+            ("POST", SOURCES.to_owned()),
+            ("DELETE", format!("{SOURCES}/a")),
+        ] {
+            let body = json!({ "path": "/problems" });
+            let refused = stage.organize(&organizer, method, &target, body).await;
+            assert_eq!(refused.status, 403, "{method}");
+        }
+        assert_eq!(
+            ask(&stage.admin, "", "GET", SOURCES, Value::Null)
+                .await
+                .status,
+            401
+        );
+        Ok(())
+    });
+}
+
+#[test]
 fn only_a_bundle_that_events_can_pin_is_deployed() {
     let bundle = "// Rules.\nexports.rules = 1;";
     let battle = |bundle: &str, digest: String| Catalog {
@@ -1047,4 +1104,35 @@ fn anybody_plays_alone_for_a_while_and_leaves_nothing_behind() {
         Ok(())
     });
     result.unwrap_or_else(|error: Fault| panic!("{error}"));
+}
+
+#[test]
+fn only_the_new_organization_can_use_its_opening_once_within_ten_minutes() {
+    serving(async |stage| {
+        stage.sign_in("acme").await?;
+        stage.sign_in("other").await?;
+        let organization = stage.admin.organization("acme").await?;
+        let issue = async || {
+            organization
+                .run(async |host| host.organizer_opening())
+                .await
+        };
+        let second = service(&stage.shared, &stage.clock, "admin", None)?;
+        let login = async |code: &str| {
+            ask(&second, "", "POST", "/api/host/login", json!({"code":code}))
+                .await
+                .status
+        };
+        let code = issue().await?;
+        assert_eq!(login(&code.replacen("acme-", "other-", 1)).await, 401);
+        assert_eq!(login(&code).await, 200);
+        assert_eq!(login(&code).await, 401);
+        let replaced = issue().await?;
+        stage.sign_in("acme").await?;
+        assert_eq!(login(&replaced).await, 401);
+        let expired = issue().await?;
+        stage.clock.sleep(600_000).await;
+        assert_eq!(login(&expired).await, 401);
+        Ok(())
+    });
 }

@@ -1,4 +1,11 @@
 {
+  "transfer": {
+    "send": "Send to PC",
+    "sent": "Shared.",
+    "cancelled": "Link not shared.",
+    "copied": "Link copied. Send it only to yourself.",
+    "manual": "Select and copy this link. Send it only to yourself."
+  },
   "app": {
     "loading": "Loading…",
     "fetch_status_failed": "Failed to fetch status",

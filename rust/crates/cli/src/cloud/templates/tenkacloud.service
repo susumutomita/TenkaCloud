@@ -1,6 +1,11 @@
 # A machine of your own as the shared service: a server of Sakura Cloud, EC2, or any other with
 # systemd. Put this file at /etc/systemd/system/tenkacloud.service.
 #
+# Download tenkacloud-<version>-linux-<x64 or arm64>.tar.gz and SHA256SUMS from the same release.
+# Verify the archive, extract it and run this in the extracted directory:
+#   sudo install -m 755 tenkacloud /usr/local/bin/tenkacloud
+# https://tenkacloud.com/docs/operate/deploy-paths/#linux-server
+#
 # /etc/tenkacloud/service.env, readable for root only, holds:
 #
 #   TENKACLOUD_ADMIN_ORIGIN=https://admin.example.com

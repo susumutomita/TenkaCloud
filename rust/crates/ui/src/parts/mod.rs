@@ -652,9 +652,10 @@ pub fn More(
     about: Option<Signal<String>>,
     #[prop(optional)] look: Fold,
     #[prop(optional)] open: bool,
+    #[prop(optional)] expanded: Option<RwSignal<bool>>,
     children: Children,
 ) -> impl IntoView {
-    let opened = RwSignal::new(open);
+    let opened = expanded.unwrap_or_else(|| RwSignal::new(open));
     let head = fold(opened, look, title.into_any(), about);
     let inside = view! { <div class="stack">{children()}</div> }.into_any();
     let inside = folded(opened, look, false, inside);
@@ -1528,6 +1529,9 @@ pub struct Challenge {
 #[component]
 pub fn ChallengeCard(
     challenge: Challenge,
+    /// When choosing problems, the title is a control instead of a page link.
+    #[prop(optional)]
+    picker: Option<AnyView>,
     #[prop(optional)] selected: Option<RwSignal<Vec<String>>>,
     #[prop(optional)] layout: &'static str,
     #[prop(optional, into)] chosen: Signal<bool>,
@@ -1585,10 +1589,16 @@ pub fn ChallengeCard(
             </div>
         }
     });
+    let heading = picker.unwrap_or_else(|| {
+        view! {
+            <Link to=challenge.to class=heading_link()>{challenge.name}</Link>
+        }
+        .into_any()
+    });
     view! {
         <article class=classes(["card",layout]) class:chosen=move ||chosen.get()>
             <div class="stack xs">
-                <h3><Link to=challenge.to class=heading_link()>{challenge.name}</Link></h3>
+                <h3>{heading}</h3>
                 <div class="row">{badges}</div>
             </div>
             <div>

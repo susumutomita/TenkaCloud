@@ -39,7 +39,7 @@ fn state_environment(name: &str) -> Option<String> {
 }
 
 /// Where this user's hosts and catalogs live unless `--data` says otherwise.
-fn home() -> Result<PathBuf> {
+pub(crate) fn home() -> Result<PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
     if let Some(home) = set("TENKACLOUD_HOME") {
         return std::path::absolute(&home)
@@ -83,7 +83,7 @@ fn more_descriptors(limit: Rlimit) -> Option<Rlimit> {
     })
 }
 
-pub fn host_locally(work: impl Future<Output = Result<()>>) -> Result<()> {
+pub fn host_locally<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
     let runtime = Builder::new_current_thread().enable_all().build();
     let runtime =
         runtime.map_err(|error| Fault::internal(format!("Cannot start the host: {error}")))?;
@@ -146,6 +146,8 @@ fn run(arguments: &[String]) -> Result<()> {
         Some((command, rest)) => (command.as_str(), rest),
         None => ("start", arguments),
     };
+    let cloud_reset = command == "reset"
+        && matches!(rest.first().map(String::as_str), Some("aws" | "cloudflare"));
     match command {
         "help" | "--help" | "-h" => say(HELP),
         "version" | "--version" => say(format_args!(
@@ -163,7 +165,7 @@ fn run(arguments: &[String]) -> Result<()> {
             let assets = Assets::embedded();
             return host_locally(application::start(&options, &Installation { home, assets }));
         }
-        "down" | "reset" => {
+        "down" | "reset" if !cloud_reset => {
             let options = Options::parse(rest, &home()?, &state_environment)?;
             if options.help {
                 say(HELP);
@@ -192,7 +194,24 @@ fn run(arguments: &[String]) -> Result<()> {
                 clear::clear_history(data, &options, &mut write, clear::confirm, engine).await
             }));
         }
-        "cloud" => {
+        "cloud" | "deploy" | "destroy" | "reset" => {
+            if matches!(
+                rest.first().map(String::as_str),
+                Some("help" | "--help" | "-h")
+            ) {
+                say(HELP);
+                return Ok(());
+            }
+            let translated;
+            let rest = if command == "cloud" {
+                rest
+            } else {
+                let Some(args) = cloud::destination::arguments(command, rest)? else {
+                    return Ok(());
+                };
+                translated = args;
+                &translated
+            };
             let home = home()?;
             return host_locally(async {
                 if !cloud::run(rest, &home, environment).await? {

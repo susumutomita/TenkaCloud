@@ -5,6 +5,8 @@
 *
 !rust/
 rust/target/
+# The console and the service carry this template (`include_str!`).
+!infrastructure/templates/competitor-bootstrap.yaml
 **/node_modules
 **/coverage
 

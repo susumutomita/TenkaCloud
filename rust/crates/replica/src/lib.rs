@@ -23,7 +23,7 @@ pub use d1::{D1, Door, d1_fault};
 pub use lease::{Lease, waiting};
 pub use remote::{
     Answer, Remote, RemoteFault, SCHEMA, Statement, battles_in_use, claim_database, clouds_in_use,
-    create_organization, editions_in_use, owner, stacks_in_use,
+    create_organization, editions_in_use, owner, record_offer, recorded_offer, stacks_in_use,
 };
 pub use replica::{Replica, SWEEP};
 pub use run::{Effects, Work, serve};

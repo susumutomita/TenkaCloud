@@ -8,11 +8,16 @@ param name string = 'tenkacloud'
 
 param location string = resourceGroup().location
 
-@description('The image that "tenkacloud cloud template image" builds, in the container registry of the resource group.')
-param image string
+@description('Linux x64 image. Override with your own image if needed.')
+param image string // release-image
 
-@description('The name of that container registry.')
-param registryName string
+@description('For your own private image, the name of its Azure Container Registry in this resource group.')
+param registryName string = ''
+
+// A registry with a domain name label scope can have a hash after its name.
+var imageHost = toLower(first(split(image, '/')))
+var namedHost = startsWith(imageHost, '${toLower(registryName)}.') || startsWith(imageHost, '${toLower(registryName)}-')
+var useRegistry = !empty(registryName) && namedHost && endsWith(imageHost, az.environment().suffixes.acrLoginServer)
 
 @description('The name of the key vault in the resource group that holds the secrets "database-token" and "service-key", and with awsAccessKeyId also "aws-secret-access-key".')
 param keyVaultName string
@@ -59,7 +64,8 @@ resource vault 'Microsoft.KeyVault/vaults@2024-11-01' existing = {
 }
 
 resource registry 'Microsoft.ContainerRegistry/registries@2025-04-01' existing = {
-  name: registryName
+  // Keep the conditional dependency ID valid even when no registry is used.
+  name: useRegistry ? registryName : 'unused'
 }
 
 // As whom the service runs. It may read this vault and these images, and nothing else.
@@ -78,7 +84,7 @@ resource readSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
-resource readImages 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+resource readImages 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (useRegistry) {
   name: guid(registry.id, identity.id, readers.images)
   scope: registry
   properties: {
@@ -155,7 +161,7 @@ resource service 'Microsoft.App/containerApps@2025-01-01' = [
     properties: {
       environmentId: environment.id
       configuration: {
-        registries: [{ server: registry.properties.loginServer, identity: identity.id }]
+        registries: useRegistry ? [{ server: registry.properties.loginServer, identity: identity.id }] : []
         secrets: [
           for secret in secretNames: {
             name: secret

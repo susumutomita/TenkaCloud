@@ -322,6 +322,31 @@ fn a_local_copy_leaves_credentials_and_dependency_trees_behind() {
 }
 
 #[test]
+fn a_selection_for_others_names_a_folder_without_its_place_and_opens_the_same_problems() {
+    let author = directory();
+    let path = author.path().join("my-problems");
+    problem(&path, "first");
+    let f = Fixture::new();
+    f.select(&local(&[path.as_path()]), &Remote::named())
+        .unwrap();
+    let accepted = f.store.selection().unwrap();
+    let passed_on = accepted.clone().without_places();
+    let digests = |lock: &CatalogLock| -> Vec<String> {
+        let editions = lock.all();
+        editions.iter().map(|one| one.digest().to_owned()).collect()
+    };
+    let (here, there) = (digests(&accepted), digests(&passed_on));
+    assert_eq!(here, there);
+    let written = serde_json::to_string(&passed_on).unwrap();
+    assert!(written.contains("\"my-problems\""), "{written}");
+    assert!(!written.contains(author.path().to_str().unwrap()));
+    // What a package of the service holds is read like every other selection.
+    write(f.store.selection_path(), &written);
+    let opened = f.store.selected().unwrap().remove(0);
+    assert!(opened.problem_root.join("challenges/first").is_dir());
+}
+
+#[test]
 fn a_provided_store_is_read_and_stays_as_it_is() {
     let f = Fixture::new();
     let author = f.root.path().join("author");
@@ -600,4 +625,36 @@ fn an_archive_starts_an_empty_store_offline_and_a_damaged_one_changes_nothing() 
     fs::write(changed, "changed").unwrap();
     assert!(source.store.build_archive().is_err());
     assert_eq!(f.selected(), selected);
+}
+
+#[test]
+fn a_local_addition_preserves_the_standard_selection_and_rejects_duplicate_ids() {
+    let f = Fixture::new();
+    f.select(&git(&["standard"]), &Remote::named()).unwrap();
+    let original = f.store.selected().unwrap();
+    let folder = directory();
+    edit_json(problem(folder.path(), "own").join("metadata.json"), |m| {
+        m["instructions"] = json!("Open the exercise and submit the displayed value.")
+    });
+    let add = |path| {
+        let selection = tenkacloud_catalog::Selection::directory(path).unwrap();
+        f.store.append_for_host(&selection, |_, _| Ok(Vec::new()))
+    };
+    add(folder.path()).unwrap();
+    assert_eq!(f.problems(), ["standard", "own"]);
+    let selected = f.selected();
+    let duplicate = directory();
+    edit_json(
+        problem(duplicate.path(), "standard").join("metadata.json"),
+        |m| m["instructions"] = json!("Open the exercise and submit the displayed value."),
+    );
+    let error = add(duplicate.path()).unwrap_err().to_string();
+    assert!(error.contains("Sources 1 and 3"), "{error}");
+    assert_eq!(f.selected(), selected);
+    assert!(add(folder.path()).is_err());
+    assert_eq!(f.selected(), selected);
+    assert_eq!(
+        f.store.selected().unwrap()[0].revision,
+        original[0].revision
+    );
 }

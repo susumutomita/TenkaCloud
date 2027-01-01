@@ -5,6 +5,7 @@ without it, respectively. Requires Chromium, Playwright, pexpect and OpenSSL.
 No brew command, external downloads, or system trust changes are involved.
 """
 
+from contextlib import contextmanager
 import io
 import json
 import os
@@ -188,7 +189,7 @@ def run(server, root, browser, executable, case, output):
     capture = io.StringIO()
     terminal.logfile_read = capture
     try:
-        if terminal.expect(["Details", pexpect.EOF, pexpect.TIMEOUT]):
+        if terminal.expect(["Your results stay", pexpect.EOF, pexpect.TIMEOUT]):
             raise RuntimeError(f"{case}: startup failed")
         ready = time.monotonic() - started
         for _ in range(100):
@@ -232,21 +233,30 @@ def run(server, root, browser, executable, case, output):
     print(case, f"ready {ready:.2f}s", flush=True)
 
 
-def main(root, release, source, output):
+@contextmanager
+def distribution(root):
     cert, key = root / "cert.pem", root / "key.pem"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
                     "-keyout", key, "-out", cert, "-days", "1", "-subj", "/CN=localhost",
                     "-addext", "basicConstraints=critical,CA:FALSE",
                     "-addext", "subjectAltName=DNS:raw.githubusercontent.com,DNS:api.github.com"],
                    check=True, stderr=subprocess.DEVNULL)
-    opener = root / ("open" if sys.platform == "darwin" else "xdg-open")
-    opener.write_text('#!/bin/sh\numask 077\nprintf "%s" "$1" > "$TEST_LINK"\n')
-    opener.chmod(0o700)
-    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Distribution) as server, sync_playwright() as pw:
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Distribution) as server:
         server.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         server.context.load_cert_chain(cert, key)
         server.release = threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+
+
+def main(root, release, source, output):
+    opener = root / ("open" if sys.platform == "darwin" else "xdg-open")
+    opener.write_text('#!/bin/sh\numask 077\nprintf "%s" "$1" > "$TEST_LINK"\n')
+    opener.chmod(0o700)
+    with distribution(root) as server, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for folder, cases in [
             ("Cellar/tenkacloud/3.2.0/bin", ("brew", "tap-behind")),
@@ -263,7 +273,7 @@ def main(root, release, source, output):
                 run(server, root, browser, executable, case, output)
             executable.unlink()
         browser.close()
-        server.shutdown()
+
 
 
 if __name__ == "__main__":

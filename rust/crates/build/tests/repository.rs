@@ -42,6 +42,17 @@ fn step<'a>(job: &'a Value, key: &str, text: &str) -> Option<(usize, &'a Value)>
     steps.find(|(_, step)| starts(step))
 }
 
+/// Every file at or below a path.
+fn files(path: &Path, all: &mut Vec<PathBuf>) {
+    if path.is_dir() {
+        for entry in fs::read_dir(path).unwrap() {
+            files(&entry.unwrap().path(), all);
+        }
+    } else {
+        all.push(path.to_owned());
+    }
+}
+
 fn captures(pattern: &str, text: &str) -> Vec<String> {
     let pattern = Regex::new(pattern).unwrap();
     let found = pattern.captures_iter(text);
@@ -147,7 +158,7 @@ fn a_function_gets_an_executable_for_linux_whatever_the_operator_works_on() {
     let choices = ["SERVICE=play", "ARGS=--people 200"];
     let deploy = |system: &str| plan(&[&["deploy", system], &choices[..]].concat());
     let linux = deploy("STATIC_TARGET=x86_64-unknown-linux-musl");
-    let command = r#"tenkacloud cloud deploy --name "play" --to "aws""#;
+    let command = r#"tenkacloud deploy "aws" --name "play""#;
     assert!(
         linux.contains(&format!("release/{command}  --people 200")),
         "{linux}"
@@ -164,8 +175,38 @@ fn a_function_gets_an_executable_for_linux_whatever_the_operator_works_on() {
     let file = "docker build --file docker/host/Dockerfile --target file --output .cache/linux/ .";
     assert!(build.contains(file), "{build}");
     let workers = plan(&["deploy", "STATIC_TARGET=", "TO=cloudflare"]);
-    assert!(workers.contains(r#"release/tenkacloud cloud deploy --name "main" --to "cloudflare""#));
+    assert!(workers.contains(r#"release/tenkacloud deploy "cloudflare" --name "main""#));
     assert!(!workers.contains("docker"));
+}
+
+/// `make deploy` on a Mac builds in Docker, which sees only what the list beside the Dockerfile names.
+#[test]
+fn docker_gets_every_file_that_the_executable_embeds() {
+    let list = read("docker/host/Dockerfile.dockerignore");
+    let mut sources = Vec::new();
+    files(&root().join("rust/crates"), &mut sources);
+    let mut outside = BTreeSet::new();
+    for source in sources {
+        let part = source.strip_prefix(root().join("rust/crates")).unwrap();
+        // An image is built without tests.
+        if part.iter().nth(1) != Some("src".as_ref()) || part.extension() != Some("rs".as_ref()) {
+            continue;
+        }
+        let text = fs::read_to_string(&source).unwrap();
+        let text = text.split("#[cfg(test)]").next().unwrap();
+        for file in captures(r#"include(?:_str|_bytes)?!\(\s*"([^"]+)"\s*,?\s*\)"#, text) {
+            let file = source.with_file_name(file).canonicalize().unwrap();
+            let file = file.strip_prefix(root()).unwrap().to_owned();
+            if !file.starts_with("rust") {
+                outside.insert(file);
+            }
+        }
+    }
+    assert!(!outside.is_empty());
+    for file in outside {
+        let entry = format!("!{}", file.display());
+        assert!(list.lines().any(|line| line == entry), "{entry}");
+    }
 }
 
 #[test]
@@ -178,16 +219,7 @@ fn a_new_key_does_not_stop_the_host() {
 /// Everything is built and checked with Rust alone.
 #[test]
 fn no_workflow_container_or_target_asks_for_node_or_bun() {
-    fn texts(path: &Path, all: &mut Vec<PathBuf>) {
-        if path.is_dir() {
-            for entry in fs::read_dir(path).unwrap() {
-                texts(&entry.unwrap().path(), all);
-            }
-        } else {
-            all.push(path.to_owned());
-        }
-    }
-    let mut files = Vec::new();
+    let mut found = Vec::new();
     for place in [
         ".github",
         ".devcontainer",
@@ -195,10 +227,10 @@ fn no_workflow_container_or_target_asks_for_node_or_bun() {
         "docker",
         "Makefile",
     ] {
-        texts(&root().join(place), &mut files);
+        files(&root().join(place), &mut found);
     }
     let runtime = Regex::new(r"(?i)\b(?:setup-)?(?:node|npm|npx|bun|bunx|yarn|pnpm)\b").unwrap();
-    for file in files {
+    for file in found {
         let text = fs::read_to_string(&file).unwrap();
         let found = runtime.find(&text).map(|found| found.as_str());
         assert_eq!(found, None, "{}", file.display());
@@ -228,6 +260,7 @@ fn the_tests_before_a_commit_follow_what_changed() {
         ("rust/crates/core/src/lib.rs", true),
         ("docs/site/reference.json", true),
         (".claude/skills/tenkacloud-setup/SKILL.md", true),
+        ("docs/agent-setup.md", true),
         (".github/workflows/ci.yml", true),
         ("Makefile", true),
     ] {
@@ -252,7 +285,9 @@ fn the_setup_instructions_name_only_targets_and_messages_that_exist() {
             }
         }
     }
-    let skill = read(".claude/skills/tenkacloud-setup/SKILL.md");
+    let pointer = read(".claude/skills/tenkacloud-setup/SKILL.md");
+    assert!(pointer.contains("../../../docs/agent-setup.md"));
+    let skill = read("docs/agent-setup.md");
     let fence = Regex::new(r"(?ms)^[ \t]*```[^\n]*\n(.*?)^[ \t]*```").unwrap();
     let mut code = captures(r"`([^`\n]+)`", &fence.replace_all(&skill, ""));
     code.extend(fence.captures_iter(&skill).map(|found| found[1].to_owned()));

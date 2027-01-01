@@ -4,7 +4,7 @@
 
 [Start on your computer](./site/getting-started/page.mdx) shows how to start, stop, back up and let other devices join, and [Run an event](./site/operate/run-an-event/page.mdx) how to hold an event. This page has only what they leave out. `tenkacloud help` lists every option.
 
-Your browser opens the organizer screen signed in. If it stays closed, open the private Organizer link in the terminal once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
+Your browser opens the organizer screen signed in, and the terminal ends with what to do next. If no browser opens, open the link there once within ten minutes. After that, use the organizer key. To open the link yourself, run `tenkacloud start --no-browser`.
 
 ## What `make local` needs
 
@@ -27,11 +27,15 @@ Docker with Compose is needed only for Docker problems, and QEMU only for [probl
 
 When only this computer takes part, AWS problems run on [TenkaCloudSimulator](https://github.com/susumutomita/TenkaCloudSimulator). The executable carries one release of it, so there is nothing to install or download. It never reaches AWS. With `--lan`, a VPN, a proxy or a public address there is no Simulator. `--no-simulator` leaves it out.
 
+When a release carries both Simulators, `tenkacloud start --details` lists the choice for new events. The organizer's event page shows the saved choice. A problem runs on Rust only if its ID and the SHA-256 of its entire directory match the [verified list](../rust/crates/cli/verified-simulators.json). Other AWS problems and applications use Go. A release with Go alone keeps using Go.
+
+Go keeps its state in `simulator/practice.db` and Rust in `simulator-rust/practice.db`. Keep both when updating. A saved event keeps its original Simulator even if the list changes. If that Simulator fails, restore it and restart the host. The host does not retry on the other one. Use `tenkacloud clear --plan` to review both databases before clearing local history. An explicit `--simulator-binary` selects one executable for the host. If saved events still need the bundled Rust Simulator, startup stops before launching the executable. Omit the override to resume those events or use a separate `--data` directory.
+
 A problem can be chosen when TenkaCloudSimulator creates every resource of its template and gives participants every service that they need, such as Hello World. The organizer's **Problems** page lists the others with what is missing.
 
 To use it, open **Cloud connections**, choose **Add connection** and **Add**, and then **Check**. This connects the simulated account `000000000000` with the role `TenkaCloud-SimulatorDeploy-Role`. TenkaCloud creates this role with only the rights that these problems need.
 
-To see everything in the simulated account, open `/_simulator/console/` at the address that the terminal shows as **AWS Simulator**, and sign in with the token of the file `simulator-token`. This token may do everything, so give it to nobody else.
+To see everything in the simulated account, open `/_simulator/console/` at the address that `tenkacloud start --details` shows as **AWS Simulator**, and sign in with the token of the file `simulator-token`. This token may do everything, so give it to nobody else.
 
 TenkaCloudSimulator runs in a process of its own, which TenkaCloud starts and stops. For another version of it, start with `--simulator-binary <its executable>`. The directory `simulator` of the data directory has
 

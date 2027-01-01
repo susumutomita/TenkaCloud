@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use async_trait::async_trait;
 use hmac::{Hmac, KeyInit as _, Mac};
 use http::header::{self, HeaderValue};
 use http::{HeaderMap, Method};
@@ -30,8 +31,9 @@ use tenkacloud_core::js::hex;
 use tenkacloud_core::model::{Job, LeftOut, Problem, Runtime};
 use tenkacloud_core::practice::{PRACTICE, Practice, TAKE_SEAT};
 use tenkacloud_core::setup::SETUP;
+use tenkacloud_core::sources::{LatestOffer, Offer};
 use tenkacloud_oidc::Client;
-use tenkacloud_replica::waiting;
+use tenkacloud_replica::{Remote, recorded_offer, waiting};
 
 use crate::containers::NoContainers;
 use crate::organization::{Machine, Organization, Parts, Runtimes};
@@ -177,6 +179,19 @@ impl Reply {
             guessed: guessed_credential(error),
             ..json(status, &body)
         }
+    }
+}
+
+/// What the latest deployment wrote into the shared database.
+struct Recorded(Rc<dyn Remote>);
+
+#[async_trait(?Send)]
+impl LatestOffer for Recorded {
+    async fn read(&self) -> Result<Option<(i64, Offer)>> {
+        let recorded = recorded_offer(&*self.0).await?;
+        recorded
+            .map(|(at, offer)| Ok((at, serde_json::from_str(&offer)?)))
+            .transpose()
     }
 }
 
@@ -426,7 +441,7 @@ impl Service {
     async fn call(&self, request: ApiRequest) -> Result<(ApiResponse, Option<String>)> {
         let body = |name: &str| request.body.as_ref()?.get(name)?.as_str();
         let credential = match request.path.as_str() {
-            "/host/login" => body("key"),
+            "/host/login" => body("key").or_else(|| body("code")),
             "/host/logout" => body("refreshToken"),
             _ => Some(&*request.token),
         };
@@ -500,6 +515,8 @@ impl Service {
             ..HostSettings::new(key)
         };
         let opened = Organization::open(&self.machine, settings, runtimes).await?;
+        let offer = Recorded(Rc::clone(&self.machine.remote));
+        opened.host().install_offer(offer);
         let opened = Rc::new(opened);
         let mut organizations = self.organizations.borrow_mut();
         organizations.retain(|(kept, _)| kept != name);

@@ -35,6 +35,7 @@ enum Screen {
     Scores,
     News,
     Problems,
+    Create,
     Problem(String),
     Access,
     Unknown,
@@ -48,6 +49,7 @@ fn screen(parts: &[String]) -> Screen {
         ["score-events"] => Screen::Scores,
         ["notifications"] => Screen::News,
         ["problems"] => Screen::Problems,
+        ["create"] => Screen::Create,
         ["problems", job] => Screen::Problem(job.to_owned()),
         ["tools", "sso"] => Screen::Access,
         _ => Screen::Unknown,
@@ -133,13 +135,21 @@ fn places(portal: Portal) -> Vec<Section> {
         };
         return vec![(
             "",
-            vec![place("/play", "play.nav"), place("/events", "play.host")],
+            vec![
+                place("/play", "play.nav"),
+                place("/create", tenkacloud_ui::author::NAV),
+                place("/events", "play.host"),
+            ],
         )];
     }
     let news = Place {
         waiting: portal.unread(),
         ..Place::new("/notifications", "nav.notifications")
     };
+    let mut quests = vec![Place::new("/problems", "nav.problems")];
+    if portal.config().browser_catalog {
+        quests.push(Place::new("/create", tenkacloud_ui::author::NAV));
+    }
     let mut places = vec![
         (
             "nav.event_section",
@@ -150,10 +160,7 @@ fn places(portal: Portal) -> Vec<Section> {
                 news,
             ],
         ),
-        (
-            "nav.quests_section",
-            vec![Place::new("/problems", "nav.problems")],
-        ),
+        ("nav.quests_section", quests),
     ];
     if portal.offers_aws() {
         places.push((
@@ -416,7 +423,8 @@ fn Inside() -> impl IntoView {
                 Screen::Problems => view! { <Problems /> }.into_any(),
                 Screen::Problem(job) => view! { <ProblemPage job=job /> }.into_any(),
                 Screen::Access if portal.offers_aws() => view! { <AccessPage /> }.into_any(),
-                Screen::Access | Screen::Unknown => view! { <Redirect to="/" /> }.into_any(),
+                Screen::Create if portal.config().browser_catalog => view! { <tenkacloud_ui::author::Create /> }.into_any(),
+                Screen::Create | Screen::Access | Screen::Unknown => view! { <Redirect to="/" /> }.into_any(),
             }}
         </Shell>
     }
@@ -482,6 +490,7 @@ mod tests {
             screen(&parts)
         };
         assert_eq!(screen(&[]), Screen::Home);
+        assert_eq!(find("/create"), Screen::Create);
         assert_eq!(find("/score-events"), Screen::Scores);
         assert_eq!(find("/problems/a b"), Screen::Problem("a b".into()));
         assert_eq!(find("/tools/sso"), Screen::Access);

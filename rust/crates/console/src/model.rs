@@ -38,26 +38,8 @@ impl Status {
     }
 }
 
-/// How far the removal of the environments has come.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Teardown {
-    InProgress,
-    Complete,
-    Incomplete,
-}
-
-impl Teardown {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::InProgress => "in_progress",
-            Self::Complete => "complete",
-            Self::Incomplete => "incomplete",
-        }
-    }
-}
-
 pub use tenkacloud_ui::next::Phase;
+pub use tenkacloud_ui::next::Teardown;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -117,6 +99,7 @@ pub struct Job {
     /// Where AWS shows what it does for this environment.
     pub console: Option<String>,
     pub remaining_stack: Option<RemainingStack>,
+    pub retained_environment: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -210,6 +193,9 @@ pub struct Observation {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Target {
+    pub name: Option<String>,
+    pub english_name: Option<String>,
+    pub bundled_simulator: Option<String>,
     pub problem_id: String,
     pub default_region: Option<String>,
     pub skill_catalog: Option<Value>,
@@ -300,6 +286,7 @@ pub struct Event {
     pub name: String,
     pub status: Status,
     pub teardown_status: Option<Teardown>,
+    pub cloud_charges_possible: Option<bool>,
     pub team_count: usize,
     pub problem_count: usize,
     pub created_at: String,

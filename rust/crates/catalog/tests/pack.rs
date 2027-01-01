@@ -12,7 +12,7 @@ use support::{directory, edit_json, write};
 use tenkacloud_catalog::{RUNTIMES, create_pack, inspect_pack};
 
 const MANIFEST: &str = "tenkacloud-pack.json";
-const PROBLEM: &str = "problems/challenges/hello-world";
+const PROBLEM: &str = "problems/challenges/first-secret";
 
 /// Everything that is found, as `code place`.
 fn findings(pack: &Path) -> Vec<String> {
@@ -47,10 +47,15 @@ fn a_new_pack_is_valid_and_overwrites_nothing() {
         let root = directory();
         let pack = root.path().join("packs/mine");
         let files = create_pack(&pack, runtime).unwrap();
-        assert_eq!(files.len(), 4);
+        let (expected, count) = match runtime {
+            "aws/cloudformation" => ("first-secret", 7),
+            "docker/compose" => ("free-coffee", 9),
+            _ => ("hello-world", 6),
+        };
+        assert_eq!(files.len(), count);
         let inspection = inspect_pack(&pack).unwrap();
         assert_eq!(inspection.findings, []);
-        assert_eq!(inspection.problem_ids, ["hello-world"]);
+        assert_eq!(inspection.problem_ids, [expected]);
         let readme = fs::read_to_string(pack.join("README.md")).unwrap();
         assert!(
             readme.contains(runtime) && !readme.contains('{') || readme.contains("\"authors\"")

@@ -106,6 +106,9 @@ pub(crate) struct NetworkRequest {
 }
 
 pub struct HostingDomain {
+    pub(crate) local_catalog: RefCell<Option<LocalCatalog>>,
+    pub(crate) sources: RefCell<Option<Rc<dyn crate::sources::CatalogSources>>>,
+    pub(crate) offer: RefCell<Option<Rc<dyn crate::sources::LatestOffer>>>,
     pub store: Rc<HostStore>,
     pub engine: Rc<dyn RuntimeEngine>,
     pub platform: Rc<dyn Platform>,
@@ -187,6 +190,9 @@ impl HostingDomain {
         Ok(Rc::new_cyclic(|this| Self {
             store,
             engine,
+            local_catalog: RefCell::default(),
+            offer: RefCell::default(),
+            sources: RefCell::default(),
             platform,
             settings,
             public_probe,
@@ -233,6 +239,13 @@ impl HostingDomain {
     pub(crate) fn issue_credential(&self) -> String {
         issue_credential(&*self.platform, self.settings.tenant.as_deref())
     }
+    /// Only the operator creating the first organization needs a browser opening.
+    pub fn organizer_opening(&self) -> Result<String> {
+        self.assert_keys_accepted(Role::Admin)?;
+        self.store
+            .opening(self.issue_credential(), self.now(), self.shared())
+    }
+
     /// Revokes organizer sessions, never participant credentials. The key exists only in memory.
     pub fn rotate_organizer_key(&self) -> Result<String> {
         self.assert_keys_accepted(Role::Admin)?;
@@ -453,5 +466,48 @@ impl HostingDomain {
                 )),
             },
         }
+    }
+}
+
+/// The local host publishes a complete selection for future events. Existing
+/// events continue to carry their own definitions and runtime assignments.
+#[derive(Default)]
+pub struct LocalCatalog {
+    pub sources: Vec<Value>,
+    pub items: Rc<Vec<crate::model::Problem>>,
+    pub omitted: Vec<crate::model::LeftOut>,
+    pub details: HashMap<String, Value>,
+    pub personal: HashSet<String>,
+    pub findings: Vec<String>,
+}
+
+impl HostingDomain {
+    pub(crate) fn offered_problems(&self) -> Rc<Vec<crate::model::Problem>> {
+        self.local_catalog
+            .borrow()
+            .as_ref()
+            .map_or_else(|| self.engine.catalog(), |local| Rc::clone(&local.items))
+    }
+
+    /// A rejected registration does not replace the last good definitions.
+    pub fn registration_failed(&self, message: String) {
+        if let Some(catalog) = self.local_catalog.borrow_mut().as_mut() {
+            catalog.findings = vec![message];
+        }
+    }
+
+    pub fn publish_catalog(&self, next: LocalCatalog) -> Result<()> {
+        let mut seen = HashSet::new();
+        if next
+            .items
+            .iter()
+            .any(|problem| !seen.insert(&problem.problem_id))
+        {
+            crate::fail!("Duplicate problem catalog identity.");
+        }
+        self.assert_catalog_gateway_range(&next.items)
+            .inspect_err(|error| self.registration_failed(error.to_string()))?;
+        self.local_catalog.replace(Some(next));
+        Ok(())
     }
 }

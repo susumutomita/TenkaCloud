@@ -155,7 +155,8 @@ impl HostingDomain {
                 self.store
                     .transaction(|| {
                         let version = if startup {
-                            self.store.consume_startup_code(key, self.now())?
+                            self.store
+                                .consume_startup_code(key, self.now(), self.shared())?
                         } else {
                             self.store.verify_organizer_key(key)?
                         };
@@ -241,7 +242,17 @@ impl HostingDomain {
                 })?;
                 self.feature_flags()?
             }
-            ("GET", "/host/catalog") => self.host_catalog()?,
+            ("GET", "/host/catalog") => {
+                let mut catalog = self.host_catalog()?;
+                if self.can_register(principal) {
+                    catalog["canAdd"] = true.into();
+                }
+                self.mark_registered(&mut catalog).await?;
+                catalog
+            }
+            (_, path) if path.starts_with(crate::sources::ROOT) => {
+                self.catalog_sources(request, principal).await?
+            }
             ("GET", "/events") => {
                 let mut items = Vec::new();
                 for event in self.store.events()? {
@@ -289,8 +300,10 @@ impl HostingDomain {
     }
 
     fn host_catalog(&self) -> Result<Value> {
+        let local = self.local_catalog.borrow();
+        let registered = |id: &str| local.as_ref().is_some_and(|c| c.personal.contains(id));
         let mut items = Vec::new();
-        for problem in self.engine.catalog().iter() {
+        for problem in self.offered_problems().iter() {
             let mut item = catalog_card(
                 &problem.problem_id,
                 &problem.name,
@@ -305,20 +318,32 @@ impl HostingDomain {
             if self.supports_ctfd(problem)? {
                 item.insert("supportsCtfd".into(), true.into());
             }
+            if registered(&problem.problem_id) {
+                item.insert("registered".into(), true.into());
+            }
             items.push(Value::Object(item));
         }
         let mut omitted = Vec::new();
-        for entry in self.engine.left_out() {
+        let unavailable = local
+            .as_ref()
+            .map_or_else(|| self.engine.left_out(), |c| c.omitted.clone());
+        for entry in unavailable {
             let mut row = json!(entry);
             if self.settings.local_play
-                && let Some(details) = self.engine.omitted_details(&entry.problem_id)
+                && let Some(details) = match local.as_ref() {
+                    Some(c) => c.details.get(&entry.problem_id),
+                    None => self.engine.omitted_details(&entry.problem_id),
+                }
             {
                 row["details"] = details.clone();
+                if registered(&entry.problem_id) {
+                    row["details"]["registered"] = true.into();
+                }
             }
             omitted.push(row);
         }
         let demand = self.engine.supports_on_demand();
-        Ok(json!({
+        let mut response = json!({
             "warnings": self.engine.catalog_warnings(),
             "leftOut": omitted,
             "limits": {
@@ -326,7 +351,11 @@ impl HostingDomain {
                 "maxEventJobs": if demand { MAX_EVENT_JOBS } else { MAX_JOBS },
             },
             "items": items,
-        }))
+        });
+        if let Some(local) = local.as_ref().filter(|c| !c.findings.is_empty()) {
+            response["registrationErrors"] = json!(local.findings);
+        }
+        Ok(response)
     }
 }
 
@@ -684,6 +713,46 @@ impl HostingDomain {
     }
 }
 
+/// A persisted authority identifies a Simulator even after it has stopped.
+/// A legacy local connection identifies only its own practice account.
+fn cloud_charges(
+    problems: &[Problem],
+    teams: &[Team],
+    amazon: bool,
+    practice: Option<&str>,
+) -> Result<Option<bool>> {
+    let mut aws = false;
+    for problem in problems {
+        for provider in clouds::providers(&problem.definition)? {
+            if provider != clouds::AMAZON {
+                return Ok(Some(true));
+            }
+            aws = true;
+        }
+    }
+    if !aws {
+        return Ok(Some(false));
+    }
+    let mut known = !teams.is_empty();
+    for team in teams {
+        match &team.aws {
+            Some(target)
+                if target.simulator_authority.is_some()
+                    || practice == Some(target.account_id.as_str()) =>
+            {
+                continue;
+            }
+            Some(_) if amazon => return Ok(Some(true)),
+            _ => known = false,
+        }
+    }
+    Ok(known.then_some(false))
+}
+
+fn retained_environment(job: &Job) -> Result<bool> {
+    Ok(job.unfinished() || (job.unit.is_some() && !job.is_native()?))
+}
+
 fn insert_aws(view: &mut Map<String, Value>, team: &Team) {
     if let Some(aws) = &team.aws {
         view.insert("awsAccountId".into(), aws.account_id.clone().into());
@@ -698,7 +767,20 @@ fn insert_aws(view: &mut Map<String, Value>, team: &Team) {
 fn problem_entries(event: &HostedEvent) -> Value {
     let entries = event.problems.iter().map(|problem| {
         let mut entry =
-            crate::object!({ "problemId": problem.problem_id, "defaultRegion": "local" });
+            crate::object!({ "problemId": problem.problem_id, "name": problem.name, "defaultRegion": "local" });
+        // Only the two saved display names belong in the organizer response.
+        let english = problem.public_catalog.as_ref()
+            .and_then(|catalog| catalog.pointer("/i18n/en/name"))
+            .or_else(|| problem.definition.member("english").ok()?.get("name"))
+            .and_then(Value::as_str);
+        if let Some(name) = english {
+            entry.insert("englishName".into(), name.into());
+        }
+        if let Ok(value) = problem.definition.member("bundledSimulator")
+            && matches!(value.as_str(), Some("Rust" | "Go"))
+        {
+            entry.insert("bundledSimulator".into(), value.clone());
+        }
         insert_some(&mut entry, "skillCatalog", problem.skill_catalog.clone());
         Value::Object(entry)
     });
@@ -743,7 +825,7 @@ impl HostingDomain {
     }
 
     fn selected_problems(&self, body: &Map<String, Value>) -> Result<Vec<Problem>> {
-        let catalog = self.engine.catalog();
+        let catalog = self.offered_problems();
         let requested = body.get("problems").and_then(Value::as_array);
         let max = MAX_JOBS.max(catalog.len());
         let Some(requested) = requested.filter(|all| (1..=max).contains(&all.len())) else {
@@ -894,7 +976,7 @@ impl HostingDomain {
             bail!(400, "Choose one challenge.");
         }
         let problem_id = text(body.get("problemId"), "problemId", 120)?;
-        let catalog = self.engine.catalog();
+        let catalog = self.offered_problems();
         let Some(problem) = catalog.iter().find(|p| p.problem_id == problem_id) else {
             bail!(422, "This challenge is not offered on this computer.");
         };
@@ -1110,6 +1192,27 @@ impl HostingDomain {
             ..event.clone()
         })?;
         view.remove("problems");
+        if event.status == EventStatus::Archived {
+            // Archive can be forced. Consult persisted ownership, never the archive flag alone.
+            let jobs = self.store.event_jobs(&event.event_id)?;
+            let mut retained = false;
+            let mut removed = !jobs.is_empty();
+            for job in &jobs {
+                retained |= retained_environment(job)?;
+                removed &= job.status == JobStatus::Deleted || job.is_native()?;
+            }
+            let removed = removed
+                && event
+                    .problems
+                    .iter()
+                    .all(|p| jobs.iter().any(|job| job.problem_id == p.problem_id));
+            if retained || removed {
+                view.insert(
+                    "teardownStatus".into(),
+                    if retained { "incomplete" } else { "complete" }.into(),
+                );
+            }
+        }
         if event.status == EventStatus::Teardown {
             view.insert(
                 "teardownStatus".into(),
@@ -1135,6 +1238,16 @@ impl HostingDomain {
         let teams = self.store.teams(&event.event_id)?;
         let jobs = self.store.event_jobs(&event.event_id)?;
         let mut detail = self.event_summary(event)?;
+        let local = self
+            .settings
+            .account_connection
+            .as_ref()
+            .and_then(|c| c.simulator());
+        let practice = local.as_ref().map(|s| s.aws_account_id.as_str());
+        if let Some(billable) = cloud_charges(&event.problems, &teams, self.is_amazon(), practice)?
+        {
+            detail.insert("cloudChargesPossible".into(), billable.into());
+        }
         let mut views = Vec::with_capacity(teams.len());
         for team in &teams {
             let mut view = crate::object!({
@@ -1191,6 +1304,12 @@ impl HostingDomain {
             "status": job.status,
             "stopSupported": job.kind()?.pausable(),
         });
+        if matches!(status, EventStatus::Teardown | EventStatus::Archived) {
+            view.insert(
+                "retainedEnvironment".into(),
+                retained_environment(job)?.into(),
+            );
+        }
         if job.status == JobStatus::InProgress {
             insert_some(&mut view, "progress", self.engine.start_progress(job));
         }

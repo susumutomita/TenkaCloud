@@ -44,12 +44,22 @@ fn told_by_cli(arguments: &[&str]) -> Result<String> {
         return Ok(String::new());
     };
     if !told.status.success() {
-        let why = String::from_utf8_lossy(&told.stderr);
-        let why = why.lines().rfind(|line| !line.trim().is_empty());
-        fail!(
-            "The AWS CLI has no key for this: {}. Sign in with it (version 2), for example with `aws login`, `aws sso login` or `aws configure`, or set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.",
-            why.unwrap_or("it does not say why").trim()
-        );
+        // CLI diagnostics may include account details, URLs and credentials.
+        let reason = String::from_utf8_lossy(&told.stderr).to_ascii_lowercase();
+        if reason.contains("signin:") {
+            fail!("The AWS CLI could not renew the session (signin: permission denied).");
+        }
+        if reason.contains("expired") || reason.contains("expiration") {
+            fail!("The AWS CLI session expired. Sign in again.");
+        }
+        if reason.contains("unable to locate credentials")
+            || reason.contains("not configured")
+            || reason.contains("could not be found")
+            || reason.contains("no credentials")
+        {
+            fail!("AWS credentials or the selected profile are not configured.");
+        }
+        fail!("The AWS CLI could not export credentials. Check your profile and sign in again.");
     }
     Ok(String::from_utf8_lossy(&told.stdout).into_owned())
 }
@@ -103,6 +113,18 @@ fn region_of(named: Option<&str>, environment: impl Fn(&str) -> Option<String>) 
     let set = |name| environment(name).filter(|value| !value.is_empty());
     let named = named.map(str::to_owned);
     named.or_else(|| set("AWS_REGION").or_else(|| set("AWS_DEFAULT_REGION")))
+}
+
+pub(super) fn cli_status(
+    named: Option<&str>,
+    env: impl Fn(&str) -> Option<String>,
+) -> Option<Result<()>> {
+    let region = region_of(named, env).or_else(|| told_by_cli(&["get", "region"]).ok());
+    let region = region
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())?;
+    Some(session(region).map(drop))
 }
 
 /// The key and the region that the names lead to which every tool for AWS reads.

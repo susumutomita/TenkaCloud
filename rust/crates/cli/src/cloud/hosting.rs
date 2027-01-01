@@ -10,25 +10,19 @@ use tenkacloud_cloud::{HostedStack, OwnAccount, templates};
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_core::js::sha256_hex;
-use tenkacloud_core::practice::PRACTICE;
 use tenkacloud_files::{io_fault, restore_key};
 use tenkacloud_https::message::Request;
-use tenkacloud_replica::{clouds_in_use, editions_in_use, organizations, stacks_in_use};
+use tenkacloud_replica::{clouds_in_use, editions_in_use, stacks_in_use};
 use tenkacloud_worker::CALLBACK;
 
 use super::lambda::{CLOSED, secret_names};
+use super::problems::{Change, fit, keeps_events, write_down};
 use super::terms::{Terms, given};
 use super::turso::{Place, Turso};
 use super::zip::Zip;
-use super::{
-    Database, add_organization, again, catalog, checked_name, key_file, organization_name, set,
-    transport_to,
-};
+use super::{Database, checked_name, key_file, organization_name, set, transport_to};
 use crate::amazon::enter;
-use crate::assets::Assets;
-use crate::catalogs::Catalogs;
 use crate::clear::confirm;
-use crate::local::KeyDisplay;
 use crate::options::Arguments;
 use crate::output::say;
 
@@ -58,7 +52,7 @@ const BURST: u32 = 1_000;
 /// AWS keeps this many processes of an account for the functions that set none aside.
 const FOR_OTHERS: u64 = 100;
 /// The first organization of a service, unless the operator names it.
-const FIRST: &str = "main";
+pub(super) const FIRST: &str = "main";
 
 fn stack_name(service: &str) -> Result<String> {
     checked_name(service)?;
@@ -75,7 +69,7 @@ fn value<'a>(of: &'a [(String, String)], name: &str) -> &'a str {
 }
 
 /// What AWS Lambda calls the processor that the executable is for.
-fn architecture(executable: &[u8]) -> Result<&'static str> {
+pub(super) fn architecture(executable: &[u8]) -> Result<&'static str> {
     let field = |at: usize| {
         Some(u16::from_le_bytes(
             executable.get(at..at + 2)?.try_into().ok()?,
@@ -94,8 +88,16 @@ fn architecture(executable: &[u8]) -> Result<&'static str> {
         let start = u64::from_le_bytes(executable.get(32..40)?.try_into().ok()?);
         let start = usize::try_from(start).ok()?;
         let (size, count) = (field(54)?, field(56)?);
-        let mut parts = (0..usize::from(count)).map(|part| start + part * usize::from(size));
-        Some(parts.any(|part| field(part) == Some(3)))
+        if size < 56 || count == 0 {
+            return None;
+        }
+        let length = usize::from(count).checked_mul(usize::from(size))?;
+        let headers = executable.get(start..start.checked_add(length)?)?;
+        Some(
+            headers
+                .chunks_exact(usize::from(size))
+                .any(|header| header.starts_with(&3u32.to_le_bytes())),
+        )
     };
     if loaded() != Some(false) {
         fail!(
@@ -284,9 +286,7 @@ pub async fn database(
     options: &Arguments,
     environment: impl Fn(&str) -> Option<String>,
 ) -> Result<Database> {
-    let stack = stack_name(service)?;
-    let own = enter(given(options, "region"), &environment).await?;
-    let found = own.hosted(&stack).await?;
+    let (own, found) = lookup(service, options, &environment).await?;
     match known(service, &own, found.as_ref(), &environment).await? {
         Some(database) => Ok(database),
         None => fail!(
@@ -294,6 +294,46 @@ pub async fn database(
             own.region
         ),
     }
+}
+
+async fn lookup(
+    service: &str,
+    options: &Arguments,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<(OwnAccount, Option<HostedStack>)> {
+    let stack = stack_name(service)?;
+    let own = enter(given(options, "region"), &environment).await?;
+    let found = own.hosted(&stack).await?;
+    Ok((own, found))
+}
+
+/// Resolve the same stack as deploy, without creating a service or a database.
+pub(super) async fn reset_target(
+    service: &str,
+    options: &Arguments,
+    environment: impl Fn(&str) -> Option<String>,
+) -> Result<(Database, String, bool)> {
+    let (own, found) = lookup(service, options, &environment).await?;
+    let (account, _) = own.caller().await?;
+    let Some(found) = found else {
+        fail!(
+            "No service {service} in {} of AWS account {account}.",
+            own.region
+        );
+    };
+    if let Some(url) = set(&environment, "TURSO_DATABASE_URL")
+        && value(&found.parameters, "DatabaseUrl") != url
+    {
+        fail!("The service does not name the configured database. Check the deployment.");
+    }
+    let Some(database) = known(service, &own, Some(&found), &environment).await? else {
+        fail!("No database for service {service}.");
+    };
+    Ok((
+        database,
+        format!("AWS account {account} in {}", own.region),
+        output(&found, "RequireIdentity") == "yes",
+    ))
 }
 
 /// What so many people may cost in half a day, in US dollars, unless the operator says it. That is
@@ -365,16 +405,21 @@ pub async fn deploy(
     let (people, allowed) = (people(options)?, allowed(options)?);
     let first = given(options, "organization").unwrap_or(FIRST);
     organization_name(first)?;
-    let Some(assets) = Assets::embedded() else {
-        fail!("This executable was compiled without the web interfaces and the service.");
-    };
+    let assets = super::embedded()?;
     // A long build only begins when nothing else is left to ask.
     let made = given(options, "build");
-    let ready = match made {
-        Some(_) => None,
-        None => Some(executable(options)?),
+    let fetch = super::linux::automatic(
+        std::env::consts::OS,
+        crate::command::RELEASE,
+        made.is_some() || given(options, "executable").is_some(),
+    );
+    let ready = if made.is_some() || fetch {
+        None
+    } else {
+        Some(executable(options)?)
     };
 
+    super::prepare::aws(given(options, "region"), &environment)?;
     let own = enter(given(options, "region"), &environment).await?;
     let (account, caller) = own.caller().await?;
     say(format_args!(
@@ -409,17 +454,40 @@ pub async fn deploy(
         &environment,
     );
     let store = store.await?;
+    let problems = &terms.problems;
+    let selected = problems.select(home, assets.catalog, terms.reach(true))?;
+    terms.practiced(&selected.catalog)?;
+    let kept = CatalogStore::at(&selected.catalogs.store)?;
+    if let Some((executable, _)) = &ready {
+        fit(executable.len(), &kept, &kept.selection()?.sources)?;
+    }
+    say(&selected.list);
+    let offer = problems.deployed(&selected, options);
+    let change = match &store {
+        Store::Known(database) if running.is_some() => {
+            Change::of(&*database.remote, &offer).await?
+        }
+        _ => Change::None,
+    };
     say(plan(&stack, &own, &store, dollars));
     if failed.is_some() {
         say(format_args!(
             "The creation or the deletion of {stack} failed before. What is left of it is deleted first."
         ));
     }
-    if !agreed(options, "Go on? [y/N] ")? {
+    if !change.agreed(options)? {
         say("Nothing was changed.");
         return Ok(());
     }
 
+    let ready = if fetch {
+        let previous = running
+            .map(|stack| value(&stack.parameters, "Architecture"))
+            .filter(|arch| !arch.is_empty());
+        Some(super::linux::release(home, previous)?)
+    } else {
+        ready
+    };
     let database = store.open()?;
     let token = database.token().unwrap_or_default();
     let path = key_file(home, service)?;
@@ -435,22 +503,14 @@ pub async fn deploy(
     }
     let key = database.claim(home, service).await?;
     terms.fit(&*database.remote, true).await?;
-    let selected = Catalogs::select(home, assets.catalog, terms.catalog)?;
-    terms.practiced(&catalog(&selected, terms.other_clouds)?)?;
-    let problems = CatalogStore::at(&selected.store)?;
     let in_use = editions_in_use(&*database.remote).await?;
-    let here = problems.selection()?.all();
+    let here = kept.selection()?.all();
     let needed = [offered(running, &here), in_use.clone()].concat();
-    let editions = problems.selection()?.keeping(&needed);
+    let editions = kept.selection()?.keeping(&needed).without_places();
     let packed = digests(&editions.all());
-    if !in_use.iter().all(|digest| packed.contains(digest)) {
-        say(
-            "Events that are not over use an earlier edition of the problems, which only the machine has that deployed it. Deployed from here, their diagrams and controls go missing. Deploy from that machine, or end those events first.",
-        );
-        if !agreed(options, "Go on without them? [y/N] ")? {
-            say("The service was not changed.");
-            return Ok(());
-        }
+    if !keeps_events(&*database.remote, &packed, options).await? {
+        say("The service was not changed.");
+        return Ok(());
     }
     terms.open_practice(&*database.remote).await?;
     if let Some(command) = made {
@@ -460,7 +520,8 @@ pub async fn deploy(
         Some(ready) => ready,
         None => self::executable(options)?,
     };
-    let package = package(&executable, &problems, &editions)?;
+    fit(executable.len(), &kept, &editions.all())?;
+    let package = package(&executable, &kept, &editions)?;
     let name = format!("{}.zip", &sha256_hex(&package)[..16]);
 
     let [key_name, token_name] = secret_names(service);
@@ -533,6 +594,7 @@ pub async fn deploy(
     let parameters = parameters.map(|(name, value)| (name.to_owned(), value));
     let made = own.host(&stack, TEMPLATE, parameters.collect()).await?;
     own.clean(&bucket, &[&name, TEMPLATES]).await?;
+    write_down(&*database.remote, &offer).await?;
     // Events were created all the while, and another machine may have deployed what they got.
     let used = editions_in_use(&*database.remote).await?;
     let lost = |digest: &String| !packed.contains(digest) && !in_use.contains(digest);
@@ -562,25 +624,14 @@ pub async fn deploy(
             "Both addresses stay closed: the last twelve hours cost more than {dollars} US dollars by the service's own estimate. Deploy again with a larger --dollars, or later."
         );
     }
-    let mut known = organizations(&*database.remote).await?.into_iter();
-    if known.any(|(name, _)| name != PRACTICE) {
-        return Ok(());
-    }
-    let named = terms.protection.identity_required;
-    match KeyDisplay::open(again(options, None, first)) {
-        Ok(display) if !named => {
-            add_organization(&database, first, None, None, display).await?;
-        }
-        _ => say(format_args!(
-            "Add an organization with: tenkacloud cloud create --to aws --name {service} --organization <name>{}",
-            if named {
-                " --issuer <https address> --client-id <id>"
-            } else {
-                ""
-            }
-        )),
-    }
-    Ok(())
+    super::finish(
+        &database,
+        options,
+        first,
+        addresses[0],
+        terms.protection.identity_required,
+    )
+    .await
 }
 
 /// Empties the bucket of the stack, if it has one. AWS deletes no other.
@@ -768,6 +819,9 @@ mod tests {
             Err(error) => error.to_string(),
             Ok(known) => known.to_owned(),
         };
+        let mut truncated = executable(62, 1);
+        truncated[32..40].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert!(architecture(&truncated).is_err());
         assert!(refused(&executable(62, 3)).contains("C library"));
         assert!(refused(&executable(8, 1)).contains("for Linux"));
         assert!(refused(b"\xcf\xfa\xed\xfe").contains("for Linux"));

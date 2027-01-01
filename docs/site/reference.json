@@ -52,7 +52,7 @@
       "name": "requiredRuntimes",
       "type": "ProviderEngine[]",
       "required": true,
-      "constraint": "Each entry is { provider, engine }; provider ∈ { aws, gcp, azure, sakura }."
+      "constraint": "Each entry is { provider, engine }; provider ∈ { aws, gcp, azure, sakura, docker }."
     },
     {
       "name": "dependencies",
@@ -67,6 +67,36 @@
       "type": "string",
       "required": true,
       "description": "The problem's ID. It stays the same in every version."
+    },
+    {
+      "name": "title",
+      "type": "string",
+      "required": false,
+      "description": "The name participants see for an SDK problem."
+    },
+    {
+      "name": "instructions",
+      "type": "string",
+      "required": true,
+      "description": "Required. Explain the goal, first step and what to submit."
+    },
+    {
+      "name": "shortDescription",
+      "type": "string",
+      "required": false,
+      "description": "A summary for the problem list."
+    },
+    {
+      "name": "difficulty",
+      "type": "number",
+      "required": false,
+      "description": "The difficulty level shown to participants."
+    },
+    {
+      "name": "estimatedDuration",
+      "type": "string",
+      "required": false,
+      "description": "How long a participant should allow."
     },
     {
       "name": "runtime",
@@ -113,6 +143,14 @@
   ],
   "cliCommands": [
     {
+      "name": "add",
+      "usage": "tenkacloud pack add <HTTPS URL> --ref <full commit> [--allow-code]"
+    },
+    {
+      "name": "add",
+      "usage": "tenkacloud pack add <directory> [--allow-code]"
+    },
+    {
       "name": "deploy",
       "usage": "tenkacloud pack deploy <problem directory>... [--team <name>] [--region <region>] [--external-id <id>]"
     },
@@ -127,6 +165,18 @@
     {
       "name": "init",
       "usage": "tenkacloud pack init <new directory> [--runtime <provider/engine>]"
+    },
+    {
+      "name": "list",
+      "usage": "tenkacloud pack list"
+    },
+    {
+      "name": "remove",
+      "usage": "tenkacloud pack remove <directory or URL>"
+    },
+    {
+      "name": "schema",
+      "usage": "tenkacloud pack schema"
     },
     {
       "name": "test",
@@ -179,8 +229,32 @@
       "explanation": "problemsRoot escapes the pack root (absolute path or '..' traversal)."
     },
     {
+      "code": "PACK_PROBLEM_CATEGORY_INVALID",
+      "explanation": "Move the problem directory into challenges/ or battles/ under problemsRoot."
+    },
+    {
+      "code": "PROBLEM_ID_MISMATCH",
+      "explanation": "Make id and its directory name identical."
+    },
+    {
+      "code": "PROBLEM_ID_TAKEN",
+      "explanation": "Give each problem a unique ID across all selected sources."
+    },
+    {
+      "code": "PROBLEM_INSTRUCTIONS_MISSING",
+      "explanation": "Write non-empty instructions for participants."
+    },
+    {
       "code": "PROBLEM_METADATA_INVALID",
       "explanation": "A problem's metadata.json is not a valid object or a required field is missing / malformed."
+    },
+    {
+      "code": "PROBLEM_NOT_OFFERED",
+      "explanation": "Correct the indicated runtime, scoring or problem files before hosting."
+    },
+    {
+      "code": "PROBLEM_README_MISSING",
+      "explanation": "Add README.md and README.ja.md to each problem outside a pack."
     },
     {
       "code": "RUNTIME_MISMATCH",

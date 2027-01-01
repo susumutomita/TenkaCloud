@@ -502,6 +502,18 @@ fn AcceptedNotice() -> impl IntoView {
     }
 }
 
+fn event_action(watched: Watched) -> Action {
+    watched.event.with(|event| {
+        let counts = event.counts();
+        primary(Step::Event {
+            phase: watched.phase.get(),
+            teardown: event.teardown_status,
+            scheduled: event.starts_at.is_some(),
+            failed: counts.failed > 0 && counts.moving == 0,
+        })
+    })
+}
+
 #[component]
 fn NextAction() -> impl IntoView {
     let t = use_t();
@@ -515,17 +527,9 @@ fn NextAction() -> impl IntoView {
             .json(json!({"startNow":true}));
         watched.make("start", call, plainly, || ());
     };
-    let choice = move || {
-        watched.event.with(|event| {
-            let counts = event.counts();
-            primary(Step::Event {
-                phase: watched.phase.get(),
-                scheduled: event.starts_at.is_some(),
-                failed: counts.failed > 0 && counts.moving == 0,
-            })
-        })
-    };
-    let action = move || match choice() {
+    let choice = move || event_action(watched);
+    let action = move || {
+        match choice() {
         Action::Start => view! {
             <Button kind=Kind::Primary off=watched.off() busy=watched.is_busy("start") press=start>
                 {t.at("event_create.start_event")}
@@ -557,13 +561,14 @@ fn NextAction() -> impl IntoView {
             </Button>
         }
         .into_any(),
-        Action::Clean => view! {
+        Action::Clean | Action::RetryCleanup => view! {
             <Button kind=Kind::Primary off=watched.off() press=move |()| removing.set(true)>
-                {t.at("event_create.clean_up")}
+                {t.at(if choice()==Action::RetryCleanup {"next_step.retry_cleanup"}else{"event_create.clean_up"})}
             </Button>
         }
         .into_any(),
         _ => ().into_any(),
+    }
     };
     view! {
         {action}

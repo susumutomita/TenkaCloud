@@ -13,7 +13,7 @@ use tenkacloud_core::db::SqlDatabase;
 use tenkacloud_core::error::{Fault, Result};
 use tenkacloud_core::fail;
 use tenkacloud_host::http::transport::{Server, bind, handler, json_reply};
-use tenkacloud_host::local::{manage, reset_organizer_key, stop, while_stopped};
+use tenkacloud_host::local::{manage, reset_organizer_key, running, stop, while_stopped};
 use tenkacloud_sqlite::LocalDatabase;
 
 fn io(error: std::io::Error) -> Fault {
@@ -88,7 +88,13 @@ fn another_terminal_rotates_the_key_and_stops_the_host() {
                 early.contains("Could not confirm organizer-key rotation"),
                 "{early}"
             );
+            let waiting = running(&data).await?.map(|other| other.organizer);
+            assert_eq!(waiting, Some(None));
             lifecycle.ready(&f.host);
+            // A second start learns where the host is, and changes no key.
+            let other = running(&data).await?.and_then(|other| other.organizer);
+            assert_eq!(other.as_ref(), Some(&f.host.admin_origin));
+            assert_eq!(login_status(&f.host.admin_origin, &first_key).await?, 200);
             let key = reset_organizer_key(&data).await?;
             assert_ne!(key, first_key);
             assert_eq!(login_status(&f.host.admin_origin, &first_key).await?, 401);
@@ -96,7 +102,7 @@ fn another_terminal_rotates_the_key_and_stops_the_host() {
             f.sign_in(&event.teams[0].key).await?;
 
             let second = refusal(manage(&data, async |_| Ok(())).await);
-            assert!(second.contains("another process may own it"), "{second}");
+            assert!(second.contains("run tenkacloud down"), "{second}");
             let clearing = refusal(while_stopped(&data, async |_| Ok(())).await);
             assert!(clearing.contains("The local host is running"), "{clearing}");
             assert!(!lifecycle.stop().requested());
@@ -125,6 +131,7 @@ fn another_terminal_rotates_the_key_and_stops_the_host() {
                 .await?
                 .contains("No managed local host is running")
         );
+        assert!(running(&data).await?.is_none());
         let recovered = reset_organizer_key(&data).await?;
         f.restart().await?;
         assert_eq!(login_status(&f.host.admin_origin, &recovered).await?, 200);
@@ -218,6 +225,7 @@ fn down_never_trusts_a_different_controller_or_signals_its_process() {
         });
         session_file(data.path(), &session)?;
         assert!(refusal(stop(data.path()).await).contains("no PID was signalled"));
+        assert!(running(data.path()).await?.is_none());
         let kept = std::fs::read_to_string(data.path().join("local-session.json")).map_err(io)?;
         assert_eq!(kept, session.to_string());
         assert!(data.path().join("retained-data").exists());

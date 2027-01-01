@@ -8,6 +8,27 @@ use url::Url;
 use crate::acquire::{AcquisitionError, Imported};
 use crate::source::{Revision, Source};
 
+impl AcquisitionError {
+    /// Safe terminal detail for a single failed import, even when other sources remain usable.
+    pub fn for_terminal(self) -> String {
+        let advice = "Check catalog source configuration, access and validation.";
+        match self {
+            AcquisitionError::Active(message) => message,
+            AcquisitionError::Source { source, number, .. } => {
+                let identity = Value::Object(source_identity(&source));
+                format!("Source {number} (selected catalog): {identity}. {advice}")
+            }
+            AcquisitionError::Problems(mut groups) => {
+                for (_, findings) in &mut groups {
+                    crate::schema::for_display(findings);
+                }
+                AcquisitionError::Problems(groups).to_string()
+            }
+            AcquisitionError::Other(_) => advice.to_owned(),
+        }
+    }
+}
+
 /// Runs an acquisition and logs each accepted source, or fails with a message safe to print.
 pub fn import_catalog(
     acquire: impl FnOnce() -> std::result::Result<Vec<Imported>, AcquisitionError>,
@@ -15,15 +36,7 @@ pub fn import_catalog(
 ) -> Result<Vec<Imported>> {
     log("Catalog import started.");
     let imported = acquire().map_err(|error| {
-        let advice = "Check catalog source configuration, access and validation.";
-        let context = match error {
-            AcquisitionError::Active(message) => message,
-            AcquisitionError::Source { source, number, .. } => {
-                let identity = Value::Object(source_identity(&source));
-                format!("Source {number} (selected catalog): {identity}. {advice}")
-            }
-            AcquisitionError::Other(_) => advice.to_owned(),
-        };
+        let context = error.for_terminal();
         Fault::Internal(format!(
             "Catalog import failed; startup/build stopped. {context}"
         ))

@@ -83,10 +83,23 @@ fn KeyForm(organizations: bool) -> impl IntoView {
             }
         });
     };
-    let reset = if organizations {
-        "members.login_reset_body"
+    let (reset, commands) = if organizations {
+        let commands = view! {
+            <ul>
+                <li><code>"tenkacloud reset aws"</code> " (AWS)"</li>
+                <li><code>"tenkacloud reset cloudflare"</code> " (Cloudflare)"</li>
+                <li>
+                    <code>"tenkacloud cloud reset"</code>
+                    " ("
+                    {t.at("members.login_reset_elsewhere")}
+                    ")"
+                </li>
+            </ul>
+            <p>{t.at("members.login_reset_after")}</p>
+        };
+        ("members.login_reset_body", Some(commands))
     } else {
-        "local_host.login_reset_body"
+        ("local_host.login_reset_body", None)
     };
     view! {
         <form on:submit=submit novalidate>
@@ -135,11 +148,14 @@ fn KeyForm(organizations: bool) -> impl IntoView {
             </button>
             <div class="note">
                 <span class="ic">"i"</span>
-                <p id="organizer-key-reset">
-                    <b>{t.at("local_host.login_reset_lead")}</b>
-                    " "
-                    {t.at(reset)}
-                </p>
+                <div id="organizer-key-reset">
+                    <p>
+                        <b>{t.at("local_host.login_reset_lead")}</b>
+                        " "
+                        {t.at(reset)}
+                    </p>
+                    {commands}
+                </div>
             </div>
         </form>
     }
@@ -200,7 +216,14 @@ pub fn Login() -> impl IntoView {
                         <div class="kicker">{t.at("login.kicker")}</div>
                         <h2>{either("members.login_title", "local_host.login_title")}</h2>
                         <p class="subtitle">
-                            {either("members.login_subtitle", "local_host.login_subtitle")}
+                            {either(
+                                if config.keys {
+                                    "members.login_key_subtitle"
+                                } else {
+                                    "members.login_subtitle"
+                                },
+                                "local_host.login_subtitle",
+                            )}
                         </p>
                         {organizations
                             .then(|| {
@@ -243,11 +266,19 @@ mod tests {
             |_| {
                 let page = view! { <Login /> }.to_html();
                 assert!(page.contains("organizer-key") && page.contains("class=\"or\""));
+                assert!(
+                    page.contains("デプロイした人は「主催者キー」の欄"),
+                    "{page}"
+                );
+                assert!(page.contains("<code>tenkacloud reset aws</code>"), "{page}");
             },
         );
         screen_of(
             |config| (config.organizations, config.keys) = (true, false),
-            |_| assert!(!view! { <Login /> }.to_html().contains("organizer-key")),
+            |_| {
+                let page = view! { <Login /> }.to_html();
+                assert!(!page.contains("organizer-key") && !page.contains("主催者キー"));
+            },
         );
     }
 }

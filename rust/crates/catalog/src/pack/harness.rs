@@ -242,7 +242,7 @@ fn check(metadata: &Map<String, Value>) -> Vec<Finding> {
         Ok(targets) => {
             for target in targets {
                 let name = format!("{}/{}", target.provider, target.engine);
-                if name != "docker/compose" && !RUNTIMES.contains(&name.as_str()) {
+                if !RUNTIMES.contains(&name.as_str()) {
                     let message = format!("runtime '{name}' is not one that problems can use");
                     find("RUNTIME_MISMATCH", "runtime", message);
                 }

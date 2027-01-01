@@ -10,7 +10,7 @@ use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{
-    Button, ChallengeCard, Confirm, External, Kind, Loading, Menu, Notice, Tone,
+    Button, ChallengeCard, Confirm, Copy, External, Kind, Loading, Menu, Notice, Tone,
 };
 use tenkacloud_ui::router::use_router;
 
@@ -278,9 +278,10 @@ pub fn unavailable(
     active: Option<&str>,
 ) -> Vec<impl IntoView + use<>> {
     let t = use_t();
-    catalog
-        .left_out
-        .iter()
+    let mut entries: Vec<&LeftOut> = catalog.left_out.iter().collect();
+    entries.sort_by_key(|entry| !entry.registered());
+    entries
+        .into_iter()
         .filter(|o| active != Some(&o.problem_id))
         .filter_map(|entry| {
             let problem = entry.problem(t);
@@ -289,8 +290,17 @@ pub fn unavailable(
             }
             let challenge = crate::problems::challenge(t, &problem);
             let help = advice(entry);
+            // Only its author can change it.
+            let repair = entry.registered().then(|| {
+                let why = format!("{}: {}", entry.problem_id, entry.reason);
+                let prompt = format!("{}\n\n{why}", t.text("problems.repair_prompt"));
+                view! {
+                    <p style="overflow-wrap:anywhere">{entry.reason.clone()}</p>
+                    <Copy text=prompt label=t.at("problems.repair") />
+                }
+            });
             Some(view! {
-                <ChallengeCard challenge=challenge selected=search.themes>{help}</ChallengeCard>
+                <ChallengeCard challenge=challenge selected=search.themes>{help}{repair}</ChallengeCard>
             })
         })
         .collect()
@@ -593,7 +603,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             });
             view!{<article class="card stack play-hero"><h2>{t.at(result_title)}</h2><strong>{score}</strong>
                 {if result.active {view!{<p>{t.at("solo.cleaning")}</p>}.into_any()}
-                    else{view!{<div class="stack s"><p>{t.at("solo.cleaned")}</p>{next}{again}</div>}.into_any()}}
+                    else{view!{<div class="stack s"><p>{t.at("solo.cleaned")}</p><div class="row">{next}{again}{result.solved.then(||view!{<tenkacloud_ui::author::CreateLink />})}</div></div>}.into_any()}}
             </article>}.into_any()
         } else {
             featured.clone().map(|p| card(p, true)).into_any()
@@ -617,7 +627,11 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
         } else if failed.is_some() {
             "solo.start_failed"
         } else if attempts.is_empty() {
-            "solo.first"
+            if featured.as_ref().is_some_and(|hero| hero.registered) {
+                "solo.own"
+            } else {
+                "solo.first"
+            }
         } else {
             "solo.next"
         };
@@ -630,7 +644,9 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
     };
     view! { <section class="stack play-list">
         <div hidden=move ||detail.with_value(Option::is_some)||pending.get().is_some() class="play-search"><h1>{t.at("solo.pick")}</h1>
+        <p>{t.at("solo.free")}</p>
         <PlayFilters search=search /></div>
+        <crate::problems::RegistrationErrors/>
         {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
         {move || if pending.get().is_some() {
             view!{<article class="card stack play-hero"><h2>{t.at("solo.preparing")}</h2><Loading /><p>{move ||t.text(if slow.get() {"solo.long"}else{"solo.automatic"})}</p>
@@ -667,6 +683,21 @@ mod tests {
                 "{html}"
             );
             assert!(!html.contains("docs/local-host"), "{html}");
+            assert!(!html.contains(">missing<") && !html.contains("修正の依頼文"));
+            // The author of a challenge sees it first, with what to change.
+            let mut own = problem("own", json!({ "registered": true }));
+            own["runtime"] = json!("cloudformation");
+            known.left_out.push(
+                serde_json::from_value(json!({
+                    "problemId":"own","details":own,"lacks":"amazon",
+                    "reason":"the Simulator cannot create Custom::Files"
+                }))
+                .unwrap(),
+            );
+            let html = unavailable(&known, play_search(), None).to_html();
+            assert!(html.find("Problem own").unwrap() < html.find("Problem needs-cloud").unwrap());
+            assert!(html.contains("cannot create Custom::Files"), "{html}");
+            assert_eq!(html.matches("修正の依頼文").count(), 1);
         });
     }
 
@@ -716,6 +747,40 @@ mod tests {
                 !unavailable(&known, search, None)
                     .to_html()
                     .contains("<article")
+            );
+        });
+    }
+
+    #[test]
+    fn registered_challenges_use_the_same_cards_and_keep_the_active_one_first() {
+        screen(|shown| {
+            let offers = Offers::provide(shown.console);
+            let mut known = catalog(vec![
+                problem("hello-world", json!({})),
+                problem("mine", json!({"registered":true})),
+            ]);
+            known
+                .registration_errors
+                .push("metadata.json: missing title".into());
+            offers.catalog.set(Some(known.clone()));
+            let page = view! {<Play/>}.to_html();
+            assert_eq!(page.matches("<article").count(), 2);
+            assert!(page.find("Problem mine").unwrap() < page.find("Problem hello-world").unwrap());
+            assert!(page.contains("<h2>自分の問題</h2>"), "{page}");
+            assert!(!page.contains("はじめてなら"));
+            assert!(page.contains("metadata.json: missing title"));
+            let search = play_search();
+            assert_eq!(
+                known.play_list(
+                    shown.t,
+                    search,
+                    Some("hello-world"),
+                    None,
+                    |_| true,
+                    |_| false
+                )[0]
+                .id,
+                "hello-world"
             );
         });
     }

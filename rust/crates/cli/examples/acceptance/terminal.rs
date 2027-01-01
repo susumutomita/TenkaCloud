@@ -2,7 +2,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -35,6 +35,7 @@ pub fn become_command(mut command: impl Iterator<Item = OsString>) -> Result<()>
 /// The tested executable at work in a terminal.
 pub struct Terminal {
     process: Child,
+    input: File,
     shown: Arc<Mutex<String>>,
 }
 
@@ -59,6 +60,7 @@ impl Terminal {
             .stderr(stdio()?)
             .spawn()
             .map_err(io)?;
+        let input = File::from(master.try_clone().map_err(io)?);
         let shown = Arc::<Mutex<String>>::default();
         let seen = Arc::clone(&shown);
         std::thread::spawn(move || {
@@ -71,7 +73,61 @@ impl Terminal {
                 }
             }
         });
-        Ok(Self { process, shown })
+        Ok(Self {
+            process,
+            input,
+            shown,
+        })
+    }
+
+    pub async fn cancel_selection(&mut self) -> Result<()> {
+        self.wait_for("Organization number").await?;
+        let choices = self.shown();
+        if !choices.contains("acme") || !choices.contains("company") {
+            fail!("The operator cannot choose between existing organizations.");
+        }
+        self.input.write_all(b"\n").map_err(io)?;
+        self.wait_for("Nothing was changed.").await?;
+        if self.shown().contains("Organizer key (shown once)") {
+            fail!("Cancelling the selection issued a key.");
+        }
+        Ok(())
+    }
+
+    /// Never include the transcript in a failure: it can hold a one-time key.
+    pub async fn confirm_reset(&mut self, yes: bool) -> Result<()> {
+        let prompt = "sign out all organizers?";
+        let began = Instant::now();
+        loop {
+            if self.shown().contains(prompt) {
+                break;
+            }
+            if self.process.try_wait().map_err(io)?.is_some() || began.elapsed() > PATIENCE {
+                fail!("The reset did not ask for confirmation.");
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        self.input
+            .write_all(if yes { b"y\n" } else { b"n\n" })
+            .map_err(io)?;
+        loop {
+            if let Some(status) = self.process.try_wait().map_err(io)? {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let shown = self.shown();
+                if !status.success()
+                    || shown.matches(prompt).count() != 1
+                    || shown.contains("Organizer key (shown once)") != yes
+                    || shown.contains("Nothing was changed.") == yes
+                {
+                    fail!("The reset did not respect the operator's choice.");
+                }
+                return Ok(());
+            }
+            if began.elapsed() > PATIENCE {
+                fail!("The reset did not finish.");
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
     }
 
     pub fn id(&self) -> u32 {
@@ -94,7 +150,7 @@ impl Terminal {
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
             if !self.shown().contains(text) && (ended || began.elapsed() > PATIENCE) {
-                fail!("{text:?} was not shown:\n{}", self.shown());
+                fail!("{text:?} was not shown in the private terminal.");
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
