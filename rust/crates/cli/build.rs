@@ -86,18 +86,31 @@ fn embed(assets: &Path, output: &mut Output) -> Built<Option<(PathBuf, PathBuf)>
 }
 
 /// The release of the Simulator, as `Option<Simulator>`.
-fn simulator() -> Built<String> {
+fn simulator(rust: bool) -> Built<String> {
     let Some(directory) = directory("TENKACLOUD_SIMULATOR")? else {
         return Ok("None".into());
     };
-    let (release, packed) = (
+    let (release, mut packed) = (
         directory.join("release.json"),
         directory.join("simulator.gz"),
     );
     println!("cargo:rerun-if-changed={}", release.display());
     let release: serde_json::Value = serde_json::from_slice(&fs::read(release)?)?;
     let named = |name: &str| release[name].as_str().ok_or("The release has no name.");
-    let (version, sha256) = (named("version")?, named("sha256")?);
+    let version = named("version")?;
+    let sha256 = if rust {
+        if release["rustSha256"].is_null() {
+            return Ok("None".into());
+        }
+        packed = directory.join("rust/simulator.gz");
+        named("rustSha256")?
+    } else {
+        named("sha256")?
+    };
+    if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid Simulator checksum".into());
+    }
+    println!("cargo:rerun-if-changed={}", packed.display());
     Ok(format!(
         "Some(Simulator {{ version: {version:?}, sha256: {sha256:?}, packed: include_bytes!({packed:?}) }})"
     ))
@@ -128,7 +141,12 @@ fn main() -> Built<()> {
     writeln!(
         source,
         "static SIMULATOR: Option<Simulator> = {};",
-        simulator()?
+        simulator(false)?
+    )?;
+    writeln!(
+        source,
+        "static RUST_SIMULATOR: Option<Simulator> = {};",
+        simulator(true)?
     )?;
     fs::write(output.directory.join("embedded.rs"), source)?;
     Ok(())

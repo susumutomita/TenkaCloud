@@ -27,6 +27,10 @@ Docker with Compose is needed only for Docker problems, and QEMU only for [probl
 
 When only this computer takes part, AWS problems run on [TenkaCloudSimulator](https://github.com/susumutomita/TenkaCloudSimulator). The executable carries one release of it, so there is nothing to install or download. It never reaches AWS. With `--lan`, a VPN, a proxy or a public address there is no Simulator. `--no-simulator` leaves it out.
 
+When a release carries both Simulators, the startup list shows the choice for new events. The organizer's event page shows the saved choice. A problem runs on Rust only if its ID and the SHA-256 of its entire directory match the [verified list](../rust/crates/cli/verified-simulators.json). Other AWS problems and applications use Go. A release with Go alone keeps using Go.
+
+Go keeps its state in `simulator/practice.db` and Rust in `simulator-rust/practice.db`. Keep both when updating. A saved event keeps its original Simulator even if the list changes. If that Simulator fails, restore it and restart the host. The host does not retry on the other one. Use `tenkacloud clear --plan` to review both databases before clearing local history. An explicit `--simulator-binary` selects one executable for the host. If saved events still need the bundled Rust Simulator, startup stops before launching the executable. Omit the override to resume those events or use a separate `--data` directory.
+
 A problem can be chosen when TenkaCloudSimulator creates every resource of its template and gives participants every service that they need, such as Hello World. The organizer's **Problems** page lists the others with what is missing.
 
 To use it, open **Cloud connections**, choose **Add connection** and **Add**, and then **Check**. This connects the simulated account `000000000000` with the role `TenkaCloud-SimulatorDeploy-Role`. TenkaCloud creates this role with only the rights that these problems need.

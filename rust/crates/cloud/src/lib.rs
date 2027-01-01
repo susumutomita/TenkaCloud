@@ -7,6 +7,8 @@
 
 mod aws;
 mod bootstrap;
+mod bundled;
+pub use bundled::Backend;
 mod clouds;
 mod connection;
 mod console;

@@ -82,6 +82,10 @@ struct Host {
 impl Host {
     /// With other problems than the executable's own if `catalog` names some.
     async fn start(setup: &Setup, catalog: Option<&Path>) -> Result<Self> {
+        Self::launch(setup, Some(catalog.unwrap_or(Path::new(SAMPLES)))).await
+    }
+
+    async fn launch(setup: &Setup, catalog: Option<&Path>) -> Result<Self> {
         let mut arguments: Vec<&OsStr> = vec!["start".as_ref(), "--no-browser".as_ref()];
         if !setup.simulator {
             arguments.push("--no-simulator".as_ref());
@@ -90,8 +94,9 @@ impl Host {
         if own.exists() {
             arguments.extend(["--application".as_ref(), own.as_os_str()]);
         }
-        let catalog = catalog.unwrap_or(Path::new(SAMPLES));
-        arguments.extend(["--catalog".as_ref(), catalog.as_os_str()]);
+        if let Some(catalog) = catalog {
+            arguments.extend(["--catalog".as_ref(), catalog.as_os_str()]);
+        }
         let began = Instant::now();
         let mut terminal = Terminal::open(setup, &arguments, &[])?;
         terminal.wait_for("State: ").await?;
@@ -294,7 +299,18 @@ pub async fn compete(setup: &Setup) -> Result<()> {
         }
         // The registered account must still work without registering it again.
         hello(&host.site).await?.tear_down(&host.site).await?;
+        let dual = host
+            .terminal
+            .shown()
+            .contains("This executable includes the Rust Simulator.");
         host.stop(setup)?;
+        let pin: Value = serde_json::from_str(include_str!("../../../../../simulator.json"))?;
+        if dual || pin.get("rust_sha256").is_some() {
+            let bundled = Host::launch(setup, None).await?;
+            let result = super::event::verified(&bundled.site).await;
+            bundled.stop(setup)?;
+            result?;
+        }
     }
     Ok(())
 }

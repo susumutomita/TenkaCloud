@@ -27,6 +27,10 @@ Docker と Compose は Docker の問題にだけ、QEMU は[サーバーを使�
 
 この PC だけで参加するときは、AWS の問題を [TenkaCloudSimulator](https://github.com/susumutomita/TenkaCloudSimulator) で動かします。正式版の 1 つが実行ファイルに入っているので、追加のインストールやダウンロードは要りません。AWS にはつながりません。`--lan`、VPN、プロキシ、公開アドレスを使うときは、Simulator は動きません。使わないときは `--no-simulator` を付けます。
 
+両方の Simulator を同梱した版では、起動時に新しい大会で使う版を表示します。主催者は大会画面で保存済みの版を確認できます。問題 ID とディレクトリ全体の SHA-256 が[検証済み一覧](../rust/crates/cli/verified-simulators.json)に一致する問題は Rust 版で動きます。ほかの AWS の問題とアプリは Go 版で動きます。Go 版だけを同梱した版は従来どおり Go 版を使います。
+
+Go 版の状態は `simulator/practice.db`、Rust 版の状態は `simulator-rust/practice.db` に保存します。更新時には両方を残してください。一覧が変わっても既存の大会は保存した版を使い続けます。起動に失敗したらその版を復旧して再起動してください。別の版に自動で切り替わることはありません。履歴を消す前に `tenkacloud clear --plan` で両方の削除対象を確認できます。`--simulator-binary` を指定するとホスト全体で指定の実行ファイルを使います。保存済みの大会に同梱の Rust 版が必要な場合は、指定の実行ファイルを起動する前に停止します。大会を再開するには指定を外してください。別の実行ファイルを試す場合は `--data` で別のディレクトリを指定してください。
+
 選べるのは、テンプレートのリソースをすべて TenkaCloudSimulator が作れて、参加者が使うサービスもすべてそこにある問題です（Hello World など）。ほかの問題は、足りないものと一緒に、主催者の **Problems** ページに出ます。
 
 使うには、**クラウド連携**で**連携を追加**、**追加**の順に選び、**接続を確認**を押します。模擬アカウント `000000000000` に、ロール `TenkaCloud-SimulatorDeploy-Role` でつながります。TenkaCloud は、これらの問題に必要な権限だけを付けて、このロールを作ります。

@@ -18,6 +18,7 @@ pub mod options;
 mod output;
 pub mod pack;
 pub mod platform;
+mod routing;
 pub mod server;
 pub mod simulator;
 pub mod terraform;
