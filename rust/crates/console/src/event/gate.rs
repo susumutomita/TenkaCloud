@@ -251,16 +251,15 @@ fn Editor(saved: Option<Gate>, done: RwSignal<bool>) -> impl IntoView {
     let offers = use_offers();
     let is_saved = saved.is_some();
     let draft = RwSignal::new(Draft::of(saved.as_ref()));
-    let problems = watched.of(|event: &Event| {
+    let problems = watched.of(move |event: &Event| {
         let ids = event
             .problems
             .iter()
-            .map(|problem| problem.problem_id.clone());
+            .map(|problem| (problem.problem_id.clone(), offers.event_name(t, problem)));
         ids.collect::<Vec<_>>()
     });
     let teams = watched.of(|event| event.teams.clone());
-    let named = move |id: String| {
-        let name = offers.name(t, &id);
+    let named = move |(id, name): (String, String)| {
         if name == id {
             (id.clone(), id)
         } else {
@@ -270,7 +269,7 @@ fn Editor(saved: Option<Gate>, done: RwSignal<bool>) -> impl IntoView {
     let gates = Signal::derive(move || problems.get().into_iter().map(named).collect());
     let targets = Signal::derive(move || {
         let gate = draft.with(|draft| draft.gate.clone());
-        let others = problems.get().into_iter().filter(|id| *id != gate);
+        let others = problems.get().into_iter().filter(|(id, _)| *id != gate);
         let option = |id| {
             let (id, name) = named(id);
             (id, name, String::new())

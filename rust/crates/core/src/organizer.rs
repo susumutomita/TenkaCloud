@@ -717,7 +717,15 @@ fn insert_aws(view: &mut Map<String, Value>, team: &Team) {
 fn problem_entries(event: &HostedEvent) -> Value {
     let entries = event.problems.iter().map(|problem| {
         let mut entry =
-            crate::object!({ "problemId": problem.problem_id, "defaultRegion": "local" });
+            crate::object!({ "problemId": problem.problem_id, "name": problem.name, "defaultRegion": "local" });
+        // Only the two saved display names belong in the organizer response.
+        let english = problem.public_catalog.as_ref()
+            .and_then(|catalog| catalog.pointer("/i18n/en/name"))
+            .or_else(|| problem.definition.member("english").ok()?.get("name"))
+            .and_then(Value::as_str);
+        if let Some(name) = english {
+            entry.insert("englishName".into(), name.into());
+        }
         if let Ok(value) = problem.definition.member("bundledSimulator")
             && matches!(value.as_str(), Some("Rust" | "Go"))
         {

@@ -433,6 +433,14 @@ impl Offers {
         });
     }
 
+    /// Hosts predating saved names in the event response only send the identifier.
+    pub fn event_name(self, t: T, target: &crate::model::Target) -> String {
+        match &target.name {
+            Some(name) => either(t, name, target.english_name.as_ref()).to_owned(),
+            None => self.name(t, &target.problem_id),
+        }
+    }
+
     /// The name of a problem, or its identifier when it is not offered any more.
     pub fn name(self, t: T, id: &str) -> String {
         self.catalog.with(|catalog| {

@@ -728,7 +728,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful operation; response fields depend on runtime and event state.",
+            "description": "Event state and jobs. Each problem includes the saved name and an optional englishName from the event snapshot.",
             "content": {
               "application/json": {
                 "schema": {

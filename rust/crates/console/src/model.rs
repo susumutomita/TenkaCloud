@@ -210,6 +210,8 @@ pub struct Observation {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Target {
+    pub name: Option<String>,
+    pub english_name: Option<String>,
     pub bundled_simulator: Option<String>,
     pub problem_id: String,
     pub default_region: Option<String>,
