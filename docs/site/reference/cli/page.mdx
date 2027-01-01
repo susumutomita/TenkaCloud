@@ -86,8 +86,8 @@ This creates the CloudFormation stack `tc-<directory>-demo-team`, without an eve
 | Member | Content |
 | --- | --- |
 | `name` | The name of the test |
-| `metadata` | The `metadata.json` to test |
-| `runtime` | The `runtime` of a problem in several clouds |
+| `metadata` | Optional. Other metadata to test than the `metadata.json` of the problem |
+| `runtime` | Optional. Another `runtime` than that of the metadata |
 | `outputs` | The outputs of the deployment, by name |
 | `deployment` | `failed` if the deployment should count as failed |
 | `probeResults` | For each URL the `status`, or `"reachable": false` |
@@ -101,7 +101,7 @@ Points that depend on what a participant does, as with `phased-polling`, are che
 
 <ManifestFieldTable />
 
-No other field is allowed, and Docker is not a provider here.
+No other field is allowed.
 
 ```json
 {
@@ -123,17 +123,20 @@ Match `id` to the directory name. Include `instructions` that tell participants 
 
 <MetadataFieldTable />
 
+`tenkacloud pack schema` prints all fields. `pack validate` names every field that does not exist, for example `hint` where `hints` was meant.
+
 ```json
 {
   "id": "my-problem",
-  "title": "Find the flag",
+  "name": "Find the flag",
+  "category": "Challenge",
   "instructions": "Open the stack outputs and submit the value of Flag.",
   "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
   "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
 }
 ```
 
-The pairs of `provider` and `engine` are `aws` and `cloudformation`, `gcp` and `infra-manager`, `azure` and `bicep`, `sakura` and `apprun`.
+The pairs of `provider` and `engine` are `aws` and `cloudformation`, `gcp` and `infra-manager`, `azure` and `bicep`, `sakura` and `apprun`, `docker` and `compose`.
 
 A problem in several places has a `runtime` of the form `{ "kind": "composite", "targets": [ … ] }` with at least two targets. Each target has an `id`, and each AWS target a template of its own.
 

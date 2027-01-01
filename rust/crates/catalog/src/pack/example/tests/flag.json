@@ -1,25 +1,11 @@
 [
   {
-    "name": "awards the flag when the Flag output is present",
-    "metadata": {
-      "id": "first-secret",
-      "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
-      "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
-    },
-    "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
-    "deployment": "ready",
+    "name": "awards the points when the stack outputs the flag",
     "outputs": { "Flag": "TC{synthetic}" },
     "expected": { "valid": true, "score": "success" }
   },
   {
-    "name": "is not runnable when the Flag output is missing",
-    "metadata": {
-      "id": "first-secret",
-      "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
-      "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
-    },
-    "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
-    "deployment": "ready",
+    "name": "cannot be scored when the output is missing",
     "outputs": {},
     "expected": {
       "valid": true,

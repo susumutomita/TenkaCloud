@@ -215,6 +215,21 @@ fn a_test_passes_only_if_everything_is_as_expected() {
 }
 
 #[test]
+fn a_test_judges_the_problem_itself_unless_it_brings_metadata() {
+    let (root, own) = pack();
+    let passed = || -> Vec<bool> {
+        let tested = test_pack(root.path()).unwrap();
+        assert!(tested.iter().all(|test| test.problem_id == "my-problem"));
+        tested.iter().map(|test| test.passed).collect()
+    };
+    assert_eq!(passed(), [true, true]);
+    edit_json(own.join("metadata.json"), |metadata| {
+        metadata["scoring"]["flagOutputKey"] = json!("Other");
+    });
+    assert_eq!(passed(), [false, true]);
+}
+
+#[test]
 fn nothing_to_judge_is_no_success() {
     let (root, own) = pack();
     let tested = test_pack(root.path()).unwrap();
@@ -258,7 +273,7 @@ fn verify(pack: &Path) -> Result<String, Vec<String>> {
 fn finish(own: &Path) {
     edit_json(own.join("metadata.json"), |metadata| {
         metadata["id"] = json!("my-problem");
-        metadata["title"] = json!("The forgotten bucket");
+        metadata["name"] = json!("The forgotten bucket");
         metadata["description"] = json!("Read what the stack leaves behind.");
         metadata["scoring"]["hints"][0]["content"] = json!("Look at the outputs.");
     });
@@ -278,7 +293,7 @@ fn the_tutorial_ends_with_a_problem_of_ones_own() {
     edit_json(own.join("metadata.json"), |m| {
         m["id"] = json!("first-secret-copy")
     });
-    let places = ["id", "title", "description", "scoring.hints[0].content"];
+    let places = ["id", "name", "description", "scoring.hints[0].content"];
     let mut copied: Vec<String> = places.map(|path| format!("{metadata}:{path}")).to_vec();
     copied.push(format!("{OWN}/template.yaml"));
     assert_eq!(verify(root.path()), Err(copied));
@@ -292,8 +307,8 @@ fn the_tutorial_ends_with_a_problem_of_ones_own() {
         fs::write(own.join("metadata.json"), before).unwrap();
     };
     but(
-        &|metadata| metadata["title"] = json!(" "),
-        &format!("{metadata}:title"),
+        &|metadata| metadata["name"] = json!(" "),
+        &format!("{metadata}:name"),
     );
     but(
         &|metadata| metadata["category"] = json!("battles"),

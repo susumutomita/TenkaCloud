@@ -1,10 +1,14 @@
 {
   "id": "first-secret",
-  "title": "はじめての問題",
-  "category": "challenges",
+  "name": "はじめての問題",
+  "category": "Challenge",
+  "status": "ready",
   "difficulty": 1,
   "estimatedDuration": "5 分",
   "shortDescription": "前任者が Parameter Store に残した値を見つけよう。",
+  "tags": ["aws", "ssm"],
+  "learningGoals": ["Parameter Store に保存された値を、画面から見つけて読めるようになる"],
+  "exposedPorts": [{ "port": 443, "name": "AWS Console" }],
   "description": "SSM パラメータを 1 つ作り、その値を提出させる最小の問題。",
   "instructions": "## 何が起きたか\n\n前任者が、合言葉を AWS の Parameter Store に残して退職した。\n\n## 最初にすること\n\n「環境を開く」を押し、Systems Manager の Parameter Store で、一覧にある値を開く。\n\n## 提出するもの\n\n`TC{...}` の形の値を、そのまま提出欄に貼り付ける。",
   "cfnParameters": {
@@ -33,7 +37,8 @@
       "name": "First secret",
       "shortDescription": "Find a handover note in Parameter Store.",
       "description": "Find the value left by a teammate.",
-      "instructions": "Open the lab, then Systems Manager → Parameter Store. Open the parameter left by your teammate. Submit its entire TC{…} value."
+      "instructions": "Open the lab, then Systems Manager → Parameter Store. Open the parameter left by your teammate. Submit its entire TC{…} value.",
+      "hints": [{ "id": "hint-1", "content": "Open Systems Manager → Parameter Store." }]
     }
   }
 }

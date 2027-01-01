@@ -1,12 +1,14 @@
 //! Validation of the same files the host will import. Never render parser errors.
 use crate::local::copy_local_catalog;
 use crate::pack::MANIFEST_NAME;
-use crate::problems::{CATEGORIES, directory_name, problem_directories, read_raw_metadata};
+use crate::problems::{
+    CATEGORIES, directory_name, in_schema_words, problem_directories, read_raw_metadata,
+};
 use crate::source::{LocalSource, checked_problems_root};
 use crate::{
     Finding, Inspection, Revision, Snapshot, Source, inspect_pack, internal, published_digest,
 };
-use jsonschema::{Validator, error::ValidationErrorKind};
+use jsonschema::{ValidationError, Validator, error::ValidationErrorKind};
 use serde_json::Value;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -99,7 +101,7 @@ pub(crate) fn inspect_tree(
         let message = "Catalog contains no problems. Add challenges/<id>/metadata.json or battles/<id>/metadata.json.";
         report.find("PROBLEM_METADATA_INVALID", ".", "", message);
     }
-    let validator = (!sdk).then(metadata_validator).transpose()?;
+    let validator = metadata_validator()?;
     let mut candidates = HashSet::new();
     for problem in &problems {
         let relative = problem
@@ -133,23 +135,18 @@ pub(crate) fn inspect_tree(
             }
             continue;
         };
-        let metadata = Value::Object(metadata);
-        if let Some(validator) = &validator {
-            for error in validator.iter_errors(&metadata) {
-                let mut path = error.instance_path().to_string();
-                if let ValidationErrorKind::Required { property } = error.kind() {
-                    path.push('/');
-                    path.push_str(property.as_str().unwrap_or_default());
-                }
-                let rule = error.kind().keyword();
-                report.find(
-                    "PROBLEM_METADATA_INVALID",
-                    &file,
-                    path.trim_start_matches('/'),
-                    format!(
-                        "Invalid catalog metadata. Check the schema rule '{rule}' at this field."
-                    ),
-                );
+        // A pack may leave out what `catalog_metadata` fills in.
+        let metadata = match sdk {
+            true => Value::Object(in_schema_words(metadata)),
+            false => Value::Object(metadata),
+        };
+        for error in validator.iter_errors(&metadata) {
+            let root = error.instance_path().as_str().is_empty();
+            if sdk && root && matches!(error.kind(), ValidationErrorKind::Required { .. }) {
+                continue;
+            }
+            for (path, message) in misfits(&error) {
+                report.find("PROBLEM_METADATA_INVALID", &file, &path, message);
             }
         }
         if let Some(actual) = metadata["id"].as_str().filter(|actual| *actual != id) {
@@ -201,6 +198,56 @@ pub(crate) fn inspect_tree(
     Ok((report, root, problems))
 }
 
+/// Where metadata does not fit the schema, and what to do there. It quotes no value, and a name
+/// that the author made up only if it is plain.
+fn misfits(error: &ValidationError<'_>) -> Vec<(String, String)> {
+    let place = error.instance_path().as_str();
+    let below = |name: &str| format!("{place}/{name}").trim_start_matches('/').to_owned();
+    let rule = || {
+        let rule = error.kind().keyword();
+        let message =
+            format!("Invalid catalog metadata. Check the schema rule '{rule}' at this field.");
+        vec![(place.trim_start_matches('/').to_owned(), message)]
+    };
+    match error.kind() {
+        ValidationErrorKind::AdditionalProperties { unexpected } => {
+            let plain = |name: &&String| {
+                let known = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
+                name.len() <= 40 && name.bytes().all(known)
+            };
+            let message = "There is no such field. Check its name: tenkacloud pack schema";
+            let named: Vec<_> = unexpected
+                .iter()
+                .filter(plain)
+                .map(|name| (below(name), message.to_owned()))
+                .collect();
+            if named.is_empty() { rule() } else { named }
+        }
+        ValidationErrorKind::Required { property } => {
+            let name = property.as_str().unwrap_or_default();
+            vec![(below(name), "This field is missing.".to_owned())]
+        }
+        // Of several shapes, the one that the author meant: its type and its `kind` are right, and
+        // least is wrong.
+        ValidationErrorKind::OneOfNotValid { context } => {
+            let other = |error: &ValidationError<'_>| match error.kind() {
+                ValidationErrorKind::Type { .. } => error.instance_path().as_str() == place,
+                ValidationErrorKind::Constant { .. } => {
+                    error.instance_path().as_str() == format!("{place}/kind")
+                }
+                _ => false,
+            };
+            let distance =
+                |shape: &&Vec<ValidationError<'static>>| (shape.iter().any(other), shape.len());
+            match context.iter().min_by_key(distance) {
+                Some(shape) if !distance(&shape).0 => shape.iter().flat_map(misfits).collect(),
+                _ => rule(),
+            }
+        }
+        _ => rule(),
+    }
+}
+
 fn metadata_validator() -> Result<Validator> {
     jsonschema::options()
         .with_draft(jsonschema::Draft::Draft7)
@@ -208,4 +255,26 @@ fn metadata_validator() -> Result<Validator> {
         .should_validate_formats(true)
         .build(&serde_json::from_str(METADATA_SCHEMA)?)
         .map_err(|error| internal("The embedded metadata schema is invalid", error))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "a failed expectation is a failed test")]
+mod tests {
+    use super::*;
+    use crate::{RUNTIMES, create_pack};
+
+    /// Whoever follows the schema and whoever copies an example write the same.
+    #[test]
+    fn every_new_pack_is_an_example_of_the_schema() {
+        let validator = metadata_validator().unwrap();
+        for runtime in RUNTIMES {
+            let pack = tempfile::tempdir().unwrap();
+            create_pack(pack.path(), runtime).unwrap();
+            let problems = problem_directories(&pack.path().join("problems")).unwrap();
+            assert_eq!(problems.len(), 1);
+            let metadata = Value::Object(read_raw_metadata(&problems[0]).unwrap());
+            let wrong: Vec<_> = validator.iter_errors(&metadata).collect();
+            assert!(wrong.is_empty(), "{runtime}: {wrong:?}");
+        }
+    }
 }

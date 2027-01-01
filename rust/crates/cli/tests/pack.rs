@@ -96,7 +96,7 @@ fn an_author_tests_the_scoring_of_a_problem_of_their_own() {
     assert_eq!((code, printed.contains("Passed: 4. Failed: 0.")), (0, true));
     let (code, printed, _) = pack(home, &["verify-tutorial", "my-pack"]);
     assert_eq!(
-        (code, printed.contains("mine/metadata.json:title")),
+        (code, printed.contains("mine/metadata.json:name")),
         (1, true)
     );
 

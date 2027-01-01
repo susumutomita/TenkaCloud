@@ -680,7 +680,7 @@
             "wrongAnswerPenalty": {
               "type": "integer",
               "minimum": 0,
-              "description": "[Issue #817] 不正解 1 回ごとに score から減算する値 (= brute-force 対策)。 0 は減点無し (default)。 team score は 0 未満にならない (= clamp)。"
+              "description": "[Issue #817] 不正解 1 回ごとに score から減算する値 (= brute-force 対策)。 0 は減点無し (default)。 team score は 0 未満にもなる。"
             },
             "hints": {
               "$ref": "#/$defs/progressiveHints"
@@ -824,7 +824,7 @@
                   "wrongAnswerPenalty": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "[Issue #817] この flag の不正解 1 回ごとの減点 (= flag ごとに独立)。0 は減点無し (default)。team score は 0 未満にならない (= clamp)。"
+                    "description": "[Issue #817] この flag の不正解 1 回ごとの減点 (= flag ごとに独立)。0 は減点無し (default)。team score は 0 未満にもなる。"
                   },
                   "hints": {
                     "$ref": "#/$defs/progressiveHints"

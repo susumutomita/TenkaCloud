@@ -1,5 +1,6 @@
 //! The tests that an author writes for the scoring of a problem: `tests/*.json` beside its
-//! metadata. They name the outputs and answers of a deployment that never happens.
+//! metadata. They name the outputs and answers of a deployment that never happens, and judge the
+//! metadata of the problem itself, unless a test brings other metadata.
 
 use std::fs;
 use std::path::Path;
@@ -27,7 +28,7 @@ pub struct Tested {
     pub name: String,
     /// Whether everything is as its author expects.
     pub passed: bool,
-    /// Whether the metadata that the test names is valid.
+    /// Whether the metadata that the test judges is valid.
     pub valid: bool,
     /// `None` if the problem has no scoring that a deployment decides alone.
     pub score: Option<&'static str>,
@@ -94,9 +95,9 @@ impl Problem {
                 test => vec![test],
             };
             for test in tests {
-                let Some(case) = Case::read(test) else {
+                let Some(case) = Case::read(test, &self.metadata) else {
                     fail!(
-                        "{}: every test has a name, the metadata of a problem with an id, and what is expected.",
+                        "{}: every test has a name and what is expected. Metadata that it brings has an id.",
                         path.display()
                     );
                 };
@@ -113,13 +114,19 @@ fn text<'a>(value: Option<&'a Value>, key: &str) -> Option<&'a str> {
 }
 
 impl Case {
-    fn read(test: Value) -> Option<Self> {
-        let name = text(Some(&test), "name")?.to_owned();
-        let problem_id = text(test.get("metadata"), "id")?.to_owned();
-        test.get("expected")?.as_object()?;
-        let Value::Object(test) = test else {
+    fn read(test: Value, own: &Map<String, Value>) -> Option<Self> {
+        let Value::Object(mut test) = test else {
             return None;
         };
+        test.get("expected")?.as_object()?;
+        let metadata = test
+            .entry("metadata")
+            .or_insert_with(|| Value::Object(own.clone()));
+        let problem_id = text(Some(metadata), "id")?.to_owned();
+        let name = test.get("name")?.as_str()?.to_owned();
+        if name.is_empty() {
+            return None;
+        }
         Some(Self {
             name,
             problem_id,
@@ -213,7 +220,8 @@ impl Case {
     /// The names of the targets, if the problem runs in several places.
     fn targets(&self) -> Vec<String> {
         let mut metadata = Map::new();
-        if let Some(runtime) = self.test.get("runtime") {
+        let named = self.test.get("runtime");
+        if let Some(runtime) = named.or_else(|| self.test["metadata"].get("runtime")) {
             metadata.insert("runtime".to_owned(), runtime.clone());
         }
         let targets = runtime::targets(&metadata).unwrap_or_default();
