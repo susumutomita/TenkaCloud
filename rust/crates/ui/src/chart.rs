@@ -12,6 +12,7 @@ use leptos::prelude::*;
 use tenkacloud_core::js::parse_date;
 
 use crate::changes::Change;
+use crate::i18n::use_t;
 use crate::parts::classes;
 use crate::points::Points;
 use crate::time;
@@ -245,6 +246,7 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
         });
         pointed.set(found);
     };
+    let t = use_t();
     let tip = move || {
         let (name, moment, score) = pointed.get()?;
         let (x, y) = (scale.across(moment), scale.down(score.value()));
@@ -255,7 +257,7 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
             <span class="dot" style=format!("left:{x:.2}%;top:{y:.2}%")></span>
             <span class=side style=format!("left:{x:.2}%;top:{y:.2}%")>
                 <strong>{name}</strong>
-                {format!("{score} pt")}
+                {t.points(score)}
                 <small>{time::time_of_day(moment)}</small>
             </span>
         })
@@ -289,6 +291,13 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::{T, Texts};
+
+    static TEXTS: Texts = Texts {
+        ja: "{}",
+        en: "{}",
+        kept_as: "",
+    };
 
     fn line(name: &str, own: bool, changes: &[(i64, i32)]) -> Line {
         let mut total = 0;
@@ -341,7 +350,12 @@ mod tests {
 
     #[test]
     fn colors_a_few_lines_of_others() {
-        let page = |lines: Vec<Line>| view! { <Steps label="Scores" lines=lines /> }.to_html();
+        let page = |lines: Vec<Line>| {
+            Owner::new().with(|| {
+                T::provide(&TEXTS);
+                view! { <Steps label="Scores" lines=lines /> }.to_html()
+            })
+        };
         let team = |index: usize| line(&format!("team{index}"), false, &[(0, 10 * index as i32)]);
         let few = page((0..3).map(team).collect());
         assert!(few.contains("color3") && !few.contains("color4"));

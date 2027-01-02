@@ -23,6 +23,10 @@
       font-variant-numeric: tabular-nums;
       animation-delay: 0.15s;
     }
+    & .account {
+      gap: 4px 20px;
+      margin: 0;
+    }
     & .row {
       justify-content: center;
       margin-block-start: 8px;
@@ -133,10 +137,9 @@
       gap: 40px;
       & > .do {
         position: sticky;
-        inset-block-start: calc(var(--top) + 60px);
+        /* What is higher than the window goes up with the page until its end is seen. */
+        inset-block-start: min(calc(var(--top) + 60px), calc(100vh - var(--height, 0px) - 16px));
         align-self: start;
-        max-height: calc(100vh - var(--top) - 76px);
-        overflow-y: auto;
       }
       /* The paper falls in front of the line with the clock too. */
       & > .do:has(.celebration) {
@@ -188,6 +191,11 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
+  /* The problem that the cards below belong to. */
+  .of {
+    font-size: 20px;
+    line-height: 28px;
+  }
   /* A thumb needs more room than a pointer. */
   @media (max-width: 688px) {
     :is(.step, .won) button {
@@ -196,6 +204,12 @@
     .way-back > button {
       min-height: 40px;
     }
+  }
+
+  /* The bar at the top, and the edge of the window, are not in front of it. */
+  .shown,
+  #activity {
+    scroll-margin-block: calc(var(--top) + 60px) 24px;
   }
 
   /* Whoever hears the page is told how much was found, so its place is always there. */

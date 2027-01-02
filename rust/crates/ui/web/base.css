@@ -549,6 +549,8 @@
   }
   .foot {
     margin: -4px -20px -16px;
+    border-end-start-radius: 16px;
+    border-end-end-radius: 16px;
   }
 
   /* The menu of the member's team begins with who that is. */

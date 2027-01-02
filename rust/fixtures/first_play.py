@@ -134,13 +134,13 @@ def play(page, title, *, next_challenge=False):
     if title == "Hello World":
         text = page.locator("main").inner_text()
         order = ["すべての問題", "のこり", "はじめに", "最初の一手", "ゴール", "100 点",
-                 "環境を開く", "見つけた値を入れる", "この問題をやめる"]
+                 "AWS に入る", "見つけた値を入れる", "この問題をやめる"]
         positions = [text.index(label) for label in order]
         assert positions == sorted(positions)
         second = page.context.new_page()
         second.goto(participant)
         second.wait_for_url(problem)
-        second.get_by_role("heading", name="環境を開く", exact=True).wait_for()
+        second.get_by_role("heading", name="AWS に入る", exact=True).wait_for()
         second.close()
     if title == "見本のコンテナ":
         assert not page.locator("#problem-writeup").count()

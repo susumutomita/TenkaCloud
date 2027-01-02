@@ -317,6 +317,22 @@ impl Problem {
         }
     }
 
+    /// What it was worth, and what was lost of that on the way to the answer.
+    pub fn account(&self) -> Option<(Points, Lost)> {
+        let scoring = self.scoring.as_ref()?;
+        let parts = scoring.flags.iter();
+        let worth = (scoring.points).unwrap_or_else(|| parts.map(|flag| flag.points).sum());
+        let parts = scoring.flags.iter().flat_map(|flag| &flag.hints);
+        let opened = scoring
+            .hints
+            .iter()
+            .chain(parts)
+            .filter(|hint| hint.revealed);
+        let hints: Points = opened.map(|hint| hint.penalty).sum();
+        let wrong = worth + -hints + -self.score;
+        Some((worth, Lost { wrong, hints }))
+    }
+
     pub fn solved(&self) -> bool {
         if self.has_answers() {
             self.cleared()
@@ -411,6 +427,13 @@ impl Scoring {
     pub fn any_order(&self) -> bool {
         self.hint_reveal.as_deref() == Some("flat")
     }
+}
+
+/// Points that a problem no longer gave.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lost {
+    pub wrong: Points,
+    pub hints: Points,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

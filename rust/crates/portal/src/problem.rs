@@ -1,7 +1,7 @@
 //! One problem: what it is about, and everything that can be done with it.
 
 use leptos::prelude::*;
-use tenkacloud_ui::browser::{clock, window};
+use tenkacloud_ui::browser::{clock, on_resize, window};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
@@ -300,6 +300,14 @@ fn Open(
             })
         })
     });
+    let aws = played.part(|problem| enters_aws(problem) && !problem.terminal);
+    let title = Signal::derive(move || {
+        t.text(if aws.get() {
+            "play.step_aws"
+        } else {
+            "play.step_lab"
+        })
+    });
     let about = move || about.get().unwrap_or_default();
     // A terminal and an editor need the whole width of the page, and the score alone needs no column.
     let narrow = played.part(|problem| !problem.terminal && asked_for(problem) != Asked::Editor);
@@ -309,6 +317,17 @@ fn Open(
         let status = status.get();
         (status != Deployment::Complete).then(|| deployment(status, t))
     };
+    // The style sheet lets it stand still only as far as it fits into the window.
+    let side = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move || {
+        let Some(side) = side.get() else { return };
+        let measured = side.clone();
+        on_resize(&side, move || {
+            let height = format!("{}px", measured.offset_height());
+            let style = web_sys::HtmlElement::style(&measured);
+            let _ = style.set_property("--height", &height);
+        });
+    });
     view! {
         <Alerts now=now />
         <div class="task" class:beside=move || beside.get()>
@@ -316,7 +335,7 @@ fn Open(
                 <Diagram entry=entry />
                 {move || instructions.get().map(|text| view! { <Markdown source=text /> })}
             </div>
-            <div class="stack do">
+            <div class="stack do" node_ref=side>
                 <Facts now=now />
                 <Show when=move || over.get()>
                     <crate::answer::ReviewedAnswers />
@@ -324,7 +343,7 @@ fn Open(
                 <Show when=move || opens.get()>
                     <Step
                         number=first
-                        title=t.at("play.step_lab")
+                        title=title
                         about=Signal::derive(about)
                         state=state
                     >
@@ -598,10 +617,10 @@ fn Facts(now: ReadSignal<i64>) -> impl IntoView {
         let (score, worth, health, scored) = facts.get();
         let mut items = vec![];
         if let Some(worth) = worth {
-            let worth = format!("{worth} pt").into_any();
+            let worth = t.points(worth).into_any();
             items.push((t.text("problem_panel.worth_label"), worth));
         }
-        let score = format!("{score} pt").into_any();
+        let score = t.points(score).into_any();
         items.push((t.text("problem_panel.current_score_label"), score));
         if let Some(health) = health {
             let tone = match &*health.overall {
@@ -993,7 +1012,7 @@ mod tests {
                 added("Look for it."),
                 json!({ "localPlay": local }),
                 |html, t| {
-                    let lab = html.find(&t.text("play.step_lab"));
+                    let lab = html.find(&t.text("play.step_aws"));
                     let place = html.find("test-location");
                     let name = html.find("/team/hello");
                     let answer = html.find(&t.text("play.step_answer"));
@@ -1067,8 +1086,8 @@ mod tests {
         for local in [true, false] {
             shown(added.clone(), json!({"localPlay":local}), |html, t| {
                 let intro = html.find("<strong>here</strong>").expect("full prompt");
-                let worth = html.find("100 pt").expect("what it is worth");
-                let lab = html.find(&t.text("play.step_lab")).expect("lab");
+                let worth = html.find("100 点").expect("what it is worth");
+                let lab = html.find(&t.text("play.step_aws")).expect("lab");
                 let submit = html.find(&t.text("play.step_answer")).expect("answer");
                 let numbers: Vec<_> = html.match_indices("step-number").collect();
                 assert_eq!(numbers.len(), 2, "{html}");
@@ -1122,9 +1141,9 @@ mod tests {
             json!({"localPlay":true}),
             |html, t| {
                 let prompt = html.find("Read this prompt.").unwrap();
-                let points = html.find("42 pt").unwrap();
+                let points = html.find("42 点").unwrap();
                 let health = html.find(&t.text("problem_panel.health_label")).unwrap();
-                let lab = html.find(&t.text("play.step_lab")).unwrap();
+                let lab = html.find(&t.text("play.step_aws")).unwrap();
                 assert!(prompt < points && points < health && health < lab);
                 assert!(html.contains("output value"));
                 assert!(!html.contains("aria-expanded"));
@@ -1165,6 +1184,28 @@ mod tests {
     }
 
     #[test]
+    fn a_result_accounts_for_what_it_no_longer_gave() {
+        let hint = |id: &str, revealed: bool| json!({"id":id,"penalty":20,"revealed":revealed,"content":""});
+        for (score, wrong, paid) in [(75, true, true), (80, false, true), (100, false, false)] {
+            let scoring = json!({"kind":"flag","points":100,"flagSubmitted":true,
+                                 "hints":[hint("a", paid), hint("b", false)]});
+            let solved = problem("p", json!({"score":score,"scoring":scoring}));
+            screen(
+                json!({"localPlay":true,"localPlayFinished":true,"totalScore":score,"problems":[solved]}),
+                |shown| {
+                    let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
+                    let says = |key: &str, points: &str| {
+                        html.contains(&shown.t.fill(key, [("points", points.to_owned())]))
+                    };
+                    assert!(says("play.worth", "100"), "{html}");
+                    assert_eq!(says("play.lost_wrong", "5"), wrong, "{html}");
+                    assert_eq!(says("play.lost_hints", "20"), paid, "{html}");
+                },
+            );
+        }
+    }
+
+    #[test]
     fn solo_win_stays_visible_without_motion_or_a_return_address() {
         let solved = problem(
             "p",
@@ -1197,7 +1238,7 @@ mod tests {
                 "{html}"
             );
             assert!(html.contains("href=\"http://127.0.0.1:4400/\""), "{html}");
-            assert!(html.contains("b-1") && html.contains("70 pt"), "{html}");
+            assert!(html.contains("b-1") && html.contains("70 点"), "{html}");
         });
         shown(json!({}), json!({}), |html, _| {
             assert!(html.contains("短い説明"), "{html}");
@@ -1245,7 +1286,7 @@ mod tests {
             );
             // The text, the score and the hints that were paid for stay.
             assert!(html.contains("<strong>it</strong>"), "{html}");
-            assert!(html.contains("70 pt"), "{html}");
+            assert!(html.contains("70 点"), "{html}");
             assert!(html.contains("<strong>there</strong>"), "{html}");
             for gone in ["play.step_lab", "play.step_answer"] {
                 assert!(!html.contains(&t.text(gone)), "{gone}: {html}");

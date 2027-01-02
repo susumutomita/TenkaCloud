@@ -603,7 +603,7 @@ fn TeamStates(fired: Source<Items<Fired>>) -> impl IntoView {
                 </Cell>
                 <Cell>
                     <div class="row">
-                        <strong>{format!("{} pt", team.total)}</strong>
+                        <strong>{t.points(team.total)}</strong>
                         <span class="faint small">{solved}</span>
                     </div>
                 </Cell>

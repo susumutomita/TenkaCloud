@@ -151,6 +151,11 @@ impl T {
         fill(&self.look_up(key), &values)
     }
 
+    /// So many points, by the word that the texts of the problems use for them.
+    pub fn points(self, points: impl std::fmt::Display) -> String {
+        format!("{points} {}", if self.ja() { "点" } else { "pt" })
+    }
+
     /// The text, which follows the language by itself.
     pub fn at(self, key: &'static str) -> Signal<String> {
         Signal::derive(move || self.look_up(key))

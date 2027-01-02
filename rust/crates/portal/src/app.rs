@@ -256,7 +256,7 @@ fn EventTools() -> impl IntoView {
     let score = move || {
         portal.view.with(|view| {
             view.as_ref()
-                .map_or("…".into(), |view| format!("{} pt", view.total_score))
+                .map_or("…".into(), |view| t.points(view.total_score))
         })
     };
     let rank = move || {

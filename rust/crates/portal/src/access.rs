@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Deserialize;
 use tenkacloud_core::js::parse_date;
-use tenkacloud_ui::browser::{Tab, clock, open_apart};
+use tenkacloud_ui::browser::{self, Tab, clock, open_apart};
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, Failure, path};
 use tenkacloud_ui::i18n::{T, use_t};
@@ -221,7 +221,11 @@ pub fn Return() -> impl IntoView {
     move || {
         problem.get().map(|(job, name)| {
             let text = t.fill("sso_credentials.return", [("name", name)]);
-            let press = move |()| router.go(&crate::problems::address(&job));
+            let press = move |()| {
+                router.go(&crate::problems::address(&job));
+                // Whoever comes back from there has something to answer with.
+                request_animation_frame(|| browser::reveal_part("activity"));
+            };
             view! { <Back text=text press=press /> }
         })
     }
@@ -573,7 +577,7 @@ pub fn AccessPage(job: Option<String>) -> impl IntoView {
         // The way back already names the problem that somebody came from.
         let heading = (!alone).then(|| {
             let to = crate::problems::address(&job);
-            view! { <h2><Link to=to>{title}</Link></h2> }
+            view! { <h2 class="of"><Link to=to>{title}</Link></h2> }
         });
         let ways = if problem.provider() == "aws" {
             view! { <Aws problem=problem console=console /> }.into_any()
@@ -608,7 +612,7 @@ pub fn AccessPage(job: Option<String>) -> impl IntoView {
     };
     view! {
         // A run of one's own has it beside its clock.
-        {(!local).then(|| view! { <div class="way-back"><Return /></div> })}
+        {(alone && !local).then(|| view! { <div class="way-back"><Return /></div> })}
         <Title text=t.at("sso_credentials.title") about=t.at("sso_credentials.description") />
         {crate::state::trouble(portal, t)}
         {content}

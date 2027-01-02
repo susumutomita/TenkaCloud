@@ -159,6 +159,26 @@ pub fn reveal(inside: &web_sys::Element, selector: &str) {
     }
 }
 
+/// The same for the part of the page with this id.
+pub fn reveal_part(id: &str) {
+    let document = window().and_then(|window| window.document());
+    if let Some(part) = document.and_then(|document| document.get_element_by_id(id)) {
+        show(&part, false);
+    }
+}
+
+/// Brings an element that has just come about into view: as little as it takes, or to the middle.
+pub fn show(element: &web_sys::Element, middle: bool) {
+    let options = web_sys::ScrollIntoViewOptions::new();
+    options.set_behavior(web_sys::ScrollBehavior::Smooth);
+    options.set_block(if middle {
+        web_sys::ScrollLogicalPosition::Center
+    } else {
+        web_sys::ScrollLogicalPosition::Nearest
+    });
+    element.scroll_into_view_with_scroll_into_view_options(&options);
+}
+
 /// Gives the focus to what `selector` finds inside of an element.
 pub fn focus(inside: &web_sys::Element, selector: &str) {
     let found = inside.query_selector(selector).ok().flatten();

@@ -138,8 +138,11 @@ fn row(t: T, change: &Change, team: Option<&String>) -> impl IntoView + use<> {
         view! { <Cell>{team}</Cell> }
     });
     let total = change.projected_total;
-    let total = total.map_or_else(|| "—".into(), |total| format!("{total} pt"));
-    let (problem, change) = (change.problem_id.clone(), format!("{:+} pt", change.points));
+    let total = total.map_or_else(|| "—".into(), |total| t.points(total));
+    let (problem, change) = (
+        change.problem_id.clone(),
+        t.points(format!("{:+}", change.points)),
+    );
     view! {
         <Row>
             <Cell>

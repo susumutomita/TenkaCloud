@@ -76,7 +76,7 @@ fn heads<const N: usize>(t: T, keys: [&str; N]) -> Vec<String> {
 
 fn ranking(t: T, event: &Event) -> Vec<Grid> {
     let row = |team: Standing| {
-        let points = format!("{} pt", team.total);
+        let points = t.points(team.total);
         vec![
             Cell::text(team.rank),
             Cell::Text(team.name),
@@ -398,8 +398,8 @@ mod tests {
                 panic!("{} sections", report.sections.len());
             };
             assert_eq!(summary.facts[3].1, Cell::text("100% (成功 2 / 失敗 0)"));
-            assert_eq!(ranking.grids[0].rows[0][2], Cell::text("25 pt"));
-            assert_eq!(ranking.grids[0].rows[1][2], Cell::text("-1 pt"));
+            assert_eq!(ranking.grids[0].rows[0][2], Cell::text("25 点"));
+            assert_eq!(ranking.grids[0].rows[1][2], Cell::text("-1 点"));
             let expected = ["ap-northeast-1", "1", "12", "2 / 2"].map(Cell::text);
             assert_eq!(problems.grids[0].rows[0][1..], expected);
             let times: Vec<_> = setbacks.grids[0]

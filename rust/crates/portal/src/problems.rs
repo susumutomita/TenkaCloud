@@ -101,9 +101,7 @@ fn state(problem: &Problem, t: T) -> AnyView {
         let flags = problem.scoring.iter().flat_map(|scoring| &scoring.flags);
         let solved = flags.clone().filter(|flag| flag.solved).count();
         let total = flags.count();
-        if problem.submission.is_some() || (total > 0 && solved == 0) {
-            t.text("quests.submission_unsolved")
-        } else if total > 0 {
+        if total > 0 {
             let values = [("solved", solved.to_string()), ("total", total.to_string())];
             t.fill("quests.submission_in_progress_with_count", values)
         } else {
@@ -134,6 +132,8 @@ fn state(problem: &Problem, t: T) -> AnyView {
         InProgress => (Tone::Info, true, deployment("IN_PROGRESS")),
         Deleting => (Tone::Info, true, deployment("DELETING")),
         Complete | Unknown if problem.cleared() => (Tone::Good, false, is_done()),
+        // The heading above the card already says that nothing is solved yet.
+        Complete | Unknown if progress(problem) == Progress::Untouched => return ().into_any(),
         Complete | Unknown => (Tone::Info, false, is_open()),
     };
     view! {
@@ -276,6 +276,7 @@ fn card(
     entry: Option<&Entry>,
     progression: Option<&Progression>,
     gate: &str,
+    first: bool,
     t: T,
 ) -> AnyView {
     let id = &problem.problem_id;
@@ -295,6 +296,13 @@ fn card(
     });
     let opens = is(Progression::opens_others);
     let data = challenge(problem, entry, t);
+    let router = use_router();
+    let to = data.to.clone();
+    let kind = if first && !locked {
+        Kind::Primary
+    } else {
+        Kind::Normal
+    };
     let status = state(problem, t);
     view! {
         <ChallengeCard challenge=data>
@@ -305,6 +313,11 @@ fn card(
                 {status}
             </div>
             {unlock}
+            <div>
+                <Button kind=kind press=move |()| router.go(&to)>
+                    {t.text("quests.open")}
+                </Button>
+            </div>
         </ChallengeCard>
     }
     .into_any()
@@ -415,10 +428,12 @@ pub fn Problems() -> impl IntoView {
             let found = found
                 .iter()
                 .filter(|(problem, _)| problem.cleared() == cleared);
-            let card = |(problem, entry): &(Problem, Option<Entry>)| {
-                card(problem, entry.as_ref(), progression.as_ref(), &gate_name, t)
+            let card = |(index, (problem, entry)): (usize, &(Problem, Option<Entry>))| {
+                let (entry, progression) = (entry.as_ref(), progression.as_ref());
+                let first = index == 0 && !cleared;
+                card(problem, entry, progression, &gate_name, first, t)
             };
-            found.map(card).collect::<Vec<_>>()
+            found.enumerate().map(card).collect::<Vec<_>>()
         })
     };
     let grid = move |cards: Vec<AnyView>| view! { <div class="cards">{cards}</div> }.into_any();
@@ -597,13 +612,13 @@ mod tests {
     fn separates_what_is_solved() {
         screen(view(), |_| {
             let html = view! { <Problems /> }.to_html();
-            let (open, cleared) = html.split_once("解決済み (1)").expect("two sections");
+            let (open, cleared) = html.split_once("解いた問題 (1)").expect("two sections");
             assert!(
                 open.contains("/problems/job-web") && open.contains("job-fight"),
                 "{html}"
             );
             assert!(
-                !open.contains("job-done") && cleared.contains("+50 pt"),
+                !open.contains("job-done") && cleared.contains("+50 点"),
                 "{html}"
             );
             assert!(
@@ -672,7 +687,7 @@ mod tests {
                 html.contains(&shown.t.text("quests.locked_badge")),
                 "{html}"
             );
-            assert!(html.contains("+30 pt"), "{html}");
+            assert!(html.contains("+30 点"), "{html}");
         });
     }
 }

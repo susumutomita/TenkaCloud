@@ -78,7 +78,7 @@ fn Ranking(division: Option<&'static str>, teams: Vec<Standing>) -> impl IntoVie
         }
         None => t.fill("team_ranking_panel.header", [("count", count.clone())]),
     });
-    let row = |team: Standing| {
+    let row = move |team: Standing| {
         let last = team.last.map_or_else(|| "—".into(), minute);
         view! {
             <Row>
@@ -87,7 +87,7 @@ fn Ranking(division: Option<&'static str>, teams: Vec<Standing>) -> impl IntoVie
                     <code>{team.name}</code>
                 </Cell>
                 <Cell>
-                    <strong>{format!("{} pt", team.total)}</strong>
+                    <strong>{t.points(team.total)}</strong>
                 </Cell>
                 <Cell><span class="faint small">{last}</span></Cell>
             </Row>
@@ -394,12 +394,12 @@ mod tests {
     fn shows_the_ranking_and_the_chart() {
         detail(scored(json!({})), |_| {
             let page = view! { <Scoreboard /> }.to_html();
-            assert!(page.contains("全 2 チーム") && page.contains("-10 pt"));
+            assert!(page.contains("全 2 チーム") && page.contains("-10 点"));
             // The last change comes first, with the name of its team and the score after it.
             let (changes, teams) = history(&event(scored(json!({}))));
             assert_eq!(changes[0].points, Points::from(-20));
             assert_eq!(teams, ["red", "red"]);
-            assert!(page.contains("得点の履歴 (2)") && page.contains("70 pt"));
+            assert!(page.contains("得点の履歴 (2)") && page.contains("70 点"));
             assert!(!page.contains("復旧の判定"));
         });
         detail(json!({}), |_| {

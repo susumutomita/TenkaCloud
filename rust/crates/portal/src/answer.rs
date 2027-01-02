@@ -113,11 +113,9 @@ impl Sender {
             // The screen may be another one by now.
             match sent {
                 Ok(verdict) => {
-                    let changed = !matches!(verdict, Verdict::Wrong { .. });
                     let _ = self.verdict.try_set(Some(verdict));
-                    if changed {
-                        self.portal.refresh();
-                    }
+                    // A wrong one may have cost points, which the page shows too.
+                    self.portal.refresh();
                 }
                 Err(why) => {
                     let _ = self.error.try_set(Some(why));
@@ -203,8 +201,24 @@ fn Outcome(sender: Sender) -> impl IntoView {
         })
     };
     view! {
-        {verdict}
-        {error}
+        {move || verdict().map(|told| view! { <Shown>{told}</Shown> })}
+        {move || error().map(|told| view! { <Shown>{told}</Shown> })}
+    }
+}
+
+/// What has just come about, which nobody should have to look for.
+#[component]
+pub(crate) fn Shown(#[prop(optional)] middle: bool, children: Children) -> impl IntoView {
+    let place = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move || {
+        if let Some(place) = place.get() {
+            tenkacloud_ui::browser::show(&place, middle);
+        }
+    });
+    view! {
+        <div class="stack shown" node_ref=place>
+            {children()}
+        </div>
     }
 }
 
@@ -276,7 +290,7 @@ pub fn Hints(
     let shown = move |index: usize, hint: &Hint, solved: bool, locked: bool| {
         if hint.revealed {
             let content = hint.content(t.locale()).cloned().unwrap_or_default();
-            let label = hint_number(t, "problem_panel.hint_label_colon", index);
+            let label = hint_number(t, "problem_panel.hint_label", index);
             return view! {
                 <div class="hint">
                     <strong>{label}</strong>
@@ -367,13 +381,18 @@ pub fn Hints(
             [("revealed", revealed.to_string()), ("total", total)],
         )
     };
+    let own = played
+        .portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     let paid = move || {
         let opened = |hints: &Vec<Hint>| {
             let opened = hints.iter().filter(|hint| hint.revealed);
             opened.map(|hint| hint.penalty).sum::<Points>()
         };
         let penalty = hints.with(opened);
-        (solved.get() && penalty > 0).then(|| {
+        // The result of a run of one's own accounts for it.
+        (solved.get() && !own && penalty > 0).then(|| {
             let penalty = [("penalty", penalty.to_string())];
             view! { <p class="warning">{t.fill("problem_panel.hint_penalty_total", penalty)}</p> }
         })
@@ -511,13 +530,21 @@ pub fn OneAnswer() -> impl IntoView {
                 t.text("problem_panel.celebrate_body"),
             ),
         };
-        view! {
-            {sender.is_right().then(|| view! { <Celebration /> })}
+        let news = view! {
             <Notice tone=Tone::Good title=title>
                 {body}
             </Notice>
             <Onward />
             {browser_catalog.then(|| view! { <tenkacloud_ui::author::CreateLink /> })}
+        };
+        if sender.is_right() {
+            view! {
+                <Celebration />
+                <Shown middle=true>{news}</Shown>
+            }
+            .into_any()
+        } else {
+            news.into_any()
         }
     };
     let form = move || {
@@ -629,7 +656,7 @@ fn SolvedFlag(flag: Memo<Flag>) -> impl IntoView {
             let content = hint.content(t.locale()).cloned().unwrap_or_default();
             view! {
                 <div class="hint">
-                    <strong>{hint_number(t, "problem_panel.hint_label_colon", index)}</strong>
+                    <strong>{hint_number(t, "problem_panel.hint_label", index)}</strong>
                     " "
                     <span class="price" class:costs=costs>
                         {price}

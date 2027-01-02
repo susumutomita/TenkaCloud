@@ -96,24 +96,24 @@ fn Score() -> impl IntoView {
             Some(format!("{} / {}", board.mine()?.rank, board.entries.len()))
         });
         let total = view.total_score;
-        let tone = if total < 0 { "bad" } else { "good" };
+        let tone = if total < 0 { "bad" } else { "" };
         let solved = view.problems.iter().filter(|problem| problem.solved());
         let big = |tone: &str, text: String| {
             view! { <div class=format!("big {tone}")>{text}</div> }.into_any()
         };
         let items = vec![
-            (t.text("home.score_total"), big(tone, format!("{total} pt"))),
+            (t.text("home.score_total"), big(tone, t.points(total))),
             (
                 t.text("home.rank_label"),
-                big("info", rank.unwrap_or("—".into())),
+                big("", rank.unwrap_or("—".into())),
             ),
             (
                 t.text("home.score_problem_count"),
-                view.problems.len().into_any(),
+                big("", view.problems.len().to_string()),
             ),
             (
                 t.text("home.score_completed_count"),
-                solved.count().into_any(),
+                big("", solved.count().to_string()),
             ),
         ];
         Some(view! {
@@ -168,7 +168,6 @@ pub fn Home() -> impl IntoView {
         }
         .into_any(),
         Some(count) => view! {
-            <Timeline />
             <Panel title=t.at("home.quests_quick_link_header")>
                 <div class="stack m">
                     <p>
@@ -183,6 +182,7 @@ pub fn Home() -> impl IntoView {
                     </div>
                 </div>
             </Panel>
+            <Timeline />
         }
         .into_any(),
     }
@@ -247,11 +247,11 @@ mod tests {
         screen(json!({ "totalScore": 30, "problems": problems }), |shown| {
             shown.portal.board.set(Some(board(json!({}))));
             let html = view! { <Home /> }.to_html();
-            assert!(html.contains("30 pt") && html.contains("2 / 2"), "{html}");
+            assert!(html.contains("30 点") && html.contains("2 / 2"), "{html}");
         });
         screen(json!({ "totalScore": -50, "problems": problems }), |_| {
             let html = view! { <Score /> }.to_html();
-            assert!(html.contains(r#"class="big bad">-50 pt"#), "{html}");
+            assert!(html.contains(r#"class="big bad">-50 点"#), "{html}");
         });
         screen(json!({}), |shown| {
             let html = view! { <Home /> }.to_html();
