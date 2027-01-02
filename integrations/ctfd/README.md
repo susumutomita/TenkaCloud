@@ -20,7 +20,9 @@ python -m pip install requests pexpect playwright
 python rust/fixtures/ctfd_local.py rust/target/local/tenkacloud --image 3.8.9 --interactive
 ```
 
-The last command starts both services, runs the CTFd setup wizard in Chromium, imports a sample, registers a temporary participant and reopens the exercise without another key prompt. Keep the challenge dialog open. Press Enter in the terminal within an hour to submit the sample answer and clean up. The build, Python environment and Docker image cache remain for another run.
+If you have already built this branch locally, you can skip `make local-build` and use the path to that executable in the last command. The trial uses a new temporary data directory for each run.
+
+The last command starts both services, runs the CTFd setup wizard in Chromium, imports a sample, registers a temporary participant and reopens the exercise without another key prompt. With `--interactive`, keep the challenge dialog open and press Enter in the terminal within an hour to submit the sample answer and clean up. Without it, the trial submits the answer and cleans up automatically. The build, Python environment and Docker image cache remain for another run.
 
 Append `--teams` to create a team during registration. To try recovery during play, add `--recover` in individual or team mode. The trial stops the local host, retries once it returns, then restarts the disposable CTFd container. It signs in again and enters the team key again because the server session was lost.
 
@@ -103,6 +105,7 @@ When the host is unreachable or nobody is connected, CTFd keeps its last deadlin
 ## Before and during play
 
 - The overview estimates the shortfall if each team starts the largest exercise simultaneously. It does not reserve capacity. If the estimate shows a shortfall, tell teams when to start in smaller groups. The event has one shared schedule.
+- With the default limits, an idle host has 12 environment slots and a 4,096 MiB budget. The sample uses 512 MiB of that budget per team, so at most eight copies fit. Check the actual machine separately before relying on this upper bound.
 - The 40-team test sends requests to a simulated host. It does not measure how many Docker environments can run at once. Check the host with the exercises you intend to use before promising a start time.
 - To add exercises, use the Problems tab in TenkaCloud, save a fresh file from the overview and import it into the same CTFd.
 - After a rejected key, the account or team waits ten seconds to retry. Duplicate assignments appear in the admin roster for 15 minutes. Multiple workers require a shared CTFd cache.
