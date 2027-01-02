@@ -35,7 +35,7 @@ fn environments(t: T, counts: Counts) -> impl IntoView {
         })
     };
     view! {
-        <span>{t.fill("local_host.progress_counts", prepared)}</span>
+        <span class="problem-progress">{t.fill("local_host.progress_counts", prepared)}</span>
         " "
         {badge(counts.failed, Tone::Bad, "event_detail.deploy_status_failed_badge")}
         " "
@@ -68,16 +68,16 @@ fn ProblemSet() -> impl IntoView {
     let row = move |(id, name, counts, simulator): (String, String, Counts, Option<String>)| {
         view! {
             <Row>
-                <Cell>
+                <Cell wrap=true>
                     <div class="stack xxs">
                         <span>{name}</span>
-                        <span>
+                        <span class="row xs">
                             <code>{id}</code>
                             {simulator.map(|name| view! { <Badge tone=Tone::Info>{format!("TenkaCloudSimulator · {name}")}</Badge> })}
                         </span>
                     </div>
                 </Cell>
-                <Cell>{environments(t, counts)}</Cell>
+                <Cell wrap=true>{environments(t, counts)}</Cell>
             </Row>
         }
     };
@@ -409,6 +409,18 @@ mod tests {
         assert!(page.contains("大会開始時の問題"));
         assert!(!page.contains("Problem p1"));
         assert!(page.contains("TenkaCloudSimulator · Go"));
+    }
+
+    #[test]
+    fn simulator_badge_and_id_have_room_to_wrap() {
+        let page = shown(
+            "docker",
+            json!({"problems":[{"problemId":"p1","name":"Hello World","bundledSimulator":"Go"}]}),
+        );
+        assert!(!page.contains("問題 ID"));
+        assert!(page.contains("TenkaCloudSimulator · Go"));
+        let (prefix, _) = page.split_once("<code>p1</code>").expect("problem id");
+        assert!(prefix.ends_with("class=\"row xs\">"));
     }
 
     #[test]

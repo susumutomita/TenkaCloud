@@ -5,8 +5,8 @@ use tenkacloud_ui::cloudscape as cs;
 use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{Locale, T, use_t};
 use tenkacloud_ui::parts::{
-    Badge, Button, Challenge, ChallengeCard, Choice, Fold, Kind, Line, Loading, More, Nothing,
-    Panel, Segments, Status, Title, Tone, classes,
+    Badge, Button, Challenge, ChallengeCard, Choice, Kind, Line, Loading, Nothing, Panel, Segments,
+    Status, Title, Tone, classes,
 };
 use tenkacloud_ui::router::use_router;
 
@@ -492,9 +492,9 @@ pub fn Problems() -> impl IntoView {
             <Panel title=t.at("quests.section_unsolved") count=Signal::derive(still_open)>
                 {open}
             </Panel>
-            <More title=Signal::derive(done) look=Fold::Frame>
+            <Panel minor=true title=Signal::derive(done)>
                 {cleared}
-            </More>
+            </Panel>
         }
         .into_any()
     };

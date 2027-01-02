@@ -5,7 +5,7 @@ use tenkacloud_core::js::parse_date;
 use tenkacloud_ui::changes::{Change, Changes};
 use tenkacloud_ui::chart::{Line, Steps};
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Cell, More, Pairs, Panel, Row, Status, Table, Tone};
+use tenkacloud_ui::parts::{Cell, Pairs, Panel, Row, Status, Table, Tone};
 use tenkacloud_ui::points::Points;
 use tenkacloud_ui::time::{local, time_of_day};
 
@@ -221,9 +221,9 @@ fn Verdict(team: String, problem: String, #[prop(into)] agents: bool) -> impl In
         let line = |line| view! { <li>{line}</li> };
         let list = move || seen.get().into_iter().map(line).collect_view();
         view! {
-            <More title=count>
+            <Panel minor=true title=count>
                 <ul class="small">{list}</ul>
-            </More>
+            </Panel>
         }
         .into_any()
     };

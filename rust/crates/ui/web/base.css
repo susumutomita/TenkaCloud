@@ -879,6 +879,37 @@
   font-weight: 700;
   padding: 9px 12px;
 }
+@media (max-width: 688px) {
+  .problem-progress {
+    display: block;
+    max-inline-size: 30vw;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .shell > .phone-bar:has(.play-tabs a:nth-child(4)) {
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    padding-inline: 4px;
+  }
+  .play-tabs:has(a:nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    text-align: center;
+  }
+  .play-tabs:has(a:nth-child(4)) a {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+    box-sizing: border-box;
+    padding: 8px 2px;
+    font-size: 13px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+  }
+}
 .play-tabs a[aria-current="page"] {
   border-bottom: 3px solid currentColor;
 }

@@ -5,7 +5,7 @@ use leptos::task::spawn_local;
 use tenkacloud_ui::browser;
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{
-    Button, Copy, External, Fold, Foot, Kind, More, Notice, Radios, Status, Tone,
+    Button, Copy, External, Foot, Kind, Notice, Panel, Radios, Status, Tone,
 };
 use tenkacloud_ui::router::use_router;
 use tenkacloud_ui::time;
@@ -238,10 +238,10 @@ pub fn Setup(source: Source<Accounts>, guided: Guided, close: Callback<()>) -> i
                         },
                     )} {waiting()}
                 </ol>
-                <More title=t.at("competitor_accounts.setup_other_owner") look=Fold::Footer>
+                <Panel minor=true title=t.at("competitor_accounts.setup_other_owner")>
                     {about("competitor_accounts.setup_other_owner_about")}
                     {send(Kind::Normal)}
-                </More>
+                </Panel>
             }
         }
     };
@@ -309,10 +309,10 @@ pub fn Setup(source: Source<Accounts>, guided: Guided, close: Callback<()>) -> i
                         </p>
                     }
                 })}
-            <More title=t.at("competitor_accounts.setup_other_owner") look=Fold::Footer>
+            <Panel minor=true title=t.at("competitor_accounts.setup_other_owner")>
                 {about("competitor_accounts.message_by_hand_about")}
                 {send(Kind::Normal)}
-            </More>
+            </Panel>
         }
     };
     let way = RwSignal::new("above".to_owned());
@@ -354,15 +354,15 @@ pub fn Setup(source: Source<Accounts>, guided: Guided, close: Callback<()>) -> i
     let help = help.map(|key| view! { <li>{t.at(key)}</li> });
     view! {
         {steps}
-        <More title=t.at("competitor_accounts.setup_help") look=Fold::Footer>
+        <Panel minor=true title=t.at("competitor_accounts.setup_help")>
             <ul class="small">{help}</ul>
-        </More>
+        </Panel>
         {has_link
             .then(|| {
                 view! {
-                    <More title=t.at("competitor_accounts.setup_by_hand") look=Fold::Footer>
+                    <Panel minor=true title=t.at("competitor_accounts.setup_by_hand")>
                         <ByHand handout=kept.get_value() />
-                    </More>
+                    </Panel>
                 }
             })}
         <Foot>
@@ -422,6 +422,8 @@ mod tests {
     fn one_account_needs_one_press_in_aws() {
         let page = page(&["111111111111"], 0, links());
         assert!(page.contains("111111111111") && page.contains("href=\"/setup/one\""));
+        assert!(page.contains("ExternalId") && !page.contains("secret"));
+        assert!(!page.contains("aria-expanded"));
         assert!(!page.contains("/setup/all") && !page.contains("イベントを作成する"));
     }
 

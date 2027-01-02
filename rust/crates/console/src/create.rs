@@ -482,14 +482,6 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let goals = problem.goals(t).to_vec();
 
     let description = problem.description(t).to_owned();
-    let first = goals.first().cloned().map(|goal| {
-        view! {
-            <p class="short two">
-                <strong>{t.at("problem_detail.section_learning_goals")} ": "</strong>
-                {goal}
-            </p>
-        }
-    });
     let goal = |goal: String| view! { <li>{goal}</li> };
     let goals = (!goals.is_empty()).then(|| {
         view! {
@@ -515,10 +507,9 @@ fn Card(problem: Problem, draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     .into_any();
     view! {
         <tenkacloud_ui::parts::ChallengeCard challenge=crate::problems::challenge(t,&problem) layout="choice" chosen=on picker=picker>
-            {first}
             {move || reason.get().map(|why| view! { <p class="strong">{why}</p> })}
             <div class="problem-details">
-                <More title=Signal::stored(details)>{goals} <Markdown source=description /></More>
+                <Panel minor=true title=Signal::stored(details)>{goals} <Markdown source=description /></Panel>
             </div>
         </tenkacloud_ui::parts::ChallengeCard>
     }
@@ -1150,10 +1141,10 @@ fn Created(created: RwSignal<Option<Event>>, automatic: RwSignal<bool>) -> impl 
         });
         let access = teams.clone();
         let details = view! {
-            <More title=t.at("event_create.access_details")>
+            <Panel minor=true title=t.at("event_create.access_details")>
                 <LoginKeys teams=access.clone() />
                 <AgentKeys teams=access />
-            </More>
+            </Panel>
         };
         let single = teams.len() == 1;
         let copy = move |()| {
@@ -1724,9 +1715,17 @@ mod tests {
             assert!(heading.contains("Problem race") && heading.contains("checkbox"));
             assert_eq!(html.matches("type=\"checkbox\"").count(), 1);
             assert!(!html.contains("href=\"/problems/race\""));
-            for text in ["Short.", "A goal.", "web", "詳細を見る"] {
+            for text in [
+                "Short.",
+                "A goal.",
+                "Long.",
+                "web",
+                "「Problem race」の詳細",
+            ] {
                 assert!(html.contains(text), "{text}");
             }
+            assert_eq!(html.matches("A goal.").count(), 1);
+            assert!(!html.contains("aria-expanded"));
             draft.problems.set(vec!["duel".into()]);
             let blocked = card();
             assert!(blocked.contains("disabled"));

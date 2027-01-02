@@ -116,13 +116,26 @@ pub fn ByHand(handout: Handout) -> impl IntoView {
             .map(|(name, value)| (name.to_owned(), value)),
     );
     let values = StoredValue::new(values);
-    let row = |(name, value): (String, String)| {
-        let shown = value.clone();
+    // With a setup link this table was previously hidden until the owner chose manual setup.
+    let linked = handout.setup.is_some();
+    let row = move |(name, value): (String, String)| {
+        let text = value.clone();
+        let shown = if linked && name == "ExternalId" {
+            let visible = RwSignal::new(false);
+            view! {
+                <code>{move || if visible.get(){text.clone()} else {"••••••••".to_owned()} }</code>
+                <Button press=move |()| visible.update(|v| *v = !*v)>
+                    {move || t.text(if visible.get(){"competitor_accounts.hide_value"}else{"competitor_accounts.show_value"})}
+                </Button>
+            }.into_any()
+        } else {
+            view! { <code>{text}</code> }.into_any()
+        };
         view! {
             <Row>
                 <Cell>{name}</Cell>
                 <Cell>
-                    <code>{shown}</code>
+                    {shown}
                 </Cell>
                 <Cell>
                     <Copy text=Signal::stored(value) />

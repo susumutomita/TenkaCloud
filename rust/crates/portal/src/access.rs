@@ -9,8 +9,7 @@ use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Button, Copy, Empty, External, Fold, Kind, Loading, More, Notice, Pairs, Panel, Status, Title,
-    Tone,
+    Button, Copy, Empty, External, Kind, Loading, Notice, Pairs, Panel, Status, Title, Tone,
 };
 
 use crate::cli::Credentials;
@@ -342,13 +341,13 @@ fn Commands(job: String) -> impl IntoView {
         .into_any(),
     };
     view! {
-        <More title=t.at("sso_credentials.cli.section_header") look=Fold::Footer>
+        <Panel minor=true title=t.at("sso_credentials.cli.section_header")>
             <div class="stack s">
                 <p class="small">{t.at("sso_credentials.cli.body")}</p>
                 {trouble}
                 {shown}
             </div>
-        </More>
+        </Panel>
     }
 }
 
@@ -560,6 +559,12 @@ mod tests {
             assert!(!html.contains(">battle<"), "{html}");
             let issue = shown.t.text("sso_credentials.cli.issue_button");
             assert_eq!(html.matches(&issue).count(), 1);
+            assert!(html.contains(&shown.t.text("sso_credentials.cli.section_header")));
+            assert!(html.contains(&shown.t.text("sso_credentials.cli.body")));
+            assert!(!html.contains("aria-expanded"));
+            assert!(!html.contains(&shown.t.text("sso_credentials.cli.reveal_secrets_button")));
+            assert!(!html.contains(&shown.t.text("sso_credentials.cli.reissue_button")));
+            assert!(!html.contains("AWS_SECRET_ACCESS_KEY"));
         });
         let division = json!({
             "division": "ai", "actor": "human", "readOnly": true, "agentModel": "",

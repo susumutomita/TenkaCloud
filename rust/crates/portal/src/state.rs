@@ -302,7 +302,18 @@ impl Portal {
                 });
             }
         });
-        Kept::for_host(self.config().in_page).remove(SESSION);
+        let storage = Kept::for_host(self.config().in_page);
+        // A different tab may already have signed in to another team.
+        if let Some(raw) = storage.get(SESSION)
+            && let Ok(saved) = serde_json::from_str::<Stored>(&raw)
+            && self.session.with_untracked(|current| {
+                current.as_ref().is_some_and(
+                    |s| matches!(&s.token,Token::Key(token) if token == &saved.session_token),
+                )
+            })
+        {
+            storage.remove(SESSION);
+        }
         self.forget();
         self.member.set(None);
         self.ended.set(ended);
@@ -370,6 +381,14 @@ impl Portal {
         }
         match self.check(view) {
             Ok(view) => {
+                if view.local_play
+                    && view.local_play_finished
+                    && self.view.with_untracked(Option::is_none)
+                {
+                    // A fresh tab restored a finished personal run, never a competition login.
+                    self.leave();
+                    return;
+                }
                 renew(self.view, Some(view));
                 renew(self.error, None);
             }
@@ -551,7 +570,15 @@ fn unread(items: &[NewsItem], seen: Option<&str>) -> usize {
 pub fn trouble(portal: Portal, t: T) -> impl IntoView {
     move || {
         portal.error.get().map(|error| {
-            view! { <ErrorNotice title=t.text("app.fetch_status_failed") hint=error /> }
+            let hint = if portal
+                .view
+                .with(|view| view.as_ref().is_some_and(|v| v.local_play))
+            {
+                t.text("play.retry_notice")
+            } else {
+                error
+            };
+            view! { <ErrorNotice title=t.text("app.fetch_status_failed") hint=hint /> }
         })
     }
 }
