@@ -9,7 +9,8 @@ use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, Failure, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Back, Button, Copy, Empty, External, Kind, Loading, Notice, Pairs, Status, Step, Title, Tone,
+    Back, Button, Copy, Empty, External, Kind, Loading, Notice, Pairs, Snippet, Status, Step,
+    Title, Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
 
@@ -285,15 +286,14 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
         .into_any()
     };
     let keys = move || {
-        if commands {
-            return view! { <Commands job=job.get_value() /> }.into_any();
+        if !commands {
+            return view! { <p>{t.at("sso_credentials.cli.absent")}</p> }.into_any();
         }
-        let why = if in_page {
-            "sso_credentials.cli.absent_in_page"
-        } else {
-            "sso_credentials.cli.absent"
-        };
-        view! { <p>{t.at(why)}</p> }.into_any()
+        view! {
+            {in_page.then(|| view! { <Notice>{t.at("sso_credentials.cli.in_page")}</Notice> })}
+            <Commands job=job.get_value() />
+        }
+        .into_any()
     };
     let ways = move || match closed.get() {
         Some(why) => view! { <Notice>{t.text(why)}</Notice> }.into_any(),
@@ -453,9 +453,12 @@ fn Issued(
             }
             .into_any()
         } else {
-            let left = format!("{}m {:02}s", left.get() / 60, left.get() % 60);
-            let text = t.fill("sso_credentials.cli.ttl_remaining", [("remaining", left)]);
-            view! { <p class="small info">{text}</p> }.into_any()
+            let left = [
+                ("minutes", (left.get() / 60).to_string()),
+                ("seconds", format!("{:02}", left.get() % 60)),
+            ];
+            let text = t.fill("sso_credentials.cli.ttl_remaining", left);
+            view! { <p class="small">{text}</p> }.into_any()
         }
     };
     let value = move |(name, value, secret): (&'static str, String, bool)| {
@@ -493,20 +496,20 @@ fn Issued(
     let values = values.into_iter();
     let values = values.filter_map(|(name, text, secret)| Some((name, text?, secret)));
     let steps = move || {
-        (in_simulator && !expired.get()).then(|| {
-            let step = move |name: &'static str| t.text(&format!("sso_credentials.cli.simulator_{name}"));
+        (!expired.get()).then(|| {
             view! {
-                <Notice title=step("steps_header")>
-                    <ol>
-                        <li>{step("step_install")}</li>
-                        <li>{step("step_export")}</li>
-                        <li>{step("step_verify")} " " <code>"aws sts get-caller-identity"</code></li>
-                        <li>{step("step_problem")}</li>
-                    </ol>
-                    <p class="small">{step("s3_note")}</p>
-                    <p class="small">{step("endpoint_note")}</p>
-                    <p class="small">{step("shell_note")}</p>
-                </Notice>
+                <h3>{t.at("sso_credentials.cli.steps_header")}</h3>
+                <ol>
+                    <li>{t.at("sso_credentials.cli.step_open")}</li>
+                    <li>{t.at("sso_credentials.cli.step_paste")}</li>
+                    <li>
+                        {t.at("sso_credentials.cli.step_verify")}
+                        <Snippet text="aws sts get-caller-identity".to_owned() />
+                    </li>
+                    <li>{t.at("sso_credentials.cli.step_problem")}</li>
+                </ol>
+                {in_simulator
+                    .then(|| view! { <p class="small">{t.at("sso_credentials.cli.simulator_note")}</p> })}
             }
         })
     };
@@ -517,10 +520,9 @@ fn Issued(
             "sso_credentials.cli.reveal_secrets_button"
         })
     };
+    // First what one copies, then how one uses it, and last what one does without them.
     view! {
         {state}
-        {values.map(value).collect_view()}
-        {steps}
         <div class="row">
             <Show when=move || !expired.get()>
                 <Copy text=script.clone() label=t.at("sso_credentials.cli.copy_export_button") />
@@ -528,12 +530,14 @@ fn Issued(
             <Button press=move |()| revealed.update(|revealed| *revealed = !*revealed)>
                 {secrets}
             </Button>
+        </div>
+        {values.map(value).collect_view()}
+        {steps}
+        <div class="row">
             <Button busy=busy press=again>
                 {t.at("sso_credentials.cli.reissue_button")}
             </Button>
-            <Button kind=Kind::Plain press=clear>
-                {t.at("sso_credentials.cli.clear_button")}
-            </Button>
+            <Button press=clear>{t.at("sso_credentials.cli.clear_button")}</Button>
         </div>
         <p class="small">{t.at("sso_credentials.cli.security_note")}</p>
     }
@@ -759,5 +763,50 @@ mod tests {
             let text = explain(t, &refused(409, json!({ "error": "not_ready" })));
             assert_eq!(text, t.text("sso_credentials.error_not_ready"));
         });
+    }
+
+    #[test]
+    fn issued_keys_say_how_to_use_them_and_stay_masked() {
+        for simulator in [true, false] {
+            let credentials: Credentials = serde_json::from_value(json!({
+                "simulator": simulator,
+                "endpointUrl": simulator.then_some("http://127.0.0.1:4100"),
+                "accessKeyId": "ASIAEXAMPLE",
+                "secretAccessKey": "secret-of-the-key",
+                "sessionToken": "token-of-the-session",
+                "expiration": "2999-01-01T00:00:00.000Z",
+                "region": "ap-northeast-1",
+            }))
+            .expect("credentials");
+            screen(json!({ "problems": [] }), |shown| {
+                let busy = RwSignal::new(false);
+                let html = view! {
+                    <Issued
+                        credentials=credentials.clone()
+                        script=String::new()
+                        busy=busy
+                        again=|()| ()
+                        clear=|()| ()
+                    />
+                }
+                .to_html();
+                let at = |key: &str| html.find(&shown.t.text(key));
+                let order = [
+                    "sso_credentials.cli.copy_export_button",
+                    "sso_credentials.cli.steps_header",
+                    "sso_credentials.cli.reissue_button",
+                    "sso_credentials.cli.security_note",
+                ]
+                .map(|key| at(key).unwrap_or_else(|| panic!("{key}: {html}")));
+                assert!(order.is_sorted(), "{order:?}");
+                assert_eq!(
+                    at("sso_credentials.cli.simulator_note").is_some(),
+                    simulator
+                );
+                assert!(html.contains("ASIAEXAMPLE"), "{html}");
+                assert!(!html.contains("secret-of-the-key"), "{html}");
+                assert!(!html.contains("token-of-the-session"), "{html}");
+            });
+        }
     }
 }

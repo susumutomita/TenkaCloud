@@ -20,7 +20,6 @@ use tenkacloud_ui::parts::{
 };
 use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::use_router;
-use tenkacloud_ui::time::{now, since};
 
 use crate::failure::explain;
 use crate::model::{Flag, Hint, Submission};
@@ -277,17 +276,11 @@ pub fn Hints(
     let shown = move |index: usize, hint: &Hint, solved: bool, locked: bool| {
         if hint.revealed {
             let content = hint.content(t.locale()).cloned().unwrap_or_default();
-            let when = hint.revealed_at.as_deref().map(|at| {
-                let ago = since(Some(at), now(), t.locale());
-                let text = t.fill("problem_panel.hint_revealed_ago", [("ago", ago)]);
-                view! { <p class="small info">{text}</p> }
-            });
             let label = hint_number(t, "problem_panel.hint_label_colon", index);
             return view! {
                 <div class="hint">
                     <strong>{label}</strong>
                     <Markdown source=content />
-                    {when}
                 </div>
             }
             .into_any();

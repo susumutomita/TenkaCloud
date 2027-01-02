@@ -137,8 +137,19 @@ async fn parameter(host: &Host, link: &str) -> String {
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_visitor_holds_an_event() {
+    holds_an_event(false).await;
+}
+
+/// A preview is there to show every part of a screen, so it issues keys for commands too.
+#[tokio::test(flavor = "current_thread")]
+async fn a_preview_has_both_ways_into_aws() {
+    holds_an_event(true).await;
+}
+
+async fn holds_an_event(preview: bool) {
     let plugins = Rc::new(BundleLoader::new());
-    let host = Host::open(Rc::new(Machine), plugins, Rc::new(Nobody), catalog());
+    let nobody = Rc::new(Nobody);
+    let host = Host::open_for_page(Rc::new(Machine), plugins, nobody, catalog(), preview);
     let host = host.await.unwrap();
     let mut organizer = Visitor {
         host: &host,
@@ -150,7 +161,7 @@ async fn a_visitor_holds_an_event() {
     organizer.token = session["idToken"].as_str().unwrap().into();
     let accounts = organizer.sees("admin/competitor-accounts").await;
     assert!(accounts["simulator"].is_object());
-    assert!(accounts["simulator"].get("endpoint").is_none());
+    assert_eq!(accounts["simulator"].get("endpoint").is_some(), preview);
     let account = json!({
         "awsAccountId": "000000000000",
         "competitorRoleName": "TenkaCloud-SimulatorDeploy-Role",
@@ -189,19 +200,16 @@ async fn a_visitor_holds_an_event() {
     organizer.ask("PATCH", &path, time).await;
 
     let problems = team.sees("portal/me").await;
-    assert_eq!(
-        problems["problems"][0]["accessCapabilities"],
+    let ways = if preview {
+        json!(["console", "cli-credentials"])
+    } else {
         json!(["console"])
-    );
+    };
+    assert_eq!(problems["problems"][0]["accessCapabilities"], ways);
     let job = problems["problems"][0]["jobId"].as_str().unwrap();
-    let no_cli = team
-        .reply(
-            "GET",
-            &format!("portal/me/cli-credentials?jobId={job}"),
-            Value::Null,
-        )
-        .await;
-    assert_eq!(no_cli.status, 422);
+    let path = format!("portal/me/cli-credentials?jobId={job}");
+    let keys = team.reply("GET", &path, Value::Null).await;
+    assert_eq!(keys.status, if preview { 200 } else { 422 });
     let path = format!("portal/me/console-signin-url?jobId={job}");
     let link = team.sees(&path).await;
     let page = parameter(&host, link["loginUrl"].as_str().unwrap()).await;
