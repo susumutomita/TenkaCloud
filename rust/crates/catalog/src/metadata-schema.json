@@ -4,6 +4,16 @@
   "title": "TenkaCloud Problem Metadata",
   "description": "1 つの問題ディレクトリ (problems/<category>/<id>/) に置く metadata.json の構造を定義する。frontend カタログ表示と backend deploy パイプラインの両方が参照する正本。ADR-012 Phase 2 で thick metadata DSL に拡張済み (endpoints / phases / disruptions / dashboard.slots / scoring.kind 5 種)。Phase 3 で platform 側の generic scoring dispatcher が新 kind を読み始めるまでの間、旧 scoring.kind (flag/uptime) も legacy alias として valid。",
   "$defs": {
+    "environmentInstructions": {
+      "type": "object",
+      "description": "Participant Markdown appended to shared instructions for a single CloudFormation stack.",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "simulator": { "type": "string", "pattern": "\\S" },
+        "aws": { "type": "string", "pattern": "\\S" }
+      }
+    },
     "localizedHints": {
       "type": "array",
       "description": "[Issue #583 / #1108] `scoring.hints[]` の locale 別翻訳。 canonical な hint は top-level `scoring.hints[]` (id + content + penalty)。 本配列は同じ `id` を持つ entry の `content` だけを差し替える (= penalty / 順序は language-neutral なので再宣言しない)。 翻訳が無い id は top-level (= 日本語) に fall back する。",
@@ -279,6 +289,7 @@
       "minLength": 1,
       "description": "[TenkaCloud#2191] 正解後の学習用解説。脆弱性の仕組み、攻撃が成立した理由、根本対策を含める。競技中は配信せず、クラウドでは競技終了後かつ正解済み、ローカルドリルでは正解後にのみ表示する。"
     },
+    "environmentInstructions": { "$ref": "#/$defs/environmentInstructions" },
     "instructions": {
       "type": "string",
       "description": "[競技者向け] 問題ページに常時表示する『はじめに — 最初の一手・進め方』。 Markdown 可、 画像 (<img>, https URL) も描画される。 ネタバレ厳禁 (採点数値 / hardened state / surprise mechanics は書かない)。 任意。 同ディレクトリに diagram.svg を置くとアーキテクチャ図として併せて表示される。"
@@ -565,6 +576,7 @@
         "en": {
           "type": "object",
           "additionalProperties": false,
+          "dependencies": { "environmentInstructions": ["instructions"] },
           "properties": {
             "name": {
               "type": "string"
@@ -579,6 +591,7 @@
               "type": "string",
               "minLength": 1
             },
+            "environmentInstructions": { "$ref": "#/$defs/environmentInstructions" },
             "instructions": {
               "type": "string"
             },
@@ -1681,6 +1694,28 @@
     }
   },
   "allOf": [
+    {
+      "if": {
+        "anyOf": [
+          { "required": ["environmentInstructions"] },
+          {
+            "required": ["i18n"],
+            "properties": {
+              "i18n": {
+                "required": ["en"],
+                "properties": { "en": { "required": ["environmentInstructions"] } }
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "required": ["cfnTemplate", "instructions"],
+        "properties": {
+          "runtime": { "properties": { "provider": { "const": "aws" } } }
+        }
+      }
+    },
     {
       "if": {
         "required": ["runtime"],

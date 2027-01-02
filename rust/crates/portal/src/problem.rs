@@ -753,8 +753,11 @@ fn asked(problem: &Problem) -> Asked {
 fn Running(#[prop(optional)] local: bool) -> impl IntoView {
     let played = use_played();
     let network = played.part(|problem| problem.competition_network);
-    let terminal =
-        played.part(|problem| problem.terminal && problem.status == Deployment::Complete);
+    let terminal = played.part(move |problem| {
+        problem.terminal
+            && problem.status == Deployment::Complete
+            && !(local && problem.lab_terminal())
+    });
     let asked = played.part(asked);
     view! {
         <Show when=move || network.get()>
@@ -858,6 +861,52 @@ mod tests {
             let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
             test(&html, shown.t);
         });
+    }
+
+    #[test]
+    fn local_terminal_opens_in_the_first_step_and_keeps_the_console_separate() {
+        for allowed in [true, false] {
+            let task = problem(
+                "demo",
+                json!({
+                    "terminal":true,"consoleKind":"simulator","awsAccountId":"demo",
+                    "accessCapabilities":if allowed{vec!["console"]}else{vec![]}
+                }),
+            );
+            screen(json!({"localPlay":true,"problems":[task]}), |shown| {
+                provide_context(crate::access::Console::new(shown.portal));
+                let html = view! {<ProblemPage job="job-demo".to_owned()/>}.to_html();
+                let t = shown.t;
+                let terminal = t.text("problem_panel.terminal_header");
+                assert_eq!(html.matches(&terminal).count(), 1);
+                assert!(html.find(&terminal).unwrap() < html.find("id=\"activity\"").unwrap());
+                assert!(html.contains(&t.text("play.open_lab")));
+                assert_eq!(html.contains(&t.text("play.aws")), allowed);
+            });
+        }
+    }
+
+    #[test]
+    fn old_packs_keep_all_shared_steps_in_both_languages() {
+        for (prefix, section) in [
+            ("AWS では、", "**AWS で動いているとき**"),
+            ("On AWS, ", "**If the problem runs on AWS**"),
+        ] {
+            let steps = format!(
+                "## One\n\n{prefix}remote.\n\nLocal step.\n\n{section}\n\nRemote steps.\n\n## Two\n\nLast step.\n\n```\nAWS では、example\n```"
+            );
+            for simulator in [true, false] {
+                shown(
+                    json!({"terminal":true,"consoleKind":if simulator{"simulator"}else{"aws"},"instructions":steps}),
+                    json!({"localPlay":true}),
+                    |html, _| {
+                        assert!(html.contains("Local step.") && html.contains("Last step."));
+                        assert!(html.contains("Remote steps.") && html.contains("remote."));
+                        assert!(html.contains("AWS では、example"));
+                    },
+                );
+            }
+        }
     }
 
     #[test]

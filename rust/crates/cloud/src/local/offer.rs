@@ -295,13 +295,53 @@ fn participant_services(role: &Value) -> Vec<&str> {
     services
 }
 
+#[derive(Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+enum Environment {
+    Aws,
+    Simulator,
+}
+
+/// Append only the selected public note before the event pins the participant text.
+/// Never interpret headings, commands, or code blocks in the common Markdown.
+fn stack_instructions(texts: &mut Map<String, Value>, amazon: bool) -> Result<()> {
+    let Some(notes) = texts.remove("environmentInstructions") else {
+        return Ok(());
+    };
+    let notes: HashMap<Environment, String> = serde_json::from_value(notes).map_err(|_| {
+        Fault::internal("environmentInstructions accepts text under simulator and aws")
+    })?;
+    if notes.is_empty() || notes.values().any(|note| note.trim().is_empty()) {
+        fail!("environmentInstructions needs at least one note and no blank values");
+    }
+    let common = required(texts.get("instructions"), "instructions")?;
+    let selected = if amazon {
+        Environment::Aws
+    } else {
+        Environment::Simulator
+    };
+    if let Some(note) = notes.get(&selected) {
+        let combined = format!("{common}\n\n{note}");
+        texts.insert("instructions".into(), Value::String(combined));
+    }
+    Ok(())
+}
+
 fn stack_problem(
     problem_id: &str,
     directory: &Path,
     source: &Snapshot,
     features: &Features,
 ) -> Result<Problem> {
-    let metadata = read_metadata(directory)?;
+    let mut metadata = read_metadata(directory)?;
+    stack_instructions(&mut metadata, features.amazon)?;
+    if let Some(english) = metadata
+        .get_mut("i18n")
+        .and_then(|t| t.get_mut("en"))
+        .and_then(Value::as_object_mut)
+    {
+        stack_instructions(english, features.amazon)?;
+    }
     let template = read(&directory.join(field(&metadata, "cfnTemplate")?))?;
     let mut definition = stack_body(problem_id.to_owned(), &template, &metadata)?;
     let stack = document(&template)?;
@@ -608,4 +648,44 @@ pub fn stack_offer_where(
         }
     }
     Ok(offer)
+}
+
+#[cfg(test)]
+mod instruction_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn shared_text_is_preserved_even_if_it_resembles_old_environment_labels() {
+        for common in [
+            "On AWS, use this example.\n",
+            "**AWS で動いているとき**\n\n```\nAWS では、example\n```",
+            "**If the problem runs on AWS**\n\nShared example.",
+        ] {
+            for amazon in [true, false] {
+                let mut input = tenkacloud_core::object!({"instructions":common});
+                stack_instructions(&mut input, amazon).expect("valid note");
+                assert_eq!(input["instructions"], common);
+                input.insert("environmentInstructions".into(), json!({"aws":"AWS note."}));
+                stack_instructions(&mut input, amazon).expect("valid note");
+                let extra = if amazon { "\n\nAWS note." } else { "" };
+                assert_eq!(input["instructions"], format!("{common}{extra}"));
+                assert!(!input.contains_key("environmentInstructions"));
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_instructions_are_reported_even_for_the_other_environment() {
+        for notes in [
+            json!({}),
+            json!({"simulator":false}),
+            json!({"aws":" "}),
+            json!({"unknown":"note"}),
+        ] {
+            let mut input =
+                tenkacloud_core::object!({"instructions":"common","environmentInstructions":notes});
+            assert!(stack_instructions(&mut input, false).is_err());
+        }
+    }
 }

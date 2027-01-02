@@ -41,6 +41,7 @@ pub fn Launch() -> impl IntoView {
         .portal
         .view
         .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
+    let lab = played.part(move |p| local && p.lab_terminal());
     let target = played.part(|problem| {
         let page = problem
             .stack_outputs
@@ -56,20 +57,20 @@ pub fn Launch() -> impl IntoView {
         });
         (action, page.map(|(name, url)| (name.clone(), url.clone())))
     });
-    move || match target.get() {
+    let action = move || match target.get() {
         (Action::OpenConsole, _) if console.is_some() => {
             let open = move |()| {
                 if let Some(console) = console {
                     console.open(t, &played.job.get_value())
                 }
             };
-            view! {<div><Button kind=Kind::Primary press=open>{t.at(if local {"play.open_lab"} else {"play.aws"})}</Button></div>}
+            view! {<div><Button kind=if lab.get(){Kind::Normal}else{Kind::Primary} press=open>{t.at(if local && !lab.get() {"play.open_lab"} else {"play.aws"})}</Button></div>}
                 .into_any()
         }
         (Action::OpenPage, Some((name, address))) => {
             view! {<div><Access name=name address=address primary=true /></div>}.into_any()
         }
-        (Action::OpenActivity, _) => {
+        (Action::OpenActivity, _) if !lab.get() => {
             let open = move |()| {
                 let activity = tenkacloud_ui::browser::window()
                     .and_then(|w| w.document())
@@ -82,6 +83,10 @@ pub fn Launch() -> impl IntoView {
             view! {<div><Button kind=Kind::Primary press=open>{t.at("play.activity")}</Button></div>}.into_any()
         }
         _ => ().into_any(),
+    };
+    view! {
+        <Show when=move ||lab.get()><crate::terminal::Terminal problem=played.id.get_value() lab=true /></Show>
+        {action}
     }
 }
 

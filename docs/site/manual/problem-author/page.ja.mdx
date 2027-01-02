@@ -43,6 +43,21 @@ tenkacloud pack example ./my-pack/problems/challenges/my-problem
 
 最初のコマンドで遊べる AWS の見本ができます。次のコマンドはフォルダー名を ID に使い、別の問題を追加します。`instructions` に状況、目標、最初の操作、作業場所、提出するものを書きます。`tenkacloud pack schema` で項目を確認できます。
 
+AWS CloudFormation のスタックが 1 つの問題では、共通の説明を `instructions` に書きます。実行環境ごとに段落を追加するには、同じ階層の `environmentInstructions.simulator` と `environmentInstructions.aws` のうち必要なものを指定します。英訳は `i18n.en` に入れ、各言語で共通の説明も用意します。本体は問題を読み込むときに、実行環境に合う公開用の段落だけを末尾に追加します。個人プレイでも大会でもスタックの実行環境で決まります。既存の大会の説明は変わりません。指定しなければ問題文のすべての行をそのまま表示します。
+
+たとえば日本語の説明と同じ階層に次の項目を入れます。
+
+```json
+{
+  "environmentInstructions": {
+    "simulator": "この PC で見本の状態を確認します。",
+    "aws": "AWS で見本の状態を確認します。"
+  }
+}
+```
+
+公開する前に、利用する本体の対応状況を確認してください。v3.3.0 は厳密な検査を行うカタログでこの項目を拒否します。SDK パックでは検査を通っても追加の段落は表示されません。すべての本体が対応するまで必要な手順は共通の説明に残してください。
+
 AWS では `ExternalId` の条件を維持し、`ParticipantViewerRole` に問題のリソースだけを読む権限を付けます。`ParticipantViewerRoleArn` と、手元の画面用の `ParameterName` を出力します。
 
 `problemsRoot` で指定したディレクトリの下に `challenges/<id>/` または `battles/<id>/` を作り、問題を置いてください。起動と `pack validate` は同じ検査を行います。表示された相対パスと項目を直して再確認してください。複数の取得元で ID が重なる場合は、表示された番号を取得元の順番と照合します。Docker など実行環境の有無は別に確認してください。
