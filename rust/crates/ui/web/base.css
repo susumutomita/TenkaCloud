@@ -433,7 +433,6 @@
   }
   .step-head {
     display: flex;
-    flex-wrap: wrap;
     gap: 8px 12px;
     align-items: center;
     & h2 {
@@ -442,6 +441,7 @@
     }
   }
   .step-number {
+    flex: none;
     display: grid;
     place-items: center;
     width: 28px;
@@ -730,7 +730,15 @@
         margin-inline: auto;
       }
     }
-    &.closed > .body {
+    /* Before the sign-in there is no menu. */
+    &.only > .body {
+      grid-template-columns: minmax(0, 1fr);
+      background: none;
+      & > :is(.side, .reopener) {
+        display: none;
+      }
+    }
+    &.closed:not(.only) > .body {
       grid-template-columns: minmax(0, 1fr);
       background: none;
       & > .side {
@@ -771,7 +779,9 @@
     }
   }
 
-  /* Only the icons of the tools, whose words are still there for whoever hears them. */
+  /* Only the icons of the tools, whose words are still there for whoever hears them. The score and
+     the team lose theirs last. */
+  .snug .tools > :nth-last-child(n + 3) button > span:not(:first-child),
   .tight .tools button > span:not(:first-child) {
     position: absolute;
     width: 1px;
@@ -1164,8 +1174,10 @@
   color: inherit;
   font-style: normal;
 }
-.play-search .words {
-  max-width: 660px;
+/* Giving up is no second way to go on. */
+.give-up {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--edge);
 }
 @media (max-width: 688px) {
   .play-list .play-hero {

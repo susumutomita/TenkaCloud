@@ -150,7 +150,7 @@ def play(page, title, *, next_challenge=False):
     if title == "Hello World":
         # The ways into AWS have a page of their own, with the keys for commands beside the console.
         button.click()
-        page.get_by_role("button", name="資格情報を発行する", exact=True).wait_for()
+        page.get_by_role("button", name="鍵を発行する", exact=True).wait_for()
         button = page.get_by_role("button", name="AWS の画面を開く", exact=True)
     with page.context.expect_page() as opportunity:
         button.click()

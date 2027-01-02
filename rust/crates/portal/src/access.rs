@@ -222,7 +222,10 @@ pub fn Return() -> impl IntoView {
             let press = move |()| {
                 router.go(&crate::problems::address(&job));
                 // Whoever comes back from there has something to answer with.
-                request_animation_frame(|| browser::reveal_part("activity"));
+                // It waits until the page stands at its beginning.
+                request_animation_frame(|| {
+                    request_animation_frame(|| browser::reveal_part("activity"));
+                });
             };
             view! { <Back text=text press=press /> }
         })
@@ -364,6 +367,8 @@ fn Commands(
     let t = use_t();
     let portal = use_portal();
     let issued = RwSignal::new(None::<(Credentials, String)>);
+    // They look like the ones before them.
+    let renewed = RwSignal::new(false);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let job = StoredValue::new(job);
@@ -380,7 +385,10 @@ fn Commands(
                 Ok((credentials, script))
             });
             match ready {
-                Ok(ready) => drop(issued.try_set(Some(ready))),
+                Ok(ready) => {
+                    let _ = renewed.try_set(issued.try_get_untracked().flatten().is_some());
+                    let _ = issued.try_set(Some(ready));
+                }
                 Err(why) => drop(error.try_set(Some(why))),
             }
             let _ = busy.try_set(false);
@@ -406,7 +414,10 @@ fn Commands(
                 script=script
                 busy=busy
                 again=issue
-                clear=move |()| issued.set(None)
+                clear=move |()| {
+                    renewed.set(false);
+                    issued.set(None);
+                }
             />
         }
         .into_any(),
@@ -424,6 +435,11 @@ fn Commands(
         // Nobody should type all of it first and learn this afterwards.
         {sample.then(|| view! { <p class="small">{t.at("sso_credentials.cli.in_page")}</p> })}
         {trouble}
+        {move || {
+            renewed
+                .get()
+                .then(|| view! { <Status tone=Tone::Good>{t.text("sso_credentials.cli.reissued")}</Status> })
+        }}
         {shown}
     }
 }

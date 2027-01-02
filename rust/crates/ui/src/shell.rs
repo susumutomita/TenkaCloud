@@ -65,6 +65,9 @@ pub fn Tool(
     icon: Option<Signal<&'static str>>,
     #[prop(into)] text: Signal<String>,
     #[prop(optional, into)] busy: Signal<bool>,
+    /// It leads to another page.
+    #[prop(optional)]
+    leads: bool,
     #[prop(into)] press: Callback<()>,
 ) -> impl IntoView {
     let place = classes([
@@ -86,6 +89,8 @@ pub fn Tool(
             <button
                 type="button"
                 class=class
+                title=text
+                data-leads=leads.then_some("")
                 // Disabled, it would lose the focus.
                 aria-disabled=move || busy.get().then_some("true")
                 aria-busy=move || busy.get().then_some("true")
@@ -217,7 +222,12 @@ pub fn Shell(
         let target = event
             .target()
             .and_then(|target| target.dyn_into::<web_sys::Element>().ok());
-        let entry = target.and_then(|target| target.closest("[role='menuitem']").ok().flatten());
+        let entry = target.and_then(|target| {
+            target
+                .closest("[role='menuitem'], [data-leads]")
+                .ok()
+                .flatten()
+        });
         if entry.is_some() {
             put_away();
         }
@@ -241,16 +251,22 @@ pub fn Shell(
         }
         path
     });
-    // Where the words of the tools leave less than half of the title, their icons are enough.
+    // Where the words of the tools leave too little of the title, the icons of some are enough,
+    // and of all where it is still less than half.
     Effect::new(move || {
         let Some(bar) = bar.get() else { return };
         if window().is_some() {
             let header = bar.clone();
             on_resize(&bar, move || {
-                let _ = header.class_list().remove_1("tight");
+                let classes = header.class_list();
+                let _ = classes.remove_2("snug", "tight");
                 let title = header.query_selector("a > span").ok().flatten();
-                if title.is_some_and(|title| title.scroll_width() > 2 * title.client_width()) {
-                    let _ = header.class_list().add_1("tight");
+                let Some(title) = title else { return };
+                if title.scroll_width() > title.client_width() {
+                    let _ = classes.add_1("snug");
+                }
+                if title.scroll_width() > 2 * title.client_width() {
+                    let _ = classes.add_1("tight");
                 }
             });
         }
@@ -258,7 +274,13 @@ pub fn Shell(
     let class = move || {
         let menu = if closed.get() { "closed" } else { "" };
         let tools = if tools_open.get() { "tools-open" } else { "" };
-        classes(["shell", menu, tools])
+        // A page before the sign-in has nowhere else to go.
+        let only = if places.with(Vec::is_empty) {
+            "only"
+        } else {
+            ""
+        };
+        classes(["shell", menu, tools, only])
     };
     let current =
         Memo::new(move |_| places.with(|sections| current_path(&router.path(), sections)));

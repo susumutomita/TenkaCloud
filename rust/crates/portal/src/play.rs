@@ -21,7 +21,7 @@ fn page_finish(portal: Portal, event: &str) -> Option<String> {
     let (kept, address) = link.split_once(' ')?;
     let finish = address
         .strip_prefix(ORGANIZER)?
-        .strip_prefix("/events#finish=")?;
+        .strip_prefix("/play#finish=")?;
     let plain = !finish.is_empty() && finish.bytes().all(|byte| byte.is_ascii_hexdigit());
     (kept == event && plain).then(|| address.to_owned())
 }
@@ -113,7 +113,7 @@ pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl Into
     let back = StoredValue::new(if local_play {
         format!("{origin}/play")
     } else {
-        format!("{origin}/events#finish={nonce}")
+        format!("{origin}/play#finish={nonce}")
     });
     let key = StoredValue::new(Some(key.to_owned()));
     let message = move |failure: Failure| {
@@ -252,6 +252,13 @@ pub fn End() -> impl IntoView {
     let error = RwSignal::new(false);
     let end = move |()| {
         if let Some(address) = page_end(portal) {
+            // The list tells how it ended.
+            let points = portal
+                .view
+                .with_untracked(|view| view.as_ref().map(|view| view.total_score.to_string()));
+            if let Some(points) = points {
+                Kept::Tab.set(tenkacloud_ui::catalog::GIVEN_UP, &points);
+            }
             portal.leave();
             browser::open_here(&address);
             return;

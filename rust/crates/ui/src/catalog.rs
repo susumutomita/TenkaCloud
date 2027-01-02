@@ -149,6 +149,9 @@ pub fn solved_in_page(problem: &str) -> String {
     format!("TenkaCloud.practice.solved.{problem}")
 }
 
+/// Where such a page keeps the points of the run that somebody has just given up.
+pub const GIVEN_UP: &str = "TenkaCloud.practice.given-up";
+
 #[component]
 pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl IntoView {
     let t = use_t();

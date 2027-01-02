@@ -303,12 +303,25 @@ fn Open(
     let status = played.part(|problem| problem.status);
     let asked = played.part(asked_for);
     let asks = Memo::new(move |_| !over.get() && running.get() && asked.get() != Asked::Nothing);
+    let told = played.part(|problem| problem.cleared() && asked_for(problem) == Asked::Flag);
+    let answer_title = move || {
+        t.text(if told.get() {
+            "play.step_result"
+        } else {
+            "play.step_answer"
+        })
+    };
     let second = Signal::derive(move || opens.get().then_some(2));
     let first = Signal::derive(move || asks.get().then_some(1));
+    let problem_is_own = untrack(|| played.is_own());
     let about = played.part(move |problem| {
         enters_aws(problem).then(|| {
             t.text(if problem.in_simulator() {
-                "problem_panel.lab_practice"
+                if problem_is_own {
+                    "problem_panel.lab_practice"
+                } else {
+                    "problem_panel.lab_practice_team"
+                }
             } else {
                 "problem_panel.lab_account"
             })
@@ -373,7 +386,7 @@ fn Open(
                 </Show>
                 <div id="activity">
                     <Show when=move || asks.get()>
-                        <Step number=second title=t.at("play.step_answer")>
+                        <Step number=second title=Signal::derive(answer_title)>
                             {move || match asked.get() {
                                 Asked::Study => view! { <Study /> }.into_any(),
                                 Asked::Flag => view! { <OneAnswer /> }.into_any(),

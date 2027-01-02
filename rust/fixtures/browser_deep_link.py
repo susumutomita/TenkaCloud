@@ -102,7 +102,7 @@ def run(browser, url, lang, width, problem, preview, screenshots):
     if problem == "hello-world":
         access = re.compile("SSO 資格情報を開く|Open SSO Credentials")
         participant.get_by_role("button", name=access).click()
-        expect(participant.get_by_text("CLI / SDK").first).to_be_visible()
+        expect(participant.get_by_text(re.compile("CLI 用の鍵|Keys for the CLI")).first).to_be_visible()
         participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).click()
         cloud = page.frame_locator("iframe").nth(2)
         cloud.locator("a.service").click()

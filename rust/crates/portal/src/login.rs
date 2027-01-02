@@ -6,14 +6,14 @@ use leptos::leptos_dom::helpers::window_event_listener;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Deserialize;
-use tenkacloud_ui::brand::BrandMark;
 use tenkacloud_ui::http::{Api, Call, Failure};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::router::use_router;
 use tenkacloud_ui::session::Token;
-use tenkacloud_ui::shell::Languages;
+use tenkacloud_ui::shell::{LanguageMenu, Shell};
 use tenkacloud_ui::sign_in::{Door, OrganizationSignIn, is_invitation, take_invite};
 
+use crate::config::Config;
 use crate::state::{MemberTeam, use_portal};
 
 /// The keys of this screen's texts that a failed sign-in leads to.
@@ -38,67 +38,6 @@ fn ErrorLine(#[prop(into)] text: Signal<Option<String>>) -> impl IntoView {
                 </div>
             }
         })
-    }
-}
-
-/// `8,420`.
-fn grouped(points: i64) -> String {
-    format!("{},{:03}", points / 1000, points % 1000)
-}
-
-/// What a ranking looks like. It says that it is an example, and it stands still, so that nobody
-/// takes it for the one of their event.
-#[component]
-fn Board() -> impl IntoView {
-    let rows = [
-        ("team-shogun", 8420),
-        ("team-honnoji", 7990),
-        ("team-sekigahara", 7710),
-    ];
-    let row = move |(index, (name, points)): (i64, (&'static str, i64))| {
-        view! {
-            <div class=if index == 0 { "row lead" } else { "row" }>
-                <span class="rank">{index + 1}</span>
-                <span class="name">{name}</span>
-                <span class="pts">{grouped(points)}</span>
-            </div>
-        }
-    };
-    (0..).zip(rows).map(row).collect_view()
-}
-
-#[component]
-fn Stage() -> impl IntoView {
-    let t = use_t();
-    let lede = if use_portal().config().keys {
-        "login.stage_lede"
-    } else {
-        "login.stage_lede_member"
-    };
-    view! {
-        <aside class="stage">
-            <div class="brand">
-                <BrandMark size=22 />
-                <span>"Tenka" <span class="sub">"Cloud"</span></span>
-            </div>
-            <div class="center">
-                <div class="eyebrow">{t.at("login.stage_eyebrow")}</div>
-                <h1>
-                    <span>{t.at("login.stage_h1_a")}</span>
-                    <em>{t.at("login.stage_h1_em")}</em>
-                </h1>
-                <p class="lede">{t.at(lede)}</p>
-                <div class="live-card" aria-hidden="true">
-                    <div class="head">
-                        <span>{t.at("login.example")}</span>
-                    </div>
-                    <Board />
-                </div>
-            </div>
-            <div class="stage-foot">
-                <span>"TenkaCloud"</span>
-            </div>
-        </aside>
     }
 }
 
@@ -172,9 +111,8 @@ fn TeamChoice(teams: Vec<MemberTeam>) -> impl IntoView {
         }
     };
     view! {
-        <div class="kicker">{t.at("login.kicker")}</div>
-        <h2>{t.at("login.choose_team_h")}</h2>
-        <p class="event">{t.at("login.choose_team_p")}</p>
+        <h1>{t.at("login.choose_team_h")}</h1>
+        <p class="lede">{t.at("login.choose_team_p")}</p>
         <ErrorLine text=error />
         <div class="teams">{teams.into_iter().map(choice).collect_view()}</div>
     }
@@ -295,8 +233,6 @@ pub fn Login() -> impl IntoView {
     let config = StoredValue::new(portal.config());
     let key = RwSignal::new(String::new());
     let linked = RwSignal::new(false);
-    // Stays set while the key is edited, so that the page does not jump.
-    let scanned = RwSignal::new(false);
     let invitation = RwSignal::new(None::<String>);
     let take = move || {
         let Some(invite) = take_invite() else {
@@ -309,7 +245,6 @@ pub fn Login() -> impl IntoView {
             linked.set(
                 !config.with_value(|c| c.in_page) && !is_invitation(&invite) && !invite.is_empty(),
             );
-            scanned.set(linked.get_untracked());
             key.set(invite);
         }
     };
@@ -343,13 +278,14 @@ pub fn Login() -> impl IntoView {
         let practice = config
             .practice_minutes
             .filter(|_| invitation.with(Option::is_none));
+        let lede = if config.keys {
+            "login.stage_lede"
+        } else {
+            "login.stage_lede_member"
+        };
         view! {
-            <div class="kicker">{t.at("login.kicker")}</div>
-            <h2>{t.at("login.submit")}</h2>
-            <p class="event">
-                <span class="pin"></span>
-                {t.at(config.title())}
-            </p>
+            <h1>{t.at("login.submit")}</h1>
+            <p class="lede">{t.at(lede)}</p>
             {ended}
             {choice
                 .get()
@@ -377,23 +313,21 @@ pub fn Login() -> impl IntoView {
         }
     };
     view! {
-        <div class="tc-login">
-            <div class="auth" class:scanned=move || scanned.get()>
-                <Stage />
-                <main class="panel">
-                    <div class="topbar">
-                        <Languages />
-                    </div>
-                    <div class="form-wrap">
-                        {move || match choice.get().filter(|teams| !teams.is_empty()) {
-                            Some(teams) => view! { <TeamChoice teams=teams /> }.into_any(),
-                            None => form().into_any(),
-                        }}
-                    </div>
-                    <div class="legal">{t.at("login.legal")}</div>
-                </main>
+        <Shell
+            title=t.at(config.with_value(Config::title))
+            places=Signal::stored(Vec::new())
+            tools=|| view! { <LanguageMenu /> }
+        >
+            <div class="tc-login">
+                <div class="form-wrap">
+                    {move || match choice.get().filter(|teams| !teams.is_empty()) {
+                        Some(teams) => view! { <TeamChoice teams=teams /> }.into_any(),
+                        None => form().into_any(),
+                    }}
+                </div>
+                <p class="legal">{t.at("login.legal")}</p>
             </div>
-        </div>
+        </Shell>
     }
 }
 

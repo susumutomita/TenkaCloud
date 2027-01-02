@@ -67,7 +67,10 @@
     "retry": "Try again",
     "failed": "Could not prepare the challenge.",
     "unavailable": "Connect the required account in event settings.",
-    "cleaned": "Your lab is cleaned up."
+    "cleaned": "Your lab is cleaned up.",
+    "returning": "Back to the list…",
+    "ended": "You stopped “{name}”",
+    "ended_score": "You had {score} points."
   },
   "solo": {
     "finished": "Finished",
@@ -82,7 +85,7 @@
     "connected": "Ready",
     "not_connected": "Needs attention",
     "checking": "Checking",
-    "connection_settings": "Open connection settings",
+    "connection_settings": "Open cloud connections",
     "needs_machine": "This challenge needs a virtual machine.",
     "needs_aws": "This challenge needs a real AWS account.",
     "needs_cloud": "This challenge needs another cloud provider.",
@@ -98,7 +101,7 @@
     "empty": "No matching challenges. Try another search or clear the filters.",
     "pick": "Pick a challenge and play",
     "free": "AWS challenges also run in a simulation on this computer. You need no cloud account, and nothing is billed.",
-    "next": "Next for you",
+    "next": "Not solved yet",
     "all": "All challenges",
     "again": "Play again",
     "continue": "Continue",
@@ -113,7 +116,10 @@
     "time_up": "Time is up",
     "cleaned": "Your lab is closed and cleaned up.",
     "play_next": "Play next: {name}",
-    "others": "More challenges"
+    "others": "More challenges",
+    "found": "Found",
+    "end_ask": "Stop this challenge?",
+    "end_warning": "The environment of this challenge is cleaned up. You cannot bring it back."
   },
   "nav": {
     "refresh_latest": "Refresh latest state",

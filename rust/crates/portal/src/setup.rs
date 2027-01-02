@@ -4,11 +4,10 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tenkacloud_core::js::{length, trim};
-use tenkacloud_ui::brand::BrandMark;
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{Button, Dialog, Field, Foot, Kind, Line};
 use tenkacloud_ui::router::use_router;
-use tenkacloud_ui::shell::Languages;
+use tenkacloud_ui::shell::{LanguageMenu, Shell};
 
 use crate::state::use_portal;
 
@@ -116,6 +115,11 @@ pub fn Rename(open: RwSignal<bool>) -> impl IntoView {
         let wrong = name.with(|name| wrong(name)).map(|key| t.text(key));
         failure.get().or(wrong)
     });
+    // What is wrong says the same rules.
+    let rules = move || match problem.with(Option::is_some) {
+        true => String::new(),
+        false => t.text("team_setup.field_constraint"),
+    };
     let same = move || name.with(|name| Some(trim(name).to_owned())) == current();
     let off = Signal::derive(move || same() || name.with(|name| wrong(name).is_some()));
     let submit = move |event: SubmitEvent| {
@@ -154,7 +158,7 @@ pub fn Rename(open: RwSignal<bool>) -> impl IntoView {
                 <p>{t.at("team_setup.edit_description")}</p>
                 <Field
                     label=t.at("team_setup.field_label")
-                    note=t.at("team_setup.field_constraint")
+                    note=Signal::derive(rules)
                     wrong=problem
                 >
                     <Line text=name off=busy />
@@ -232,25 +236,15 @@ pub fn Setup() -> impl IntoView {
         None => view! { <div class="rules">{t.at("team_setup.field_constraint")}</div> }.into_any(),
     };
     view! {
+        <Shell
+            title=t.at(portal.config().title())
+            places=Signal::stored(Vec::new())
+            tools=|| view! { <LanguageMenu /> }
+        >
         <div class="tc-team-setup">
-            <header class="topbar">
-                <div class="brand">
-                    <BrandMark size=20 />
-                    <span>"TenkaCloud"</span>
-                    <span class="sep">"—"</span>
-                    <span class="event">{t.at(portal.config().title())}</span>
-                </div>
-                <Languages />
-            </header>
             <Steps />
             <div class="stage">
                 <form class="card" on:submit=submit novalidate>
-                    <div class="eyebrow">
-                        <span class="mk">
-                            <BrandMark size=14 />
-                        </span>
-                        {t.at("team_setup.eyebrow")}
-                    </div>
                     <h1>{t.at("team_setup.title")}</h1>
                     <p class="sub">{t.at("team_setup.description")}</p>
                     {move || {
@@ -308,6 +302,7 @@ pub fn Setup() -> impl IntoView {
                 </form>
             </div>
         </div>
+        </Shell>
     }
 }
 

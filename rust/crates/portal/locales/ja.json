@@ -61,11 +61,7 @@
     "submit": "サインイン",
     "field_label": "チームログインキー",
     "field_placeholder": "チームに配布されたキー",
-    "stage_eyebrow": "参加者の画面",
-    "stage_h1_a": "クラウドの腕前を、",
-    "stage_h1_em": "計測する場所へ。",
     "stage_lede": "自分のチームの問題、スコア、順位を見る画面です。",
-    "kicker": "参加者の画面",
     "session_ended_lead": "サインインが無効になりました。",
     "session_ended_body": "チームログインキーで、もう一度サインインしてください。以前のキーが使えない場合は、主催者に新しいキーを確認してください。",
     "field_desc": "主催者がチームごとに渡すキーです。サインインにだけ使い、このブラウザーには保存しません。",
@@ -85,8 +81,7 @@
     "practice_full": "いまは満席です。数分後にもう一度お試しください。",
     "practice_wait": "続けて開始できる回数を超えました。1 分後にもう一度お試しください。",
     "practice_failed": "開始できませんでした。もう一度お試しください。",
-    "err_wrong": "チームログインキーが無効か、環境がすでに削除されています。",
-    "example": "スコアボードの例"
+    "err_wrong": "チームログインキーが無効か、環境がすでに削除されています。"
   },
   "team_setup": {
     "title": "チーム名を決めましょう",
@@ -101,7 +96,6 @@
     "edit_submit_button": "保存",
     "cancel_button": "キャンセル",
     "validation_failed": "この名前は使えません。40 文字までで、日本語、英数字、スペース、_ と - だけを使ってください。",
-    "eyebrow": "参加の準備",
     "step_signin": "サインイン",
     "step_name": "チーム名",
     "step_start": "開始",
@@ -168,7 +162,7 @@
     "fetch_failed": "お知らせを読み込めませんでした",
     "loading": "お知らせを読み込んでいます…",
     "empty_header": "お知らせは、まだありません",
-    "empty_hint": "主催者が送ると、ここに出ます。",
+    "empty_hint": "主催者が送ると、ここに出ます。自動更新が OFF のときは、画面の上の「最新の状態に更新」を押すと届きます。",
     "severity_info": "お知らせ",
     "severity_warning": "注意"
   },
@@ -182,7 +176,7 @@
     "col_rank": "順位",
     "col_team": "チーム",
     "col_score": "スコア",
-    "col_progress": "解いた数",
+    "col_progress": "解いた問題",
     "you_suffix": "(あなた)",
     "empty": "参加チームがありません"
   },
@@ -261,17 +255,17 @@
     "external_portal_button": "{provider} の画面を開く",
     "external_portal_hint": "この問題は {provider} で動きます。{provider} の画面を開き、主催者から受け取ったアカウントでサインインしてください。",
     "cli": {
-      "section_header": "CLI / SDK の一時資格情報",
-      "body": "自分の PC のターミナル (コマンドを打ち込む画面) やプログラムから、AWS を操作するための鍵を発行します。この問題で許された操作だけができ、決まった時間で使えなくなります。",
-      "issue_button": "資格情報を発行する",
-      "reissue_button": "発行し直す",
-      "clear_button": "画面から消す",
-      "reveal_secrets_button": "鍵を表示",
-      "hide_secrets_button": "鍵を隠す",
-      "copy_export_button": "設定をまとめてコピー",
+      "section_header": "CLI 用の鍵",
+      "body": "自分の PC のターミナル (コマンドを打ち込む画面。CLI と呼びます) や、プログラム (SDK という部品を使います) から、AWS を操作するための鍵を発行します。この問題で許された操作だけができ、決まった時間で使えなくなります。",
+      "issue_button": "鍵を発行する",
+      "reissue_button": "新しい鍵を発行する",
+      "clear_button": "鍵の表示を閉じる",
+      "reveal_secrets_button": "伏せ字を外す",
+      "hide_secrets_button": "伏せ字に戻す",
+      "copy_export_button": "鍵をまとめてコピー",
       "ttl_remaining": "あと {minutes} 分 {seconds} 秒使えます",
       "expired_note": "この鍵は使えなくなりました。発行し直してください。",
-      "error_header": "資格情報の発行に失敗しました",
+      "error_header": "鍵を発行できませんでした",
       "operation_failed": "AWS アクセスの確認に失敗しました ({operation}): {reason}",
       "assume_role_failed": "AWS のロールに切り替えられませんでした ({stage}): {reason}",
       "stage_competitor": "競技者アカウントのロール",
@@ -280,11 +274,12 @@
       "absent": "この問題では、コマンド用の鍵は発行できません。AWS の画面を使ってください。",
       "in_page": "ここは見本のページなので、発行した鍵を PC のターミナルに入れても、つながりません。PC で起動した TenkaCloud の鍵は、そのまま使えます。",
       "steps_header": "ターミナルでの使い方",
-      "step_open": "AWS CLI を入れた PC で、新しいターミナル (Bash か Zsh) を開きます。",
-      "step_paste": "「設定をまとめてコピー」を押し、ターミナルに貼り付けて実行します。",
+      "step_open": "AWS CLI を入れた PC で、新しいターミナルを開きます。Mac と Linux ではそのまま、Windows では WSL か Git Bash を使います。",
+      "step_paste": "「鍵をまとめてコピー」を押し、ターミナルに貼り付けて実行します。",
       "step_verify": "次のコマンドで、つながったかを確かめます。AWS アカウントの番号が返れば成功です。",
       "step_problem": "問題のページを見ながら、同じターミナルでコマンドを実行します。",
-      "simulator_note": "鍵でできるのは、この問題に要る操作だけです。S3 の一覧などは、正しくつながっていても断られます。本物の AWS を使うときは、別のターミナルを開いてください。"
+      "simulator_note": "鍵でできるのは、この問題に要る操作だけです。S3 の一覧などは、正しくつながっていても断られます。本物の AWS を使うときは、別のターミナルを開いてください。",
+      "reissued": "新しい鍵に変わりました。もう一度コピーして貼り付けてください。"
     },
     "closed_before": "競技はまだ始まっていません。始まると AWS を開けるようになります。",
     "closed_after": "競技は終了しました。AWS はもう開けません。",
@@ -384,7 +379,9 @@
     "lab_practice": "あなた専用の、練習用の AWS を用意しました。「SSO 資格情報」のページに、AWS の画面への入口と、コマンドで使う鍵があります。",
     "lab_account": "あなたのチームの AWS を用意しました。「SSO 資格情報」のページに、AWS の画面への入口と、コマンドで使う鍵があります。",
     "open_access": "SSO 資格情報を開く",
-    "answer_missing": "見つけた値を入れてから、押してください。"
+    "answer_missing": "見つけた値を入れてから、押してください。",
+    "lab_practice_team": "このチームのための、練習用の AWS を用意しました。「SSO 資格情報」のページに、AWS の画面への入口と、コマンドで使う鍵があります。",
+    "another": "ほかの問題を選ぶ"
   },
   "problem_output": {
     "ParameterName": "パラメータの名前",
@@ -597,7 +594,7 @@
     "disconnected": "この PC で TenkaCloud が動いているか確認してください。",
     "runs_on": "この PC で動作",
     "connected": "利用できます",
-    "connection_settings": "動かす場所の設定",
+    "connection_settings": "クラウド連携を開く",
     "step_lab": "環境を開く",
     "step_answer": "見つけた値を提出する",
     "open_lab": "環境を開く",
@@ -607,7 +604,7 @@
     "ten_minutes": "まもなく時間切れです",
     "nav": "遊ぶ",
     "host": "大会を開く",
-    "all_challenges": "問題一覧",
+    "all_challenges": "遊ぶ問題の一覧",
     "failed": "問題のページを起動できませんでした。",
     "resume_failed": "Docker で環境の状態を確認できませんでした。Docker が起動していることを確かめて「もう一度」を押してください。",
     "preparing": "問題を準備しています…",
@@ -619,7 +616,7 @@
     "retry_notice": "状態を確認できません。接続を確認してもう一度お試しください。",
     "check": "提出する",
     "stop_title": "この問題をやめる",
-    "stop_about": "やめると、この問題の環境を片づけます。",
+    "stop_about": "やめると、この問題の環境を片づけます。のこり時間が 0 になったときも、ここで終わりです。",
     "another": "ほかの問題を選ぶ",
     "stop_ask": "この問題をやめますか？",
     "step_aws": "AWS に入る",
@@ -627,6 +624,7 @@
     "lost_wrong": "間違い -{points} 点",
     "lost_hints": "ヒント -{points} 点",
     "stop_warning": "この問題の環境を片づけます。片づけたあとは、元に戻せません。",
-    "cleaned": "使い終わった環境は、片づけました。"
+    "cleaned": "使い終わった環境は、片づけました。",
+    "step_result": "結果"
   }
 }

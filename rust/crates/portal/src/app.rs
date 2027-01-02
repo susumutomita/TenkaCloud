@@ -383,6 +383,7 @@ fn EventTools() -> impl IntoView {
             text=Signal::derive(move || {
                 t.fill("nav.score_and_rank", [("score", score()), ("rank", rank())])
             })
+            leads=true
             press=move |()| router.go("/scoreboard")
         />
         <Menu icon=svg::USER_PROFILE text=team about=member items=items />

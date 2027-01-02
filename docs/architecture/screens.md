@@ -14,6 +14,7 @@ place with this page first. The parts are in
    has the rest. Neither looks like a button.
 4. **Ending comes last.** What removes an environment stands at the end of the page under its own
    heading, says what is lost and what stays, and asks once more.
+   In the list of challenges it stands below the card's own button, and asks the same.
 5. **One name, one place.** The same action has the same words, look and place on each screen. It is
    there once.
 6. **No button without an effect.** What somebody cannot do is not shown, or says what is missing.
@@ -32,7 +33,10 @@ place with this page first. The parts are in
    need it. The menu goes away with the page, so it covers nothing.
 7. **What just happened is in view.** An answer that was right or wrong, or keys that were issued,
    come into view by themselves. No part of a page scrolls on its own.
-8. **One word for one thing.** Points are 点 in Japanese, like in the texts of the challenges, and a
+8. **Advice only where it holds.** "Start here" stands above something easy, never above what somebody
+   searched for.
+9. **The same bar everywhere.** Signing in and naming a team stand under the bar of all other pages.
+10. **One word for one thing.** Points are 点 in Japanese, like in the texts of the challenges, and a
    challenge is solved (解いた), not cleared, completed or finished.
 
 ## Who is there, and what comes next
@@ -116,14 +120,14 @@ There are two ways into AWS ...
 
 AWS account · Region
 
-AWS console                        CLI / SDK temporary credentials
+AWS console                        Keys for the CLI
 What it is for                     What they are for
-[ Open AWS Console ]               ( Issue credentials )
+[ Open AWS Console ]               ( Issue keys )
 Pages that the text names
 ```
 
-( Issue credentials ) turns into the keys: first the button that copies all settings, then each
-value, then how to use them in a terminal, and last how to issue new ones or clear the screen.
+( Issue keys ) turns into the keys: first the button that copies all of them, then each value, then
+how to use them in a terminal, and last how to issue new ones or close them.
 
 Both ways are always there. One that a challenge does not have says so, and why. Keys are issued
 only when somebody asks for them, and their secret parts stay covered until somebody uncovers them.

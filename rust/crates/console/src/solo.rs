@@ -264,6 +264,49 @@ pub fn guide(lacks: &str, t: T) -> String {
     }
 }
 
+/// What stands above the first challenge of the list, where it deserves a place of its own. What
+/// somebody searched for is no advice, and neither is something hard for who has played nothing.
+pub fn recommended(
+    first: &Problem,
+    search: Search,
+    has_played: bool,
+    solved: bool,
+) -> Option<&'static str> {
+    if search.is_active() {
+        None
+    } else if first.registered {
+        Some("solo.own")
+    } else if solved {
+        None
+    } else if has_played {
+        Some("solo.next")
+    } else {
+        (first.difficulty() <= 2).then_some("solo.first")
+    }
+}
+
+/// What stands above the others.
+pub fn rest(has_first: bool, search: Search) -> &'static str {
+    if has_first {
+        "solo.others"
+    } else if search.is_active() {
+        "solo.found"
+    } else {
+        "solo.all"
+    }
+}
+
+/// Before an environment goes away, wherever somebody gives up.
+#[component]
+pub fn AskEnd(open: RwSignal<bool>, #[prop(into)] act: Callback<()>) -> impl IntoView {
+    let t = use_t();
+    view! {
+        <Confirm title=t.at("solo.end_ask") open=open action=t.at("solo.end") act=act>
+            <p>{t.at("solo.end_warning")}</p>
+        </Confirm>
+    }
+}
+
 pub fn advice(entry: &LeftOut) -> impl IntoView + use<> {
     let t = use_t();
     let message = match entry.lacks.as_str() {
@@ -509,7 +552,9 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             rows.with_untracked(|rows| rows.iter().find(|a| a.active).map(|a| a.event_id.clone()));
         launch(id, active);
     };
+    let asks_end = RwSignal::new(false);
     let end_current = move |()| {
+        asks_end.set(false);
         if busy.get_untracked() {
             return;
         }
@@ -561,10 +606,21 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             available,
             |id| solved(&attempts, id),
         );
-        let featured = items
-            .first()
-            .cloned()
-            .filter(|p| active.map_or_else(|| available(p), |a| a.problem_id == p.id));
+        let advice = |first: &Problem| {
+            recommended(
+                first,
+                search,
+                !attempts.is_empty(),
+                solved(&attempts, &first.id),
+            )
+        };
+        let advised = items.first().and_then(advice);
+        let featured = items.first().cloned().filter(|p| {
+            active.map_or_else(
+                || available(p) && (advised.is_some() || failed.is_some()),
+                |a| a.problem_id == p.id,
+            )
+        });
         let card = |problem: Problem, featured| {
             let attempt = latest(&attempts, &problem.id).cloned();
             let completed = solved(&attempts, &problem.id);
@@ -614,7 +670,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             featured.clone().map(|p| card(p, true)).into_any()
         };
         let showing_result = result_id.get_value().is_some();
-        let rest = items
+        let others = items
             .into_iter()
             .filter(|p| showing_result || featured.as_ref().is_none_or(|hero| hero.id != p.id))
             .map(|p| card(p, false))
@@ -626,24 +682,21 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 <Button kind=Kind::Primary off=busy press=move |()|choose.run(id.clone())>{t.at("solo.continue")}</Button></article>}
         });
         let has_hero = active_missing.is_some() || featured.is_some() || showing_result;
-        let has_more = !rest.is_empty() || !left.is_empty();
-        let label = if active.is_some() {
-            "solo.playing"
+        let has_more = !others.is_empty() || !left.is_empty();
+        // A result has a heading of its own.
+        let label = if showing_result {
+            None
+        } else if active.is_some() {
+            Some("solo.playing")
         } else if failed.is_some() {
-            "solo.start_failed"
-        } else if attempts.is_empty() {
-            if featured.as_ref().is_some_and(|hero| hero.registered) {
-                "solo.own"
-            } else {
-                "solo.first"
-            }
+            Some("solo.start_failed")
         } else {
-            "solo.next"
+            advised
         };
         view!{<div class="stack">
-            {has_hero.then(||view!{<h2>{t.at(label)}</h2>})}{active_missing}{hero}
-            {active.map(|_|view!{<div><Button kind=Kind::Plain off=busy press=end_current>{t.at("solo.end")}</Button></div>})}
-            {has_more.then(||view!{<h2>{t.at(if has_hero {"solo.others"} else {"solo.all"})}</h2><div class="cards">{rest}{left}</div>})}
+            {label.filter(|_|has_hero).map(|label|view!{<h2>{t.at(label)}</h2>})}{active_missing}{hero}
+            {active.map(|_|view!{<div><Button kind=Kind::Plain off=busy press=move |()|asks_end.set(true)>{t.at("solo.end")}</Button></div>})}
+            {has_more.then(||view!{<h2>{t.at(rest(has_hero, search))}</h2><div class="cards">{others}{left}</div>})}
             {(!has_hero && !has_more).then(||view!{<p>{t.at("solo.empty")}</p>})}
         </div>}.into_any()
     };
@@ -658,6 +711,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 <Button kind=Kind::Plain press=move |()|{generation.update(|value|*value+=1);pending.set(None);busy.set(false);}>{t.at("solo.all")}</Button>
             </article>}.into_any()
         } else { cards() }}
+        <AskEnd open=asks_end act=end_current />
         <Confirm title=t.at("solo.switch") action=t.at(tenkacloud_ui::catalog::PLAY) open=switch act=confirm><p>{t.at("solo.switch")}</p></Confirm>
     </section> }
 }
@@ -810,6 +864,25 @@ mod tests {
                 );
             });
         }
+    }
+
+    #[test]
+    fn only_something_easy_is_advised_first_and_nothing_that_was_searched_for() {
+        screen(|_| {
+            let search = play_search();
+            let own = |added| serde_json::from_value::<Problem>(problem("one", added)).unwrap();
+            let easy = own(json!({}));
+            let mut hard = problem("one", json!({}));
+            hard["metadata"]["difficulty"] = json!(4);
+            let hard: Problem = serde_json::from_value(hard).unwrap();
+            assert_eq!(recommended(&easy, search, false, false), Some("solo.first"));
+            assert_eq!(recommended(&hard, search, false, false), None);
+            assert_eq!(recommended(&hard, search, true, false), Some("solo.next"));
+            assert_eq!(recommended(&easy, search, true, true), None);
+            search.text.set("one".into());
+            assert_eq!(recommended(&easy, search, false, false), None);
+            assert_eq!(rest(false, search), "solo.found");
+        });
     }
 
     #[test]

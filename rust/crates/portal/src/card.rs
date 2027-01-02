@@ -57,6 +57,16 @@ fn size(length: usize, sizes: &[(usize, u32)], otherwise: u32) -> u32 {
     size.map_or(otherwise, |(_, size)| *size)
 }
 
+/// The size at which a text has room. A letter takes about six tenths of its size, and one of
+/// Japanese all of it.
+fn fitting(text: &str, largest: u32, widest: u32) -> u32 {
+    let tenths: u32 = text
+        .chars()
+        .map(|letter| if letter.is_ascii() { 6 } else { 10 })
+        .sum();
+    largest.min((widest * 10).checked_div(tenths).unwrap_or(largest))
+}
+
 /// Squeezes a number that would run into the next column. How wide it gets depends on the fonts
 /// of the computer, so this rather squeezes too early.
 fn squeezed(text: &str, size: u32, widest: u32) -> String {
@@ -92,7 +102,8 @@ impl Card {
             ..
         } = self;
         let written = |text: &str| html_escape(text);
-        let (event, team) = (short(&self.event, 44), short(&self.team, 28));
+        // A team may choose 40 characters, and its own picture has all of them.
+        let (event, team) = (short(&self.event, 44), short(&self.team, 40));
         let state = match (locale, self.is_final) {
             (Locale::Ja, true) => "最終結果",
             (Locale::Ja, false) => "途中経過",
@@ -103,8 +114,8 @@ impl Card {
             Locale::Ja => ["スコア", "順位", "解いた問題", "作った時刻"],
             Locale::En => ["SCORE", "RANK", "SOLVED", "MADE"],
         };
-        let event_size = size(event.chars().count(), &[(30, 27), (38, 24)], 22);
-        let team_size = size(team.chars().count(), &[(20, 52), (24, 44)], 38);
+        let event_size = fitting(&event, 27, 820);
+        let team_size = fitting(&team, 52, 1080);
         let (event, team) = (written(&event), written(&team));
         let points = score.to_string();
         let points_size = size(points.len(), &[(5, 124), (7, 104), (10, 84)], 68);

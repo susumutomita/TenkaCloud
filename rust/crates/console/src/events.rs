@@ -195,21 +195,6 @@ pub fn Events() -> impl IntoView {
     let console = use_console();
     let router = use_router();
     let local = console.config().local_play;
-    // The participant returns to the existing /events#finish handoff.
-    let preview = console.config().in_page
-        && crate::preview::local(console)
-        && tenkacloud_ui::browser::window()
-            .and_then(|w| w.location().hash().ok())
-            .is_some_and(|h| h.starts_with("#finish="));
-    if preview {
-        // A run ends here. Nobody came for the list of events.
-        let play = move || {
-            console
-                .may_change()
-                .then(|| view! { <crate::preview::Play /> })
-        };
-        return play.into_any();
-    }
     let events = RwSignal::new(None::<Vec<Event>>);
     // What failed because of the organizer stays until it is read, whatever is asked meanwhile.
     let refused = RwSignal::new(None::<String>);
@@ -256,7 +241,7 @@ pub fn Events() -> impl IntoView {
     };
     let create = move || {
         view! {
-            <Button kind=if preview {Kind::Normal} else {Kind::Primary} off=console.read_only() press=move |()| router.go("/events/new")>
+            <Button kind=Kind::Primary off=console.read_only() press=move |()| router.go("/events/new")>
                 {t.at("event_list.create_button")}
             </Button>
         }

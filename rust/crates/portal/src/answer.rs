@@ -263,7 +263,7 @@ pub(crate) fn Won(
 /// Paper that rains for three seconds. Everybody who asked for less motion gets none.
 #[component]
 pub(crate) fn Celebration() -> impl IntoView {
-    // It is in front of everything, so it goes when the last piece is down.
+    // It is in front of the page, so it goes when the last piece is down.
     let falls = RwSignal::new(true);
     Effect::new(move || {
         spawn_local(async move {
@@ -354,7 +354,14 @@ pub fn Hints(
             let label = hint_number(t, "problem_panel.hint_label", index);
             let text = view! {
                 <div class="hint">
-                    <strong>{label}</strong>
+                    <div class="row">
+                        <strong>{label}</strong>
+                        {(hint.penalty > 0).then(|| {
+                            let penalty = [("penalty", hint.penalty.to_string())];
+                            let paid = t.fill("problem_panel.hint_penalty_note", penalty);
+                            view! { <span class="price costs">{paid}</span> }
+                        })}
+                    </div>
                     <Markdown source=content />
                 </div>
             };
@@ -543,7 +550,7 @@ fn Onward() -> impl IntoView {
         view! {
             <div>
                 <Button kind=Kind::Primary press=move |()| router.go("/problems")>
-                    {t.at("play.another")}
+                    {t.at("problem_panel.another")}
                 </Button>
             </div>
         }

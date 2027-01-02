@@ -21,8 +21,6 @@ pub fn local(console: Console) -> bool {
 }
 
 const RETURN: &str = "TenkaCloud.solo.return";
-/// The run that just ended, for the list to say so once.
-const ENDED: &str = "TenkaCloud.solo.ended";
 /// As long as one try takes on a computer.
 const MINUTES: u64 = 60;
 
@@ -168,12 +166,16 @@ async fn prepare(
 #[component]
 pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
     let detail = StoredValue::new(detail);
-    let router = tenkacloud_ui::router::use_router();
     let t = use_t();
     let console = use_console();
     let offers = use_offers();
     let busy = RwSignal::new(false);
-    let cleaning = RwSignal::new(false);
+    /// What it is busy with.
+    const PREPARING: &str = "preview.preparing";
+    const CLEANING: &str = "solo.cleaning";
+    let task = RwSignal::new(PREPARING);
+    // The run that was given up just now, and its points where somebody knows them.
+    let ended = RwSignal::new(None::<(Problem, Option<String>)>);
     let error = RwSignal::new(None::<(String, String)>);
     // A return from the participant tab selects no event by itself. Require both the
     // original tab's nonce and the still-current slot, even after a concurrent replay.
@@ -185,7 +187,16 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
     if let Some(rest) = returning {
         let once = RwSignal::new(false);
         busy.set(true);
-        cleaning.set(true);
+        // A solved one has said all of this on its own page.
+        let was_solved = rest.split_once(' ').is_some_and(|(_, id)| {
+            let key = tenkacloud_ui::catalog::solved_in_page(id);
+            Kept::for_host(console.config().in_page).get(&key).is_some()
+        });
+        task.set(if was_solved {
+            "preview.returning"
+        } else {
+            CLEANING
+        });
         Effect::new(move |_| {
             let Some(catalog) = offers.catalog.get() else {
                 return;
@@ -203,25 +214,20 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                     == Some(event))
                 .then(|| problem.clone())
             });
+            let points = Kept::Tab.get(tenkacloud_ui::catalog::GIVEN_UP);
+            Kept::Tab.remove(tenkacloud_ui::catalog::GIVEN_UP);
             spawn_local(async move {
-                if let Some(problem) = current
-                    && let Err(why) =
-                        cleanup(console, &problem, &t.text("preview.cleanup_failed")).await
-                {
-                    error.try_set(Some((problem.id, why)));
-                    busy.try_set(false);
-                    return;
+                if let Some(problem) = current {
+                    let failed = t.text("preview.cleanup_failed");
+                    match cleanup(console, &problem, &failed).await {
+                        Err(why) => drop(error.try_set(Some((problem.id, why)))),
+                        Ok(()) if was_solved => (),
+                        Ok(()) => drop(ended.try_set(Some((problem, points)))),
+                    }
                 }
-                Kept::Tab.set(ENDED, "1");
-                router.go("/play");
+                busy.try_set(false);
             });
         });
-    }
-    let ended = (detail.with_value(Option::is_none) && !busy.get_untracked())
-        .then(|| Kept::Tab.get(ENDED))
-        .flatten();
-    if ended.is_some() {
-        Kept::Tab.remove(ENDED);
     }
     let practice = RwSignal::new(false);
     Effect::new(move || {
@@ -234,14 +240,29 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
         }
     });
     let search = play_search();
+    // The list asks the same as the page of the problem does.
+    let asks = RwSignal::new(false);
+    let asked = StoredValue::new(None::<Problem>);
+    let remove = move |()| {
+        asks.set(false);
+        let Some(problem) = asked.get_value().filter(|_| !busy.get_untracked()) else {
+            return;
+        };
+        task.set(CLEANING);
+        ended.set(None);
+        busy.set(true);
+        error.set(None);
+        spawn_local(async move {
+            match cleanup(console, &problem, &t.text("preview.cleanup_failed")).await {
+                Ok(()) => drop(ended.try_set(Some((problem, None)))),
+                Err(why) => drop(error.try_set(Some((problem.id, why)))),
+            }
+            busy.try_set(false);
+        });
+    };
     let cards = move || {
         if busy.get() {
-            let task = if cleaning.get() {
-                "solo.cleaning"
-            } else {
-                "preview.preparing"
-            };
-            return view! {<Loading text=t.at(task) />}.into_any();
+            return view! {<Loading text=t.at(task.get()) />}.into_any();
         }
         let Some(catalog) = offers.catalog.get() else {
             return view! {<p>{move ||offers.error.get()}</p><Loading />}.into_any();
@@ -278,6 +299,13 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             available: items.first().is_some_and(playable),
             retry: failure.is_some(),
         });
+        let featured = items.first().and_then(|first| {
+            if started(first) {
+                return Some("solo.playing");
+            }
+            crate::solo::recommended(first, search, any_solved, solved(&first.id))
+        });
+        let alone = detail.with_value(Option::is_some);
         let card = move |(index, problem): (usize, Problem)| {
             let mut challenge = crate::problems::challenge(t, &problem);
             let again = solved(&problem.id);
@@ -292,7 +320,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             let primary = if choice == Action::Retry {
                 retry.is_some()
             } else {
-                choice == Action::Play && index == 0
+                choice == Action::Play && index == 0 && (alone || featured.is_some())
             };
             let kind = if primary { Kind::Primary } else { Kind::Normal };
             let ready = playable(&problem);
@@ -307,29 +335,13 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 tenkacloud_ui::catalog::PLAY
             };
             let problem = StoredValue::new(problem);
-            let remove = move |()| {
-                if busy.get_untracked() {
-                    return;
-                }
-                let problem = problem.get_value();
-                cleaning.set(true);
-                busy.set(true);
-                error.set(None);
-                spawn_local(async move {
-                    if let Err(why) =
-                        cleanup(console, &problem, &t.text("preview.cleanup_failed")).await
-                    {
-                        error.try_set(Some((problem.id, why)));
-                    }
-                    busy.try_set(false);
-                });
-            };
             let play = move |()| {
                 if busy.get_untracked() {
                     return;
                 }
                 let problem = problem.get_value();
-                cleaning.set(false);
+                task.set(PREPARING);
+                ended.set(None);
                 busy.set(true);
                 error.set(None);
                 spawn_local(async move {
@@ -355,43 +367,33 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             } else {
                 view! {<span>{t.at("preview.unavailable")}</span>}.into_any()
             };
-            if detail.with_value(Option::is_some) {
+            if alone {
                 return view!{<div>{retry.map(|(_,why)|view!{<p role="alert">{why}</p>})}{action}</div>}.into_any();
             }
             let layout = if primary { "play-hero" } else { "" };
             view! {
                 <ChallengeCard challenge=challenge selected=search.themes layout=layout>
                     {retry.map(|(_,why)|view!{<p role="alert">{why}</p>})}
-                    <div class="row">
-                        {action}
-                        {exists.then(||view!{<Button press=remove>{t.at("solo.end")}</Button>})}
-                    </div>
+                    <div>{action}</div>
+                    {exists.then(||view!{
+                        <div class="give-up"><Button kind=Kind::Plain
+                            press=move |()|{asked.set_value(Some(problem.get_value()));asks.set(true);}>{t.at("solo.end")}</Button></div>
+                    })}
                 </ChallengeCard>
             }
             .into_any()
         };
-        let featured = items.first().map(|first| {
-            if started(first) {
-                "solo.playing"
-            } else if first.registered {
-                "solo.own"
-            } else if any_solved {
-                "solo.next"
-            } else {
-                "solo.first"
-            }
-        });
         let mut rows = items.into_iter().enumerate();
-        let hero = rows.next().map(&card);
-        if detail.with_value(Option::is_some) {
-            return hero.into_any();
+        if alone {
+            return rows.next().map(card).into_any();
         }
+        let hero = featured.and_then(|_| rows.next()).map(&card);
         let rows: Vec<_> = rows.map(card).collect();
         let more = !rows.is_empty() || !excluded.is_empty();
         view! {
             {(hero.is_none() && !more).then(||view!{<p>{t.at("solo.empty")}</p>})}
             {featured.map(|title|view!{<h2>{t.at(title)}</h2>})}{hero}
-            {more.then(||view!{<h2>{t.at(if featured.is_some() {"solo.others"} else {"solo.all"})}</h2><div class="cards">{rows}{excluded}</div>})}
+            {more.then(||view!{<h2>{t.at(crate::solo::rest(featured.is_some(), search))}</h2><div class="cards">{rows}{excluded}</div>})}
         }
         .into_any()
     };
@@ -401,8 +403,14 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
     // The same page as the one on a computer, where `solo` shows it.
     view! {
         <section class="stack play-list">
-            {ended.map(|_| view! {
-                <Notice tone=Tone::Good title=t.at("solo.finished")>{t.at("preview.cleaned")}</Notice>
+            {move || ended.get().map(|(problem, points)| {
+                let title = t.fill("preview.ended", [("name", problem.name(t))]);
+                let points = points.map(|points| t.fill("preview.ended_score", [("score", points)]));
+                view! {
+                    <Notice tone=Tone::Good title=title close=Callback::new(move |()| ended.set(None))>
+                        {points} " " {t.at("preview.cleaned")}
+                    </Notice>
+                }
             })}
             <div hidden=move || busy.get() class="play-search">
                 <h1>{t.at("solo.pick")}</h1>
@@ -410,6 +418,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 <PlayFilters search=search />
             </div>
             {cards}
+            <crate::solo::AskEnd open=asks act=remove />
         </section>
     }
     .into_any()

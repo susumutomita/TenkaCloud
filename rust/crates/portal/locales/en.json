@@ -61,11 +61,7 @@
     "submit": "Sign in",
     "field_label": "Team login key",
     "field_placeholder": "Key distributed to your team",
-    "stage_eyebrow": "Participant screen",
-    "stage_h1_a": "Where your cloud ",
-    "stage_h1_em": "skill gets measured.",
     "stage_lede": "See the problems, the score and the rank of your team.",
-    "kicker": "Participant screen",
     "session_ended_lead": "Your session has ended.",
     "session_ended_body": "Sign in again with your team login key. If your previous key no longer works, ask your organizer for the new one.",
     "field_desc": "The key your organizer issues to each team. It is used only to sign in and is not saved in this browser.",
@@ -85,8 +81,7 @@
     "practice_full": "Every seat is taken. Try again in a few minutes.",
     "practice_wait": "You started too many times. Try again in one minute.",
     "practice_failed": "The seat could not be opened. Try again.",
-    "err_wrong": "The team login key is not valid, or the environment is already gone.",
-    "example": "An example of a scoreboard"
+    "err_wrong": "The team login key is not valid, or the environment is already gone."
   },
   "team_setup": {
     "title": "Choose your team name",
@@ -101,7 +96,6 @@
     "edit_submit_button": "Save",
     "cancel_button": "Cancel",
     "validation_failed": "This name cannot be used. Use up to 40 characters: letters, digits, spaces, _ and -, and Japanese.",
-    "eyebrow": "BEFORE YOU START",
     "step_signin": "Sign in",
     "step_name": "Team name",
     "step_start": "Start",
@@ -168,7 +162,7 @@
     "fetch_failed": "Failed to fetch notifications",
     "loading": "Loading notifications…",
     "empty_header": "No notifications yet",
-    "empty_hint": "They appear here when the organizer sends one.",
+    "empty_hint": "They appear here when the organizer sends one. With auto refresh off, press “Refresh latest” at the top to fetch them.",
     "severity_info": "Info",
     "severity_warning": "Warning"
   },
@@ -261,17 +255,17 @@
     "external_portal_button": "Open {provider}",
     "external_portal_hint": "This problem runs on {provider}. Open {provider} and sign in with the account that the organizer gave you.",
     "cli": {
-      "section_header": "CLI / SDK temporary credentials",
-      "body": "Issue keys to use AWS from a terminal, where you type commands, or from a program on your own computer. They allow only what this problem needs and stop working after a while.",
-      "issue_button": "Issue credentials",
-      "reissue_button": "Issue new ones",
-      "clear_button": "Clear from screen",
-      "reveal_secrets_button": "Show keys",
-      "hide_secrets_button": "Hide keys",
-      "copy_export_button": "Copy all settings",
+      "section_header": "Keys for the CLI",
+      "body": "Issue keys to use AWS from a terminal (CLI), where you type commands, or from a program (SDK) on your own computer. They allow only what this problem needs and stop working after a while.",
+      "issue_button": "Issue keys",
+      "reissue_button": "Issue new keys",
+      "clear_button": "Close the keys",
+      "reveal_secrets_button": "Unmask",
+      "hide_secrets_button": "Mask again",
+      "copy_export_button": "Copy all keys",
       "ttl_remaining": "Works for another {minutes} min {seconds} s",
       "expired_note": "These keys no longer work. Issue new ones.",
-      "error_header": "Failed to issue credentials",
+      "error_header": "The keys could not be issued",
       "operation_failed": "AWS access verification failed ({operation}): {reason}",
       "assume_role_failed": "AssumeRole failed ({stage}): {reason}",
       "stage_competitor": "AssumeRole into the competitor account",
@@ -280,11 +274,12 @@
       "absent": "This problem has no keys for commands. Use AWS Console.",
       "in_page": "This is a sample page, so a terminal cannot use the keys from here. The keys of a TenkaCloud that runs on a computer work.",
       "steps_header": "How to use them in a terminal",
-      "step_open": "On a computer with AWS CLI, open a new terminal (Bash or Zsh).",
-      "step_paste": "Press “Copy all settings”, paste into the terminal, and run it.",
+      "step_open": "On a computer with AWS CLI, open a new terminal: any on Mac and Linux, WSL or Git Bash on Windows.",
+      "step_paste": "Press “Copy all keys”, paste into the terminal, and run it.",
       "step_verify": "Check the connection with this command. It worked if it answers with the number of the AWS account.",
       "step_problem": "With the page of the problem at hand, run your commands in the same terminal.",
-      "simulator_note": "The keys allow only what this problem needs. A list of S3, for one, is refused even when the connection works. For the real AWS, open another terminal."
+      "simulator_note": "The keys allow only what this problem needs. A list of S3, for one, is refused even when the connection works. For the real AWS, open another terminal.",
+      "reissued": "These are new keys. Copy and paste them again."
     },
     "closed_before": "The competition has not started yet. AWS opens when it does.",
     "closed_after": "The competition has ended, so AWS cannot be opened any more.",
@@ -384,7 +379,9 @@
     "lab_practice": "We prepared a practice AWS, just for you. The page SSO Credentials has the way into AWS Console and the keys for commands.",
     "lab_account": "The AWS of your team is ready. The page SSO Credentials has the way into AWS Console and the keys for commands.",
     "open_access": "Open SSO Credentials",
-    "answer_missing": "Enter the value you found first."
+    "answer_missing": "First, enter the value you found.",
+    "lab_practice_team": "We prepared a practice AWS for your team. The page SSO Credentials has the way into AWS Console and the keys for commands.",
+    "another": "Choose another problem"
   },
   "problem_output": {
     "ParameterName": "Name of the parameter",
@@ -597,7 +594,7 @@
     "disconnected": "Check that TenkaCloud is running on this computer.",
     "runs_on": "On this computer",
     "connected": "Ready",
-    "connection_settings": "Open connection settings",
+    "connection_settings": "Open cloud connections",
     "step_lab": "Open environment",
     "step_answer": "Submit the value you found",
     "open_lab": "Open environment",
@@ -619,7 +616,7 @@
     "retry_notice": "Could not check your progress. Check your connection and try again.",
     "check": "Submit",
     "stop_title": "Stop this challenge",
-    "stop_about": "When you stop, the environment of this challenge is cleaned up.",
+    "stop_about": "When you stop, the environment of this challenge is cleaned up. It also ends here when no time is left.",
     "another": "Choose another challenge",
     "stop_ask": "Stop this challenge?",
     "step_aws": "Enter AWS",
@@ -627,6 +624,7 @@
     "lost_wrong": "Wrong answers -{points} pt",
     "lost_hints": "Hints -{points} pt",
     "stop_warning": "The environment of this challenge is cleaned up. You cannot bring it back.",
-    "cleaned": "Your environment has been cleaned up."
+    "cleaned": "Your environment has been cleaned up.",
+    "step_result": "Result"
   }
 }
