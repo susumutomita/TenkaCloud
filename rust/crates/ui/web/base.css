@@ -748,6 +748,23 @@
         & .bare > span:last-child {
           padding-inline-start: 8px !important;
         }
+        /* What one of them opens is light too, and its lines are as high as the others. */
+        & :has(> [role="menu"]) {
+          background: #ffffff !important;
+          border-color: var(--edge) !important;
+        }
+        & [role="menu"] li {
+          color: var(--text) !important;
+          background: transparent !important;
+          &:is(:hover, :has(:focus-visible)) {
+            background: #ebebf0 !important;
+          }
+        }
+        & [role="menuitem"] {
+          display: flex;
+          align-items: center;
+          min-height: 40px;
+        }
         & > div {
           min-height: 40px;
           &::after {

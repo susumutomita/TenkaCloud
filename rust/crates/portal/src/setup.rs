@@ -55,35 +55,36 @@ fn Steps() -> impl IntoView {
 #[component]
 fn Preview(name: Signal<String>) -> impl IntoView {
     let t = use_t();
+    let rank = move |rank: u8| t.fill("home.rank", [("rank", rank.to_string())]);
     let you = move || {
         let name = name.with(|name| trim(name).to_owned());
         if name.is_empty() {
             view! { <span class="ph">{t.text("team_setup.placeholder_name")}</span> }.into_any()
         } else {
-            view! { {name} <span class="tag">{t.text("team_setup.you")}</span> }.into_any()
+            view! { {name} " " <span class="tag">{t.text("scoreboard.you_suffix")}</span> }
+                .into_any()
         }
     };
     view! {
         <div class="preview">
             <div class="ttl">
-                <span class="d"></span>
                 {t.at("team_setup.preview_title")}
             </div>
             <div class="board">
                 <div class="row you">
-                    <span class="rank">"1"</span>
+                    <span class="rank">{rank(1)}</span>
                     <span class="nm">{you}</span>
-                    <span class="pt">"8,420"</span>
+                    <span class="pt">{t.points("8,420")}</span>
                 </div>
                 <div class="row">
-                    <span class="rank">"2"</span>
+                    <span class="rank">{rank(2)}</span>
                     <span class="nm">"team-honnoji"</span>
-                    <span class="pt">"7,990"</span>
+                    <span class="pt">{t.points("7,990")}</span>
                 </div>
                 <div class="row">
-                    <span class="rank">"3"</span>
+                    <span class="rank">{rank(3)}</span>
                     <span class="nm">"team-sekigahara"</span>
-                    <span class="pt">"7,710"</span>
+                    <span class="pt">{t.points("7,710")}</span>
                 </div>
             </div>
         </div>
