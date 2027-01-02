@@ -144,6 +144,11 @@ pub fn play_search() -> Search {
     search
 }
 
+/// Where the page of a preview keeps that somebody solved a problem. It starts anew with its host.
+pub fn solved_in_page(problem: &str) -> String {
+    format!("TenkaCloud.practice.solved.{problem}")
+}
+
 #[component]
 pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl IntoView {
     let t = use_t();

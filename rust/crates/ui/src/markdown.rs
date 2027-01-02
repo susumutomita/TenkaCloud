@@ -52,13 +52,13 @@ fn with_links<'a>(text: CowStr<'a>, out: &mut Vec<Event<'a>>) {
         if address.ends_with("//") {
             break;
         }
-        out.push(Event::Text(before.to_owned().into()));
+        out.push(Event::Text(crate::i18n::keep_units(before).into()));
         out.push(Event::Html(anchor(address).into()));
         out.push(Event::Text(address.to_owned().into()));
         out.push(Event::Html("</a>".into()));
         rest = &from[address.len()..];
     }
-    out.push(Event::Text(rest.to_owned().into()));
+    out.push(Event::Text(crate::i18n::keep_units(rest).into()));
 }
 
 pub fn to_html(source: &str) -> String {
@@ -132,6 +132,10 @@ mod tests {
             "{html}"
         );
         assert_eq!(to_html("one<br/>two"), "<p>one<br>two</p>\n");
+        assert_eq!(
+            to_html("全部で 100 点、`2 つ`"),
+            "<p>全部で 100\u{a0}点、<code>2 つ</code></p>\n"
+        );
     }
 
     #[test]

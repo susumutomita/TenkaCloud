@@ -251,6 +251,11 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             let kept = Kept::for_host(console.config().in_page);
             kept.get(&slot(problem)).is_some()
         };
+        let solved = |id: &str| {
+            let key = tenkacloud_ui::catalog::solved_in_page(id);
+            Kept::for_host(console.config().in_page).get(&key).is_some()
+        };
+        let any_solved = catalog.items.iter().any(|problem| solved(&problem.id));
         let playable =
             |p: &Problem| p.clouds().is_empty() || (practice.get() && p.clouds() == ["aws"]);
         let failure = error.get();
@@ -266,7 +271,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 active.as_deref(),
                 failure.as_ref().map(|(id, _)| id.as_str()),
                 playable,
-                |_| false,
+                solved,
             )
         });
         let choice = primary(Step::Problems {
@@ -274,7 +279,12 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             retry: failure.is_some(),
         });
         let card = move |(index, problem): (usize, Problem)| {
-            let challenge = crate::problems::challenge(t, &problem);
+            let mut challenge = crate::problems::challenge(t, &problem);
+            let again = solved(&problem.id);
+            if again {
+                let word = t.text(tenkacloud_ui::catalog::SOLVED);
+                challenge.badges.push((Tone::Good, word));
+            }
             let retry = failure
                 .as_ref()
                 .filter(|(id, _)| id == &problem.id)
@@ -291,6 +301,8 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 "preview.retry"
             } else if exists {
                 "solo.continue"
+            } else if again {
+                "solo.again"
             } else {
                 tenkacloud_ui::catalog::PLAY
             };
@@ -363,6 +375,8 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 "solo.playing"
             } else if first.registered {
                 "solo.own"
+            } else if any_solved {
+                "solo.next"
             } else {
                 "solo.first"
             }
@@ -377,7 +391,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
         view! {
             {(hero.is_none() && !more).then(||view!{<p>{t.at("solo.empty")}</p>})}
             {featured.map(|title|view!{<h2>{t.at(title)}</h2>})}{hero}
-            {more.then(||view!{<h2>{t.at("solo.all")}</h2><div class="cards">{rows}{excluded}</div>})}
+            {more.then(||view!{<h2>{t.at(if featured.is_some() {"solo.others"} else {"solo.all"})}</h2><div class="cards">{rows}{excluded}</div>})}
         }
         .into_any()
     };

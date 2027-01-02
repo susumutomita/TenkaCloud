@@ -268,6 +268,9 @@ pub fn Hints(
     let busy = RwSignal::new(None::<String>);
     let error = RwSignal::new(None::<String>);
     let asked = RwSignal::new(None::<(usize, Hint)>);
+    // Only what changes is drawn again, so what comes into view stays there.
+    let hints = Memo::new(move |_| hints.get());
+    let solved = Memo::new(move |_| solved.get());
     // The one that was just paid for comes into view, once.
     let opened = StoredValue::new(None::<String>);
     let reveal = move |id: String| {

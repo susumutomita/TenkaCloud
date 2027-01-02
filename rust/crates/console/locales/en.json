@@ -112,7 +112,8 @@
     "retry": "Try again",
     "time_up": "Time is up",
     "cleaned": "Your lab is closed and cleaned up.",
-    "play_next": "Play next: {name}"
+    "play_next": "Play next: {name}",
+    "others": "More challenges"
   },
   "nav": {
     "refresh_latest": "Refresh latest state",

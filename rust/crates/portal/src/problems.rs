@@ -516,7 +516,7 @@ pub fn Problems() -> impl IntoView {
     view! {
         <Title text=t.at("quests.header") about=t.at("quests.header_description") />
         {trouble(portal, t)}
-        <div class="stack s">
+        <div class="stack s conditions">
             {kinds}
             <div class=cs::text_filter::ROOT>
                 <div class=cs::text_filter::INPUT>
@@ -626,7 +626,7 @@ mod tests {
                 "{html}"
             );
             assert!(
-                !open.contains("job-done") && cleared.contains("+50 点"),
+                !open.contains("job-done") && cleared.contains("+50\u{a0}点"),
                 "{html}"
             );
             assert!(
@@ -695,7 +695,7 @@ mod tests {
                 html.contains(&shown.t.text("quests.locked_badge")),
                 "{html}"
             );
-            assert!(html.contains("+30 点"), "{html}");
+            assert!(html.contains("+30\u{a0}点"), "{html}");
         });
     }
 }

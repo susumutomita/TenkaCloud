@@ -1086,7 +1086,7 @@ mod tests {
         for local in [true, false] {
             shown(added.clone(), json!({"localPlay":local}), |html, t| {
                 let intro = html.find("<strong>here</strong>").expect("full prompt");
-                let worth = html.find("100 点").expect("what it is worth");
+                let worth = html.find("100\u{a0}点").expect("what it is worth");
                 let lab = html.find(&t.text("play.step_aws")).expect("lab");
                 let submit = html.find(&t.text("play.step_answer")).expect("answer");
                 let numbers: Vec<_> = html.match_indices("step-number").collect();
@@ -1141,7 +1141,7 @@ mod tests {
             json!({"localPlay":true}),
             |html, t| {
                 let prompt = html.find("Read this prompt.").unwrap();
-                let points = html.find("42 点").unwrap();
+                let points = html.find("42\u{a0}点").unwrap();
                 let health = html.find(&t.text("problem_panel.health_label")).unwrap();
                 let lab = html.find(&t.text("play.step_aws")).unwrap();
                 assert!(prompt < points && points < health && health < lab);
@@ -1169,7 +1169,7 @@ mod tests {
                 let parts = [
                     "Sample door",
                     &t.text("play.won"),
-                    "100 点",
+                    "100\u{a0}点",
                     "The sample opened.",
                     "First clue",
                     "Read the prompt.",
@@ -1238,7 +1238,10 @@ mod tests {
                 "{html}"
             );
             assert!(html.contains("href=\"http://127.0.0.1:4400/\""), "{html}");
-            assert!(html.contains("b-1") && html.contains("70 点"), "{html}");
+            assert!(
+                html.contains("b-1") && html.contains("70\u{a0}点"),
+                "{html}"
+            );
         });
         shown(json!({}), json!({}), |html, _| {
             assert!(html.contains("短い説明"), "{html}");
@@ -1286,7 +1289,7 @@ mod tests {
             );
             // The text, the score and the hints that were paid for stay.
             assert!(html.contains("<strong>it</strong>"), "{html}");
-            assert!(html.contains("70 点"), "{html}");
+            assert!(html.contains("70\u{a0}点"), "{html}");
             assert!(html.contains("<strong>there</strong>"), "{html}");
             for gone in ["play.step_lab", "play.step_answer"] {
                 assert!(!html.contains(&t.text(gone)), "{gone}: {html}");

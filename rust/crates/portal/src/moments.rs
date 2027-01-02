@@ -353,18 +353,18 @@ mod tests {
             assert!(say(Phase::Before, 0).contains("開始まで"));
             assert!(say(Phase::Before, 0).contains("00:01:00"));
             assert!(say(Phase::Playing, 60_000).contains("00:59:00"));
-            assert!(say(Phase::Late, 3_500_000).contains("ラスト 5 分"));
+            assert!(say(Phase::Late, 3_500_000).contains("ラスト 5\u{a0}分"));
             assert!(say(Phase::Over, 9_000_000).contains("00:00:00"));
             let word = Memo::new(move |_| word_for(shown.t, Phase::Over, ends, shown.portal));
             let (_, title, about) = word.get_untracked();
             assert_eq!(title, "競技が終了しました");
-            assert!(about.contains(" 0 点"), "{about}");
+            assert!(about.contains(" 0\u{a0}点"), "{about}");
             // The last points come with the refresh after the end.
             shown.portal.view.update(|view| {
                 view.as_mut().expect("a view").total_score = (-50).into();
             });
             let (_, _, about) = word.get_untracked();
-            assert!(about.contains(" -50 点"), "{about}");
+            assert!(about.contains(" -50\u{a0}点"), "{about}");
         });
     }
 }

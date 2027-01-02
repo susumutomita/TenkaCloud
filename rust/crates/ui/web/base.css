@@ -180,12 +180,14 @@
     }
   }
 
-  /* Japanese has no spaces, so a line breaks between phrases and not inside of a word. */
-  .content {
+  /* Japanese has no spaces. A heading or a name breaks between phrases, and a longer text does not
+     end with one letter alone. */
+  .content :is(h1, h2, h3, h4, dt) {
+    text-wrap: balance;
     word-break: auto-phrase;
   }
-  .content :is(h1, h2, h3) {
-    text-wrap: balance;
+  .content :is(p, li) {
+    text-wrap: pretty;
   }
 
   /* Things beside each other where there is room. */
@@ -989,7 +991,8 @@
 }
 /* Local Play: keep the recommended challenge prominent, with secondary cards below. */
 .play-list h1, section:has(> .make-challenge) > h1 {
-  line-height: 1.2;
+  font-size: 24px;
+  line-height: 30px;
   margin-bottom: 16px;
 }
 /* Local and browser Play share the featured card and the compact header. */

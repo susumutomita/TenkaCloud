@@ -201,6 +201,15 @@ pub fn Events() -> impl IntoView {
         && tenkacloud_ui::browser::window()
             .and_then(|w| w.location().hash().ok())
             .is_some_and(|h| h.starts_with("#finish="));
+    if preview {
+        // A run ends here. Nobody came for the list of events.
+        let play = move || {
+            console
+                .may_change()
+                .then(|| view! { <crate::preview::Play /> })
+        };
+        return play.into_any();
+    }
     let events = RwSignal::new(None::<Vec<Event>>);
     // What failed because of the organizer stays until it is read, whatever is asked meanwhile.
     let refused = RwSignal::new(None::<String>);
@@ -362,7 +371,6 @@ pub fn Events() -> impl IntoView {
                     }
                 })
         }}
-        {move || (preview && console.may_change() && events.with(Option::is_some)).then(||view!{<crate::preview::Play />})}
         {move || (!local && is_new.get()).then(|| view! { <FirstSteps /> })}
         {move || (!is_new.get()).then(|| view! { <Panel bare=true>{list}</Panel> })}
         <Confirm
@@ -381,6 +389,7 @@ pub fn Events() -> impl IntoView {
             <p class="faint">{t.at("event_list.archive_modal_note")}</p>
         </Confirm>
     }
+    .into_any()
 }
 
 #[cfg(test)]

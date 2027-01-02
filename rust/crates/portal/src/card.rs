@@ -109,8 +109,11 @@ impl Card {
         let points = score.to_string();
         let points_size = size(points.len(), &[(5, 124), (7, 104), (10, 84)], 68);
         let points_width = squeezed(&points, points_size, 460);
-        let place = format!("#{rank}");
-        let place_size = size(place.len(), &[(4, 104), (6, 84)], 64);
+        let place = match locale {
+            Locale::Ja => format!("{rank} 位"),
+            Locale::En => format!("#{rank}"),
+        };
+        let place_size = size(place.chars().count(), &[(4, 104), (6, 84)], 64);
         let place_width = squeezed(&place, place_size, 260);
         let done = (completed * 1060)
             .checked_div(*total)

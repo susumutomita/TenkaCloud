@@ -168,7 +168,7 @@
   "scoreboard": {
     "title": "Scoreboard",
     "description": "The ranking of {eventTitle}.",
-    "frozen_header": "🔒 Ranking frozen 30 min before end",
+    "frozen_header": "Ranking frozen 30 min before end",
     "frozen_body": "To prevent last-minute rushes, the ranking is hidden from 30 minutes before the competition ends until the final result is published. The final ranking will be shown after the competition ends.",
     "frozen_ends_at_label": "Ends at",
     "entries_header": "Teams ({count})",

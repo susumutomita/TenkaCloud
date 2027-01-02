@@ -237,7 +237,10 @@ mod tests {
             }
             let new = change("coordination", Some("new"), -3);
             let page = view! { <Changes changes=vec![new] /> }.to_html();
-            assert!(page.contains("-3 pt") && page.contains(">new<"), "{page}");
+            assert!(
+                page.contains("-3\u{a0}pt") && page.contains(">new<"),
+                "{page}"
+            );
         });
     }
 
@@ -249,13 +252,13 @@ mod tests {
                 let mut changes = vec![change("flag", None, 5); len];
                 changes[0] = change("flag", None, 7);
                 let page = view! { <Changes changes=changes /> }.to_html();
-                assert!(page.contains("+7 pt"), "{page}");
-                assert_eq!(page.matches("+5 pt").count(), rows - 1);
+                assert!(page.contains("+7\u{a0}pt"), "{page}");
+                assert_eq!(page.matches("+5\u{a0}pt").count(), rows - 1);
             }
             let changes = vec![change("flag", None, 5); 41];
             let teams = vec![String::from("red"); 41];
             let page = view! { <Changes changes=changes teams=teams /> }.to_html();
-            assert_eq!(page.matches("+5 pt").count(), 20);
+            assert_eq!(page.matches("+5\u{a0}pt").count(), 20);
             let is_there = |number: u8| page.contains(&format!(">{number}</button>"));
             assert!(is_there(3) && !is_there(4), "{page}");
         });
@@ -268,9 +271,9 @@ mod tests {
             let changes = vec![after(100, 50), after(-30, -50), after(-20, -20)];
             assert!(!is_held(&changes));
             let page = view! { <Changes changes=changes /> }.to_html();
-            let first = page.find("-20 pt").expect("first hint");
-            let second = page.find("-50 pt").expect("second total");
-            let award = page.find("+100 pt").expect("award");
+            let first = page.find("-20\u{a0}pt").expect("first hint");
+            let second = page.find("-50\u{a0}pt").expect("second total");
+            let award = page.find("+100\u{a0}pt").expect("award");
             assert!(first < second && second < award);
         });
     }
@@ -288,7 +291,7 @@ mod tests {
             T::provide(&TEXTS);
             let held = "less than its lowest score";
             let page = view! { <Changes changes=vec![after(-20, 0)] /> }.to_html();
-            assert!(page.contains(held) && page.contains("0 pt"), "{page}");
+            assert!(page.contains(held) && page.contains("0\u{a0}pt"), "{page}");
             let teams = vec!["red".to_owned()];
             let page = view! { <Changes changes=vec![after(5, 5)] teams=teams /> }.to_html();
             assert!(!page.contains(held) && page.contains("red"), "{page}");

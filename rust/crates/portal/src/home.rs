@@ -260,11 +260,14 @@ mod tests {
         screen(json!({ "totalScore": 30, "problems": problems }), |shown| {
             shown.portal.board.set(Some(board(json!({}))));
             let html = view! { <Home /> }.to_html();
-            assert!(html.contains("30 点") && html.contains("1 / 2"), "{html}");
+            assert!(
+                html.contains("30\u{a0}点") && html.contains("1 / 2"),
+                "{html}"
+            );
         });
         screen(json!({ "totalScore": -50, "problems": problems }), |_| {
             let html = view! { <Score /> }.to_html();
-            assert!(html.contains(r#"class="big bad">-50 点"#), "{html}");
+            assert!(html.contains("class=\"big bad\">-50\u{a0}点"), "{html}");
         });
         screen(json!({}), |shown| {
             let html = view! { <Home /> }.to_html();

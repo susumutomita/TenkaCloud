@@ -1482,7 +1482,7 @@ pub fn ChallengeCard(
                 <div class="row">{badges}</div>
             </div>
             <div>
-                <p>{challenge.summary}</p>
+                <p>{crate::i18n::keep_units(&challenge.summary)}</p>
                 <Authors people=challenge.authors />
             </div>
             {tags}

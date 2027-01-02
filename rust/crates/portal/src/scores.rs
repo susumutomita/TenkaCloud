@@ -90,7 +90,7 @@ fn Ranking(#[prop(into)] title: String, entries: Vec<Rank>) -> impl IntoView {
         view! {
             <Row>
                 <Cell>
-                    <span class=place>"#" {rank.rank}</span>
+                    <span class=place>{t.fill("home.rank", [("rank", rank.rank.to_string())])}</span>
                 </Cell>
                 <Cell>
                     <span class:strong=mine>{rank.team_name} {you}</span>

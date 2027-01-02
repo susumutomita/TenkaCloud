@@ -315,6 +315,16 @@ pub fn Solved() -> impl IntoView {
     let account = portal
         .view
         .with_untracked(|view| view.as_ref()?.problems.first()?.account());
+    // The preview has no host that remembers it, and its list shows it like the one on a computer.
+    if portal.config().in_page {
+        let problem = portal.view.with_untracked(|view| {
+            let problem = view.as_ref()?.problems.first()?;
+            Some(problem.problem_id.clone())
+        });
+        if let Some(problem) = problem {
+            Kept::Tab.set(&tenkacloud_ui::catalog::solved_in_page(&problem), &score);
+        }
+    }
     view! {
         <crate::answer::Celebration />
         <crate::answer::Shown middle=true>

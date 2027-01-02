@@ -112,7 +112,8 @@
     "retry": "もう一度",
     "time_up": "時間になりました",
     "cleaned": "環境は片づけました。得点は残っています。",
-    "play_next": "次を遊ぶ：{name}"
+    "play_next": "次を遊ぶ：{name}",
+    "others": "ほかの問題"
   },
   "nav": {
     "refresh_latest": "最新の状態に更新",

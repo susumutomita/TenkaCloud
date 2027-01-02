@@ -185,7 +185,8 @@ def play(page, title, *, next_challenge=False):
     assert page.url == problem
     if title == "見本のコンテナ":
         page.locator("#problem-writeup").get_by_text("見本のドアが開いたので、100 点です。").wait_for()
-        body = page.locator("main").inner_text()
+        # The number and its unit stand in one line.
+        body = page.locator("main").inner_text().replace("\u00a0", " ")
         labels = [title, "解けた！", "100 点", "一覧で次の問題を選ぶ", "自分の問題を作る",
                   "見本のドアが開いたので", "本体のテストが使う見本の手順です。"]
         positions = [body.index(label) for label in labels]

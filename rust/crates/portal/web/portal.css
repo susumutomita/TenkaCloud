@@ -226,6 +226,10 @@
   .ways:not(:has(.values)) {
     align-items: stretch;
   }
+  /* The room that is left stays below, so the headings stand side by side. */
+  .ways > * {
+    align-content: start;
+  }
   .ways h3 {
     font-size: 15px;
     line-height: 20px;
@@ -273,7 +277,7 @@
     display: block;
     box-sizing: border-box;
     width: 100%;
-    max-width: 960px;
+    max-width: 640px;
     height: auto;
     aspect-ratio: 40 / 21;
     background: #07111f;
@@ -386,18 +390,28 @@
 /* The tables that everybody looks at fit on a phone: a ranking gives its columns less room, and a
    change of the score takes two lines. */
 @media (max-width: 688px) {
+  /* Two short choices share a line, so the list begins higher up. */
+  .conditions > .fields:not(#\9) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
   .ranking table {
     table-layout: auto;
     & :is(th, td) > div:not(#\9) {
       padding-inline: 4px !important;
       white-space: normal;
     }
+    & th > div div:not(#\9) {
+      padding-inline: 0 !important;
+      white-space: normal;
+      word-break: auto-phrase;
+    }
     & :is(th, td):not(#\9) {
       width: auto !important;
       min-width: 0 !important;
       padding-inline: 2px !important;
     }
-    & :is(th, td):nth-child(n + 3) {
+    & td:nth-child(n + 3) {
       white-space: nowrap;
     }
   }

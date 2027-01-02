@@ -638,7 +638,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
         view!{<div class="stack">
             {has_hero.then(||view!{<h2>{t.at(label)}</h2>})}{active_missing}{hero}
             {active.map(|_|view!{<div><Button kind=Kind::Plain off=busy press=end_current>{t.at("solo.end")}</Button></div>})}
-            {has_more.then(||view!{<h2>{t.at("solo.all")}</h2><div class="cards">{rest}{left}</div>})}
+            {has_more.then(||view!{<h2>{t.at(if has_hero {"solo.others"} else {"solo.all"})}</h2><div class="cards">{rest}{left}</div>})}
             {(!has_hero && !has_more).then(||view!{<p>{t.at("solo.empty")}</p>})}
         </div>}.into_any()
     };
