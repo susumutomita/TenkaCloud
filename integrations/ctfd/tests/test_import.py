@@ -82,6 +82,7 @@ class ImportTest(unittest.TestCase):
             imported = [(m.challenge_id, m.problem, m.checkpoint) for m in Mapping.query.all()]
         self.assertEqual(len(self.user.get("/api/v1/challenges").json["data"]), 9)
         self.assertIn(b"Waiting", self.admin.get("/admin/plugins/tenkacloud").data)
+        state = "running"
         key = "a" * 43
         def serve(method, path, credential, body=None):
             if path == "/portal/session":
@@ -92,7 +93,7 @@ class ImportTest(unittest.TestCase):
                 self.assertEqual(body.get("checkpointId", ""), checkpoint)
                 return {"correct":body["submission"] == "example"}
             return {"eventGate":{"kind":"ok"}, "team":{"eventId":EVENT, "teamId":"one"},
-                    "problems":[{"problemId":problem, "containerSession":{"status":"running"}}]}
+                    "problems":[{"problemId":problem, "containerSession":{"status":state}}]}
         with patch("CTFd.plugins.tenkacloud.runtime.request_host", side_effect=serve) as host:
             for i, (challenge, problem, checkpoint) in enumerate(imported):
                 result = self.user.post(f"/plugins/tenkacloud/runtime/{challenge}/read",
@@ -102,6 +103,13 @@ class ImportTest(unittest.TestCase):
                     "challenge_id":challenge, "submission":"example"
                 })
                 self.assertEqual(result.json["data"]["status"], "correct", result.json)
+            path = f"/plugins/tenkacloud/runtime/{challenge}/read"
+            state = "error"
+            self.assertEqual(self.user.post(path, json={}).json["data"]["status"], "error")
+            self.assertIn(b"Environment failed", self.admin.get("/admin/plugins/tenkacloud").data)
+            state = "running"
+            self.assertEqual(self.user.post(path, json={}).json["data"]["status"], "running")
+            self.assertNotIn(b"Environment failed", self.admin.get("/admin/plugins/tenkacloud").data)
             self.assertEqual(sum(c.args[1] == "/portal/session" for c in host.call_args_list), 1)
         with self.app.app_context():
             self.assertEqual(Solves.query.count(), 9)
@@ -115,8 +123,16 @@ class TeamImportTest(ImportTest):
 class LocalTeamsTest(unittest.TestCase):
     """Ordinary CTFd logins and plugin requests, with a synthetic host and no network."""
 
-    @patch.dict(os.environ, {"TENKACLOUD_EVENT_ID": EVENT})
     def test_forty_teams_and_one_extension(self):
+        self.start_teams(concurrent=False)
+
+    def test_forty_simultaneous_teams_and_form_corrections(self):
+        self.start_teams(concurrent=True)
+
+    @patch.dict(os.environ, {"TENKACLOUD_EVENT_ID": EVENT})
+    def start_teams(self, concurrent):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, Lock
         from datetime import datetime, timedelta, timezone
         from time import monotonic, sleep
         from CTFd.utils import set_config
@@ -127,7 +143,20 @@ class LocalTeamsTest(unittest.TestCase):
         directory = temporary.name
         TestingConfig.LOG_FOLDER = directory
         TestingConfig.UPLOAD_FOLDER = directory
-        app = create_ctfd(enable_plugins=True)
+        if concurrent:
+            # Each thread needs a separate connection to the same disposable database.
+            from CTFd import create_app
+            from tests.helpers import CTFdTestClient, setup_ctfd
+
+            class LocalConfig(TestingConfig):
+                SAFE_MODE = False
+                SQLALCHEMY_DATABASE_URI = "sqlite:///" + directory + "/teams.db"
+
+            app = create_app(LocalConfig)
+            app.test_client_class = CTFdTestClient
+            setup_ctfd(app, user_mode="teams")
+        else:
+            app = create_ctfd(enable_plugins=True)
         now = datetime.now(timezone.utc)
         data = fixture()
         data.update(startsAt=(now - timedelta(hours=1)).isoformat(),
@@ -147,6 +176,7 @@ class LocalTeamsTest(unittest.TestCase):
             clients.append(login_as_user(app, name))
         keys = {f"{i:043d}":f"sample-{i}" for i in range(40)}
         started = set()
+        lock = Lock()
 
         def serve(method, path, credential, body=None):
             if path == "/portal/session":
@@ -155,19 +185,37 @@ class LocalTeamsTest(unittest.TestCase):
                 return {"eventId":EVENT, "event":{"startsAt":data["startsAt"],
                         "status":"READY", "endsAt":later.isoformat()}}
             if path.endswith("/container/start"):
-                started.add(credential)
+                with lock:
+                    started.add(credential)
                 return {}
             return {"eventGate":{"kind":"ok"}, "team":{"eventId":EVENT, "teamId":credential},
                     "problems":[{"problemId":"example-0", "containerSession":{"status":"stopped"}}]}
 
         path = f"/plugins/tenkacloud/runtime/{challenge}"
         with patch("CTFd.plugins.tenkacloud.runtime.request_host", side_effect=serve):
-            begin = monotonic()
-            for client, key in zip(clients, keys):
+            gate = Barrier(40) if concurrent else None
+
+            def play(index, client, key):
+                if gate:
+                    gate.wait(timeout=30)
+                    if index < 3:
+                        # A truncated field fails local form validation, without contacting the host.
+                        response = client.post(path + "/read", json={"team_key": "incomplete"})
+                        self.assertEqual(response.status_code, 400)
+                        self.assertEqual(response.json["code"], "key")
                 self.assertEqual(client.post(path + "/read", json={"team_key":key}).status_code, 200)
                 self.assertEqual(client.post(path + "/start", json={}).json["data"]["status"], "accepted")
+
+            begin = monotonic()
+            if concurrent:
+                with ThreadPoolExecutor(max_workers=40) as pool:
+                    list(pool.map(play, range(40), clients, keys))
+            else:
+                for index, (client, key) in enumerate(zip(clients, keys)):
+                    play(index, client, key)
             elapsed = monotonic() - begin
-            print(f"40 synthetic teams, sequential requests in {elapsed:.2f}s")
+            mode = "concurrent" if concurrent else "sequential"
+            print(f"40 synthetic teams, {mode} requests in {elapsed:.2f}s")
             self.assertLess(elapsed, 60)
             self.assertEqual(started, set(keys.values()))
             self.assertEqual(clients[0].get("/api/v1/challenges").status_code, 200)

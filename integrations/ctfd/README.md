@@ -20,7 +20,11 @@ python -m pip install requests pexpect playwright
 python rust/fixtures/ctfd_local.py rust/target/local/tenkacloud --image 3.8.9 --interactive
 ```
 
-The last command starts both services, imports one sample, signs in with CTFd test accounts and opens the exercise. Keep the challenge dialog open. Press Enter in the terminal within an hour to submit the sample answer and clean up. The build, Python environment and Docker image cache remain for another run.
+The last command starts both services, runs the CTFd setup wizard in Chromium, imports a sample, registers a temporary participant and reopens the exercise without another key prompt. Keep the challenge dialog open. Press Enter in the terminal within an hour to submit the sample answer and clean up. The build, Python environment and Docker image cache remain for another run.
+
+Append `--teams` to create a team during registration. To try recovery during play, add `--recover` in individual or team mode. The trial stops the local host, retries once it returns, then restarts the disposable CTFd container. It signs in again and enters the team key again because the server session was lost.
+
+For a separate run, use `--update` in place of `--recover`. After scoring, the host extends the deadline and adds a second sample. The trial verifies that opening the challenge list updates the deadline, then imports the revised file and checks that both challenges appear and the score stays at 100.
 
 Append `--rehearse` to the last command to try the sample before the start. The scheduled event stays two hours in the future. An administrator submits in preview against a separate live rehearsal. The trial checks that standings remain empty and removes both events.
 
@@ -81,6 +85,7 @@ progression gates cannot be configured for these events.
 - To add exercises, use the Problems tab in TenkaCloud, save a fresh file from the overview and import it into the same CTFd.
 - A linked contestant loading challenges or standings picks up a later end time when both start times match. Import the fresh file if the update is missing or you changed the start.
 - After a rejected key, the account or team waits ten seconds to retry. Duplicate assignments appear in the admin roster for 15 minutes. Multiple workers require a shared CTFd cache.
+- The admin roster shows the latest observed environment failure for up to 15 minutes. It clears when that problem is observed running again. No diagnostic text from the host is displayed.
 
 Previously created manual challenges keep their single-answer behavior. They require a key in each dialog. Existing CTFd flags are used only for manual challenges. Every environment link is requested for one problem. A state check issues no link. The host checks the participant session again for every action.
 

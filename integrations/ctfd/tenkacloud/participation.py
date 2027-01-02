@@ -69,6 +69,12 @@ def context(mapping, key, links):
         raise RuntimeErrorResponse(502, "unavailable")
     if not trial:
         enroll(event, team, mode, account)
+        # Only report the last observed failure, never the host's diagnostic text.
+        notice = f"exercise-failure-{event}-{mode}-{account}"
+        if state["status"] == "error":
+            cache.set(notice, mapping.problem, timeout=900)
+        elif state["status"] == "running" and cache.get(notice) == mapping.problem:
+            cache.delete(notice)
     if key is not None:
         session["exercise_access"] = {"scope":scope, "token":token}
     return token, problem, state

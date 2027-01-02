@@ -132,7 +132,8 @@ def roster():
         accounts = accounts.filter_by(type="user")
     mode = "teams" if teams else "users"
     linked = {row.account for row in Enrollment.query.filter_by(event=event, mode=mode)}
-    return [(name, account in linked, cache.get(f"exercise-conflict-{event}-{mode}-{account}"))
+    return [(name, account in linked, cache.get(f"exercise-conflict-{event}-{mode}-{account}"),
+             cache.get(f"exercise-failure-{event}-{mode}-{account}"))
             for account, name in accounts.order_by(model.name)]
 
 
