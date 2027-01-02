@@ -288,8 +288,9 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         })
     });
     let about = move || about.get().unwrap_or_default();
-    // A terminal and an editor need the whole width of the page.
-    let beside = played.part(|problem| !problem.terminal && asked_for(problem) != Asked::Editor);
+    // A terminal and an editor need the whole width of the page, and the score alone needs no column.
+    let narrow = played.part(|problem| !problem.terminal && asked_for(problem) != Asked::Editor);
+    let beside = Memo::new(move |_| narrow.get() && (opens.get() || asks.get()));
     // What runs without trouble needs no word about it.
     let state = move || {
         let status = status.get();
