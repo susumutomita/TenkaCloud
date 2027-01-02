@@ -34,7 +34,7 @@ To see a failed startup, replace `--capacity` with `--startup-retry`. Only the t
 
 For a separate trial, append `--offline-update` to the `python rust/fixtures/ctfd_local.py` command above. The organizer saves the extended schedule before the host stops. CTFd keeps the original deadline until the organizer imports the saved file while the host is offline. The trial then restarts the host and checks the score and cleanup.
 
-In another run of `python rust/fixtures/ctfd_local.py`, replace `--offline-update` with `--rehearse` to try the sample before the start. The scheduled event stays two hours in the future. An administrator submits in preview against a separate live rehearsal. The trial checks that standings remain empty and removes both events.
+In another run of `python rust/fixtures/ctfd_local.py`, replace `--offline-update` with `--rehearse` to try the sample before the start. The scheduled event stays two hours in the future. An administrator starts a separate rehearsal environment, stops it, and starts it again without entering the key twice. Stopping retains data. The administrator submits the sample in preview and checks that standings remain empty. The trial removes the rehearsal first, verifies that the scheduled event is still ready with the same times and challenges, then removes that event too. To start with fresh sample data, run the disposable trial again. There is no participant reset action.
 
 Use `--image 3.8.2` to test the older version. The trial builds from the pinned official image, adds this plugin and shares the Linux host network so CTFd can reach the private participant API. It binds only to loopback and uses CTFd’s test configuration. Chromium creates a temporary organizer and registers a temporary participant for ordinary play. Never use it on a shared host or with real data. For a native run, extract an unconfigured [CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) next to the checkout, install its dependencies with `python -m pip install -r ../CTFd-3.8.9/requirements.txt` and replace `--image 3.8.9` with `../CTFd-3.8.9`.
 
@@ -103,6 +103,7 @@ When the host is unreachable or nobody is connected, CTFd keeps its last deadlin
 ## Before and during play
 
 - The overview estimates the shortfall if each team starts the largest exercise simultaneously. It does not reserve capacity. If the estimate shows a shortfall, tell teams when to start in smaller groups. The event has one shared schedule.
+- The 40-team test sends requests to a simulated host. It does not measure how many Docker environments can run at once. Check the host with the exercises you intend to use before promising a start time.
 - To add exercises, use the Problems tab in TenkaCloud, save a fresh file from the overview and import it into the same CTFd.
 - After a rejected key, the account or team waits ten seconds to retry. Duplicate assignments appear in the admin roster for 15 minutes. Multiple workers require a shared CTFd cache.
 - The admin roster shows the latest observed environment failure for up to 15 minutes. It clears when that problem is observed running again. No diagnostic text from the host is displayed.

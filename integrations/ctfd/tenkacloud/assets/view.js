@@ -104,8 +104,10 @@ function bindTenkaCloudRuntime() {
   const action = root.querySelector("[data-action]");
   const stop = root.querySelector("[data-stop]");
   const modal = root.closest(".modal");
-  const answer = modal?.querySelector("#challenge-input");
-  const send = modal?.querySelector("#challenge-submit");
+  // Admin preview renders the same challenge content without a modal wrapper.
+  const challenge = root.closest(".modal-content") || modal;
+  const answer = challenge?.querySelector("#challenge-input");
+  const send = challenge?.querySelector("#challenge-submit");
   field.querySelector("label").textContent = ja
     ? "チームのキー（主催者から受け取ったもの）"
     : "Team key from the organizer";

@@ -324,7 +324,14 @@ def exercise(executable, work, browser, opts):
         with prepared("Practice", rehearse) as (data, key):
             if rehearse:
                 with prepared("Organizer rehearsal", False) as (trial, trial_key):
+                    assert trial["eventId"] != data["eventId"]
                     yield data, [trial_key], trial["eventId"], offline, amend
+                # The inner context waited for the rehearsal's teardown. Read the
+                # scheduled event again before its own cleanup starts.
+                scheduled = call("GET", "/events/" + data["eventId"])
+                assert scheduled["status"] == "READY"
+                assert scheduled["scoreboardFile"] == data
+                print("Removed rehearsal. Scheduled event and challenge file unchanged.")
             else:
                 yield data, [key], "", offline, amend
     finally:
@@ -491,6 +498,22 @@ def play(browser, data, keys, opts, offline, restart, amend):
         organizer.get_by_text("この大会は取り込み済みです。" if ja else "This event has been imported.").wait_for()
         assert notice.count() == 0
         print("Retried successfully. The organizer notice cleared.")
+    if rehearsal:
+        # Stop is reversible. Do not treat it as resetting the exercise.
+        answer_field = player.locator("#challenge-input")
+        submit = player.locator("#challenge-submit")
+        assert answer_field.is_visible() and submit.is_visible()
+        player.locator("[data-stop]").click()
+        start = player.get_by_role("button", name=start_label)
+        start.wait_for(timeout=90_000)
+        assert not link.is_visible()
+        assert not answer_field.is_visible() and not submit.is_visible()
+        assert not player.locator("#tenkacloud-key").is_visible()
+        start.click()
+        link.wait_for(timeout=120_000)
+        assert answer_field.is_visible() and submit.is_visible()
+        assert not player.locator("#tenkacloud-key").is_visible()
+        print("Resumed the separate rehearsal without a second key prompt.")
     if not rehearsal:
         reopen(player)
         link.wait_for(timeout=30_000)
