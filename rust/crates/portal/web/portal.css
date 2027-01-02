@@ -175,9 +175,6 @@
       margin: 0;
       overflow-wrap: anywhere;
     }
-    & .snippet {
-      align-items: center;
-    }
   }
   /* Both ways into an account side by side, so that nobody misses the second one. */
   .ways {
@@ -191,6 +188,10 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
+  .ways h3 {
+    font-size: 15px;
+    line-height: 20px;
+  }
   /* The problem that the cards below belong to. */
   .of {
     font-size: 20px;
@@ -198,7 +199,9 @@
   }
   /* A thumb needs more room than a pointer. */
   @media (max-width: 688px) {
-    :is(.step, .won) button {
+    :is(.step, .won, .part, .cards) button,
+    .step input:not([type="checkbox"]),
+    .dialog .foot button {
       min-height: 44px;
     }
     .way-back > button {
@@ -235,15 +238,6 @@
     border: 1px solid rgb(139 190 218 / 32%);
     border-radius: 18px;
     box-shadow: 0 16px 38px rgb(2 12 27 / 22%);
-  }
-
-  .secret {
-    max-width: 520px;
-    padding: 4px 8px;
-    font-size: 12px;
-    word-break: break-all;
-    background: #f3f4f6;
-    border-radius: 4px;
   }
 
   /* What a hint costs. */

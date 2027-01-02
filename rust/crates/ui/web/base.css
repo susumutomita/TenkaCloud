@@ -466,11 +466,12 @@
 
   .snippet {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 4px;
     & > code {
       min-width: 0;
       padding-block: 2px;
+      overflow-wrap: anywhere;
     }
   }
 

@@ -894,11 +894,17 @@ pub fn Copy(
 
 /// A command or an address with a button that copies it.
 #[component]
-pub fn Snippet(#[prop(into)] text: String) -> impl IntoView {
+pub fn Snippet(
+    #[prop(into)] text: String,
+    /// What is seen of it, where that is not all.
+    #[prop(optional, into)]
+    seen: Option<Signal<String>>,
+) -> impl IntoView {
+    let shown = seen.unwrap_or_else(|| Signal::stored(text.clone()));
     view! {
         <div class="snippet">
-            <Copy text=text.clone() kind=Kind::Icon />
-            <code>{text}</code>
+            <Copy text=text kind=Kind::Icon />
+            <code>{shown}</code>
         </div>
     }
 }

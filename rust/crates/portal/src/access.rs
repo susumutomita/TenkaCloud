@@ -294,8 +294,8 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
             return view! { <p>{t.at("sso_credentials.cli.absent")}</p> }.into_any();
         }
         view! {
-            {in_page.then(|| view! { <Notice>{t.at("sso_credentials.cli.in_page")}</Notice> })}
             <Commands job=job.get_value() />
+            {in_page.then(|| view! { <p class="small">{t.at("sso_credentials.cli.in_page")}</p> })}
         }
         .into_any()
     };
@@ -467,20 +467,17 @@ fn Issued(
     };
     let value = move |(name, value, secret): (&'static str, String, bool)| {
         let text = value.clone();
-        let shown = move || {
+        let seen = Signal::derive(move || {
             if secret && !revealed.get() {
                 masked(&value)
             } else {
                 value.clone()
             }
-        };
+        });
         view! {
             <div>
-                <strong>{name}</strong>
-                <p class="row">
-                    <code class="secret">{shown}</code>
-                    <Copy text=text kind=Kind::Icon />
-                </p>
+                <dt>{name}</dt>
+                <dd><Snippet text=text seen=seen /></dd>
             </div>
         }
     };
@@ -535,7 +532,9 @@ fn Issued(
                 {secrets}
             </Button>
         </div>
-        {values.map(value).collect_view()}
+        <div class="values">
+            <dl>{values.map(value).collect_view()}</dl>
+        </div>
         {steps}
         <div class="row">
             <Button busy=busy press=again>

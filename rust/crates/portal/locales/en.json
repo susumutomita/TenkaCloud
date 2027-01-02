@@ -269,7 +269,7 @@
       "stage_participant_viewer": "AssumeRole into per-problem ParticipantViewerRole",
       "security_note": "The keys are only on this screen. They are gone when you leave the page, and you can issue new ones. Do not pass them on.",
       "absent": "This problem has no keys for commands. Use AWS Console.",
-      "in_page": "This is a sample page. You can issue keys here to see them, but a terminal cannot reach it. On a TenkaCloud that runs on a computer, they work for commands.",
+      "in_page": "This is a sample page, so a terminal cannot use the keys from here. The keys of a TenkaCloud that runs on a computer work.",
       "steps_header": "How to use them in a terminal",
       "step_open": "On a computer with AWS CLI, open a new terminal (Bash or Zsh).",
       "step_paste": "Press “Copy all settings”, paste into the terminal, and run it.",

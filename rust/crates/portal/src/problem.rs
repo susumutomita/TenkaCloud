@@ -41,7 +41,7 @@ pub fn ProblemPage(job: String) -> impl IntoView {
     let is_there = Memo::new(move |_| portal.problem(&wanted).is_some());
     let back = move || {
         view! {
-            <Back text=t.at("play.all_challenges") press=move |()| router.go("/problems") />
+            <Back text=t.at("nav.problems") press=move |()| router.go("/problems") />
         }
     };
     let missing = {

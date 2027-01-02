@@ -6,7 +6,7 @@ use serde_json::json;
 use tenkacloud_ui::browser::{self, Kept};
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Kind, Loading};
+use tenkacloud_ui::parts::{Button, Kind, Loading, Notice, Tone};
 
 use crate::accounts::Accounts;
 use crate::catalog::{Problem, use_offers};
@@ -21,6 +21,8 @@ pub fn local(console: Console) -> bool {
 }
 
 const RETURN: &str = "TenkaCloud.solo.return";
+/// The run that just ended, for the list to say so once.
+const ENDED: &str = "TenkaCloud.solo.ended";
 /// As long as one try takes on a computer.
 const MINUTES: u64 = 60;
 
@@ -210,9 +212,16 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                     busy.try_set(false);
                     return;
                 }
+                Kept::Tab.set(ENDED, "1");
                 router.go("/play");
             });
         });
+    }
+    let ended = (detail.with_value(Option::is_none) && !busy.get_untracked())
+        .then(|| Kept::Tab.get(ENDED))
+        .flatten();
+    if ended.is_some() {
+        Kept::Tab.remove(ENDED);
     }
     let practice = RwSignal::new(false);
     Effect::new(move || {
@@ -378,6 +387,9 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
     // The same page as the one on a computer, where `solo` shows it.
     view! {
         <section class="stack play-list">
+            {ended.map(|_| view! {
+                <Notice tone=Tone::Good title=t.at("solo.finished")>{t.at("preview.cleaned")}</Notice>
+            })}
             <div hidden=move || busy.get() class="play-search">
                 <h1>{t.at("solo.pick")}</h1>
                 <p>{t.at("solo.free")}</p>
