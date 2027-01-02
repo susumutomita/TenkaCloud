@@ -396,10 +396,14 @@
       padding-inline: 4px !important;
       white-space: normal;
     }
-    & th > div div:not(#\9) {
-      padding-inline: 0 !important;
+    & th > div > div:not(#\9) {
+      padding-inline: 4px !important;
+    }
+    /* A heading takes two lines before it loses a letter. */
+    & th > div > div > div:not(#\9):not(.x) {
+      overflow: visible;
+      word-break: keep-all;
       white-space: normal;
-      word-break: auto-phrase;
     }
     & :is(th, td):not(#\9) {
       width: auto !important;

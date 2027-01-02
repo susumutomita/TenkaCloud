@@ -91,7 +91,7 @@ impl Search {
 }
 
 /// The state of a problem in a few words.
-fn state(problem: &Problem, t: T) -> AnyView {
+fn state(problem: &Problem, over: bool, t: T) -> AnyView {
     use Deployment::{
         ApprovalPending, AutoDeleted, Complete, Deleted, Deleting, Expired, Failed, InProgress,
         Pending, Unknown,
@@ -134,6 +134,8 @@ fn state(problem: &Problem, t: T) -> AnyView {
         Complete | Unknown if problem.cleared() => (Tone::Good, false, is_done()),
         // The heading above the card already says that nothing is solved yet.
         Complete | Unknown if progress(problem) == Progress::Untouched => return ().into_any(),
+        // Nothing goes on after the end.
+        Complete | Unknown if over => return ().into_any(),
         Complete | Unknown => (Tone::Info, false, is_open()),
     };
     view! {
@@ -303,7 +305,7 @@ fn card(
     } else {
         Kind::Normal
     };
-    let status = state(problem, t);
+    let status = state(problem, use_portal().over(), t);
     view! {
         <ChallengeCard challenge=data>
             <div class="row">
@@ -480,7 +482,15 @@ pub fn Problems() -> impl IntoView {
             found.filter(|it| it.0.cleared() == cleared).count()
         })
     };
-    let still_open = move || format!("{} ({})", t.text("quests.section_unsolved"), count(false));
+    let over = Memo::new(move |_| portal.over());
+    let still_open = move || {
+        let name = if over.get() {
+            "quests.section_left"
+        } else {
+            "quests.section_unsolved"
+        };
+        format!("{} ({})", t.text(name), count(false))
+    };
     let done = move || format!("{} ({})", t.text("quests.section_cleared"), count(true));
     let nothing = Memo::new(move |_| {
         let searches = search.with(|search| *search != Search::default());
@@ -514,7 +524,13 @@ pub fn Problems() -> impl IntoView {
         .into_any()
     };
     view! {
-        <Title text=t.at("quests.header") about=t.at("quests.header_description") />
+        <Title text=t.at("quests.header") about=Signal::derive(move || {
+            t.text(if over.get() {
+                "quests.header_over"
+            } else {
+                "quests.header_description"
+            })
+        }) />
         {trouble(portal, t)}
         <div class="stack s conditions">
             {kinds}

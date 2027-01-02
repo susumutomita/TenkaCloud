@@ -11,7 +11,7 @@
   --ink: #1d1d1f;
   --ink-2: #424245;
   --ink-3: #6e6e73;
-  --ink-4: #86868b;
+  --ink-4: #6e6e73;
   --line: #d2d2d7;
   --line-soft: #e8e8ed;
   --paper: #ffffff;
@@ -407,11 +407,11 @@
   width: 100%;
   height: 52px;
   border: none;
-  border-radius: 12px;
-  background: var(--ink);
+  border-radius: 999px;
+  background: #006ce0;
   color: var(--paper);
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -420,13 +420,14 @@
   transition: opacity 0.15s, transform 0.05s;
 }
 .tc-login .submit:hover:not(:disabled) {
-  opacity: 0.88;
+  background: #002b66;
 }
 .tc-login .submit:active:not(:disabled) {
   transform: translateY(1px);
 }
 .tc-login .submit:disabled {
-  opacity: 0.4;
+  color: #656871;
+  background: #ebebf0;
   cursor: not-allowed;
 }
 .tc-login .submit .spinner {
@@ -614,24 +615,13 @@
   .tc-login .auth.scanned .stage {
     display: none;
   }
+  /* Only the brand stays above the form. Whoever is here came to sign in. */
   .tc-login .stage {
-    padding: 32px 28px 40px;
+    padding: 16px 24px;
   }
-  .tc-login .stage .center {
-    margin: 28px 0 0;
-  }
-  .tc-login .stage h1 {
-    font-size: clamp(28px, 7vw, 38px);
-  }
-  .tc-login .stage .lede {
-    font-size: 15px;
-  }
+  .tc-login .stage .center,
   .tc-login .stage .stage-foot {
     display: none;
-  }
-  .tc-login .live-card {
-    margin-top: 28px;
-    max-width: none;
   }
   .tc-login .panel {
     padding: 28px 24px 36px;

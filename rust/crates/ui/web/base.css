@@ -740,6 +740,10 @@
         background: #ffffff;
         border-block-end: 1px solid var(--edge);
         box-shadow: 0 4px 8px 1px rgb(0 7 22 / 0.1);
+        /* Their light color is for the dark bar. */
+        & :is(button, a) {
+          color: var(--text) !important;
+        }
         & > div {
           min-height: 40px;
           &::after {

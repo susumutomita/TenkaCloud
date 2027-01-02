@@ -528,6 +528,14 @@ impl Portal {
             .with(|view| view.as_ref()?.event_gate.as_ref()?.closed())
     }
 
+    /// Nothing is scored any more, and everything stays there to read.
+    pub fn over(self) -> bool {
+        self.view.with(|view| {
+            let gate = view.as_ref().and_then(|view| view.event_gate.as_ref());
+            gate == Some(&crate::model::Gate::ScoringEnded)
+        })
+    }
+
     /// What the catalog says about a problem.
     pub fn problem(self, job: &str) -> Option<Problem> {
         self.view.with(|view| {

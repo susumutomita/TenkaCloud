@@ -10,7 +10,7 @@
   --ink: #1d1d1f;
   --ink-2: #424245;
   --ink-3: #6e6e73;
-  --ink-4: #86868b;
+  --ink-4: #6e6e73;
   --line: #d2d2d7;
   --line-soft: #e8e8ed;
   --paper: #ffffff;
@@ -64,6 +64,7 @@
   font-weight: 400;
 }
 .tc-team-setup .lang {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -72,6 +73,7 @@
   padding: 4px 5px;
 }
 .tc-team-setup .lang button {
+  white-space: nowrap;
   border: none;
   background: none;
   cursor: pointer;
@@ -237,6 +239,7 @@
 }
 .tc-team-setup .input input {
   flex: 1;
+  min-width: 0;
   border: none;
   outline: none;
   background: none;
@@ -389,11 +392,11 @@
   height: 52px;
   padding: 0 26px;
   border: none;
-  border-radius: 12px;
-  background: var(--ink);
+  border-radius: 999px;
+  background: #006ce0;
   color: var(--paper);
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -402,13 +405,14 @@
   transition: opacity 0.15s, transform 0.05s;
 }
 .tc-team-setup .submit:hover:not(:disabled) {
-  opacity: 0.88;
+  background: #002b66;
 }
 .tc-team-setup .submit:active:not(:disabled) {
   transform: translateY(1px);
 }
 .tc-team-setup .submit:disabled {
-  opacity: 0.4;
+  color: #656871;
+  background: #ebebf0;
   cursor: not-allowed;
 }
 .tc-team-setup .submit .spinner {
@@ -450,6 +454,26 @@
 
 /* responsive */
 @media (max-width: 620px) {
+  .tc-team-setup .topbar {
+    gap: 12px;
+    padding: 0 20px;
+  }
+  /* The name of the event is enough beside the mark. */
+  .tc-team-setup .topbar .brand {
+    min-width: 0;
+  }
+  .tc-team-setup .topbar .brand > span:not(.event) {
+    display: none;
+  }
+  .tc-team-setup .topbar .brand .event {
+    overflow: hidden;
+    color: var(--paper);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tc-team-setup .stage {
+    padding: 24px 16px 40px;
+  }
   .tc-team-setup .card {
     padding: 32px 24px 30px;
     border-radius: 14px;
@@ -463,7 +487,8 @@
   .tc-team-setup .actions {
     flex-wrap: wrap;
   }
-  .tc-team-setup .submit {
-    flex: 1;
+  .tc-team-setup :is(.submit, .skip) {
+    flex: 1 1 100%;
+    min-height: 44px;
   }
 }

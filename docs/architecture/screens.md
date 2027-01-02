@@ -86,6 +86,10 @@ When an event is over, the steps go, because nothing in them counts any more. Th
 the answers that were right and the hints that were opened stay, under a word that answers are
 closed.
 
+Every other page of the event says so too: Home shows the final result and offers to read the
+problems again, the list offers nothing to start, SSO Credentials says that AWS is closed, and the
+clock only says that the event has ended.
+
 The values of an environment stand in step 1, because that is where somebody uses them. Each says in
 plain words what it is, and has the name that the text calls it by. Names with which TenkaCloud
 itself finds the environment, such as its prefix and the role behind the button, are there only when

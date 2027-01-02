@@ -245,7 +245,10 @@ pub fn Setup() -> impl IntoView {
                         </button>
                         {cancel}
                     </div>
-                    <p class="changelater">{t.at("team_setup.changelater")}</p>
+                    {(!changes)
+                        .then(|| {
+                            view! { <p class="changelater">{t.at("team_setup.changelater")}</p> }
+                        })}
                 </form>
             </div>
         </div>

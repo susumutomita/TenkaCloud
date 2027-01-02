@@ -86,6 +86,9 @@ fn badge(t: T, phase: Phase, starts_at: Option<i64>, ends_at: Option<i64>, now: 
         }
         _ => (Tone::Info, "countdown.remaining_label", ends_at),
     };
+    if phase == Phase::Over {
+        return view! { <Badge tone=tone>{t.text(label)}</Badge> }.into_any();
+    }
     let left = moment.map(|moment| time::countdown(moment - now));
     left.map(|left| view! { <Badge tone=tone>{t.text(label)} " " {left}</Badge> })
         .into_any()
@@ -354,7 +357,8 @@ mod tests {
             assert!(say(Phase::Before, 0).contains("00:01:00"));
             assert!(say(Phase::Playing, 60_000).contains("00:59:00"));
             assert!(say(Phase::Late, 3_500_000).contains("ラスト 5\u{a0}分"));
-            assert!(say(Phase::Over, 9_000_000).contains("00:00:00"));
+            let over = say(Phase::Over, 9_000_000);
+            assert!(over.contains("終了") && !over.contains("00:00"), "{over}");
             let word = Memo::new(move |_| word_for(shown.t, Phase::Over, ends, shown.portal));
             let (_, title, about) = word.get_untracked();
             assert_eq!(title, "競技が終了しました");

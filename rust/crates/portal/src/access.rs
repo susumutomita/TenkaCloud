@@ -591,6 +591,11 @@ pub fn AccessPage(job: Option<String>) -> impl IntoView {
         Some(view! { <section class="stack m" class:part=!alone>{heading} {ways}</section> })
     };
     let read_only = Memo::new(move |_| portal.read_only());
+    let closed = Memo::new(move |_| portal.closed());
+    let about = Signal::derive(move || match closed.get() {
+        Some(_) => String::new(),
+        None => t.text("sso_credentials.description"),
+    });
     let content = move || {
         if read_only.get() {
             return view! { <ReadOnly /> }.into_any();
@@ -604,6 +609,10 @@ pub fn AccessPage(job: Option<String>) -> impl IntoView {
             }
             _ => ().into_any(),
         };
+        // While nobody gets in, there is nothing to choose from.
+        if let Some(why) = closed.get() {
+            return view! { <Notice>{t.text(why)}</Notice> }.into_any();
+        }
         view! {
             {state}
             <For
@@ -617,7 +626,7 @@ pub fn AccessPage(job: Option<String>) -> impl IntoView {
     view! {
         // A run of one's own has it beside its clock.
         {(alone && !local).then(|| view! { <div class="way-back"><Return /></div> })}
-        <Title text=t.at("sso_credentials.title") about=t.at("sso_credentials.description") />
+        <Title text=t.at("sso_credentials.title") about=about />
         {crate::state::trouble(portal, t)}
         {content}
     }
