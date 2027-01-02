@@ -64,7 +64,7 @@ def check(browser, executable, directory, lang, resume):
         if resume:
             page.locator(PRIMARY).click()
             page.wait_for_url(original)
-            expect(page.locator(PRIMARY)).to_have_text("環境を開く" if ja else "Open the lab")
+            expect(page.locator(PRIMARY)).to_have_text("環境を開く" if ja else "Open environment")
             with page.context.expect_page() as opened:
                 page.locator(PRIMARY).click()
             lab = opened.value

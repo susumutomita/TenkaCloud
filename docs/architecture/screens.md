@@ -36,7 +36,7 @@ place with this page first. The parts are in
 | Screen | Who, and what for | Seen first | The main action | Afterwards |
 | --- | --- | --- | --- | --- |
 | Play | One person who wants a challenge | The challenge to begin with | Play | The challenge |
-| A challenge | A player, alone or in a team | What happened, and the first step | Open the lab, then check the answer | Solved |
+| A challenge | A player, alone or in a team | What happened, and the first step | Open the environment, then check the answer | Solved |
 | Solved | Somebody who just won | That it is solved, and the points | Choose the next one | Play |
 | Home of an event | A team that arrives | Whether it has begun, and its score | See the challenges | The list |
 | List of an event | A team that divides its work | What is still open | The cards themselves | A challenge |
@@ -55,7 +55,7 @@ Title
 What kind it is · where it runs · how hard · how long
 
 What to know and the goal          Worth · Score · Services
-                                   (1) Open the lab
+                                   (1) Open environment
                                        [ Open SSO Credentials ]
                                        The region and the values that the text needs
                                    (2) Enter the value you found

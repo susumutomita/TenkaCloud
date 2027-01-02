@@ -240,7 +240,9 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
     let off = Signal::derive(move || opening().is_some() && !busy.get());
     let outputs = problem.stack_outputs.iter();
     let pages = outputs.filter(|(_, address)| crate::links::is_aws_page(&problem, address));
-    let pages: Vec<String> = pages.map(|(name, _)| name.clone()).collect();
+    let pages = pages
+        .filter_map(|(name, _)| Some((crate::problem::called(&problem, name, t)?, name.clone())));
+    let pages: Vec<(String, String)> = pages.collect();
     let pages = StoredValue::new(pages);
     let closed = Memo::new(move |_| portal.closed());
     let account = problem.aws_account_id.clone().unwrap_or_default();
@@ -254,10 +256,9 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
     };
     // The texts of the problems call these pages by their names, under this heading.
     let named = move || {
-        let page = |name: String| {
-            let page =
-                view! { <ConsolePage console=console job=job.get_value() output=name.clone() /> };
-            (name, page.into_any())
+        let page = |(called, name): (String, String)| {
+            let page = view! { <ConsolePage console=console job=job.get_value() output=name /> };
+            (called, page.into_any())
         };
         let pages: Vec<_> = pages.get_value().into_iter().map(page).collect();
         (!pages.is_empty()).then(|| {
@@ -732,10 +733,10 @@ mod tests {
         screen(json!({ "problems": problems }), |shown| {
             provide_context(Console::new(shown.portal));
             let here = view! { <AccessPage job=None /> }.to_html();
-            assert!(here.contains("CloudShellConsoleUrl") && !here.contains("shop.example"));
+            assert!(here.contains(">CloudShell<") && !here.contains("shop.example"));
             let job = "job-aws".to_owned();
             let there = view! { <crate::problem::ProblemPage job=job /> }.to_html();
-            assert!(!there.contains("CloudShellConsoleUrl") && there.contains("shop.example"));
+            assert!(!there.contains("CloudShell") && there.contains("shop.example"));
             assert!(there.contains(&shown.t.text("problem_panel.open_access")));
             assert!(!there.contains(&shown.t.text("sso_credentials.open_console_button")));
         });

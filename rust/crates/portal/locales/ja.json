@@ -395,7 +395,13 @@
     "DbDatabaseName": "データベースの名前",
     "DbUser": "データベースのユーザー名",
     "WebAclArn": "用意済みの WAF",
-    "LoadBalancerArn": "用意済みの ALB"
+    "LoadBalancerArn": "用意済みの ALB",
+    "PlayUrl": "演習のページ",
+    "BaseUrlHint": "サーバーのアドレス",
+    "ShopUrlHint": "お店のアドレス",
+    "RegisteredUrlHint": "掲示板のアドレス",
+    "CloudShellConsoleUrl": "CloudShell",
+    "ParameterConsoleUrl": "パラメータのページ"
   },
   "multi_flag": {
     "progress_header": "解答した flag: {solved} / {total}",

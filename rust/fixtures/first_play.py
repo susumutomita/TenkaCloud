@@ -262,7 +262,7 @@ def battle_instance(page, *, required):
         console.close()
         print("Hello World Battle: participant sees the assigned instance")
         page.get_by_role("button", name=re.compile("に戻る$")).click()
-        page.get_by_role("button", name="環境を開く", exact=True).click()
+        page.get_by_role("button", name="接続", exact=True).click()
         page.get_by_role("button", name="切断", exact=True).click()
         print("Hello World Battle: terminal connected and disconnected")
     finally:

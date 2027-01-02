@@ -84,7 +84,7 @@ pub fn Launch() -> impl IntoView {
     };
     view! {
         <Show when=move || lab.get()>
-            <crate::terminal::Terminal problem=played.id.get_value() lab=true />
+            <crate::terminal::Terminal problem=played.id.get_value() />
         </Show>
         {action}
     }

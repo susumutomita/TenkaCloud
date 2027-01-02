@@ -630,56 +630,56 @@ fn Facts(now: ReadSignal<i64>) -> impl IntoView {
 /// where a text of the problem says so.
 const INTERNAL: [&str; 3] = ["NamePrefix", "ParticipantViewerRoleArn", "InstanceId"];
 
-/// A value of the environment that somebody types or looks for.
-#[derive(Clone, Debug, PartialEq)]
-struct Given {
-    /// The name the problem gave it, where somebody has to recognize it.
-    name: Option<String>,
-    /// What it is, in plain words.
-    about: Option<String>,
-    value: String,
-    /// It goes into a field or a terminal. The others are compared by eye.
-    typed: bool,
-}
-
 /// Whether the text has the name as a word of its own.
 fn mentions(text: &str, name: &str) -> bool {
     let mut words = text.split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_');
     words.any(|word| word == name)
 }
 
-/// What the instructions and the opened hints may send somebody to look for.
-fn values(problem: &Problem, t: T) -> Vec<Given> {
+/// What something that the environment gave is called on the screen: in plain words, and by the name
+/// that a text of the problem uses for it. `None` is for what only TenkaCloud itself needs.
+pub fn called(problem: &Problem, name: &str, t: T) -> Option<String> {
+    // With several clouds, each name has that of its cloud in front.
+    let own = name.rsplit(": ").next().unwrap_or(name);
     let hints = problem.scoring.iter().flat_map(|scoring| &scoring.hints);
     let hints = hints.filter(|hint| hint.revealed);
     let hints = hints.filter_map(|hint| hint.content(t.locale()));
-    let texts: Vec<_> = problem
-        .instructions(t.locale())
-        .into_iter()
-        .chain(hints)
-        .collect();
+    let mut texts = problem.instructions(t.locale()).into_iter().chain(hints);
+    let named = texts.any(|text| mentions(text, own));
+    if INTERNAL.contains(&own) && !named {
+        return None;
+    }
+    let key = format!("problem_output.{own}");
+    Some(match t.has(&key) {
+        true if named || own != name => format!("{} ({name})", t.text(&key)),
+        true => t.text(&key),
+        false => name.to_owned(),
+    })
+}
+
+/// A value of the environment that somebody types or looks for.
+#[derive(Clone, Debug, PartialEq)]
+struct Given {
+    called: String,
+    value: String,
+    /// It goes into a field or a terminal. The others are compared by eye.
+    typed: bool,
+}
+
+/// What the instructions and the opened hints may send somebody to look for.
+fn values(problem: &Problem, t: T) -> Vec<Given> {
     let region = problem.region.clone();
     let region = region.filter(|region| !region.is_empty() && enters_aws(problem));
     let region = region.map(|value| Given {
-        name: None,
-        about: Some(t.text("problem_panel.region_label")),
+        called: t.text("problem_panel.region_label"),
         value,
         typed: false,
     });
     let outputs = problem.stack_outputs.iter();
     let outputs = outputs.filter(|(_, value)| !value.trim().is_empty() && !is_address(value));
     let output = |(name, value): (&String, &String)| {
-        // With several clouds, each name has that of its cloud in front.
-        let own = name.rsplit(": ").next().unwrap_or(name);
-        let named = texts.iter().any(|text| mentions(text, own));
-        if INTERNAL.contains(&own) && !named {
-            return None;
-        }
-        let about = format!("problem_output.{own}");
-        let about = t.has(&about).then(|| t.text(&about));
         Some(Given {
-            name: (named || about.is_none() || own != name).then(|| name.clone()),
-            about,
+            called: called(problem, name, t)?,
             value: value.clone(),
             typed: true,
         })
@@ -704,20 +704,13 @@ fn Values() -> impl IntoView {
             .then_some(heading)
     });
     let item = |given: Given| {
-        let Given {
-            name,
-            about,
-            value,
-            typed,
-        } = given;
-        let name = name.map(|name| view! { <code>{name}</code> });
-        let value = match typed {
-            true => view! { <Snippet text=value /> }.into_any(),
-            false => view! { <code>{value}</code> }.into_any(),
+        let value = match given.typed {
+            true => view! { <Snippet text=given.value /> }.into_any(),
+            false => view! { <code>{given.value}</code> }.into_any(),
         };
         view! {
             <div>
-                <dt>{about} {name}</dt>
+                <dt>{given.called}</dt>
                 <dd>{value}</dd>
             </div>
         }
@@ -828,18 +821,21 @@ fn is_address(value: &str) -> bool {
 fn Links() -> impl IntoView {
     let t = use_t();
     let played = use_played();
-    let links = played.part(|problem| {
+    let links = played.part(move |problem| {
         let first = crate::links::page(problem).map(|(name, _)| name);
         let links = problem.stack_outputs.iter();
         let links = links.filter(|(name, value)| {
             is_address(value) && Some(*name) != first && !crate::links::is_aws_page(problem, value)
         });
-        let link = |(name, value): (&String, &String)| (name.clone(), value.clone());
-        links.map(link).collect::<Vec<_>>()
+        let link = |(name, value): (&String, &String)| {
+            let called = called(problem, name, t)?;
+            Some((called, name.clone(), value.clone()))
+        };
+        links.filter_map(link).collect::<Vec<_>>()
     });
     let page = window().and_then(|window| window.location().hostname().ok());
     let page = page.unwrap_or_default();
-    let link = move |(name, address): (String, String)| {
+    let link = move |(called, name, address): (String, String, String)| {
         let inside = in_codespaces(&address, &page).map(|inside| {
             view! {
                 <p class="faint small">
@@ -850,12 +846,12 @@ fn Links() -> impl IntoView {
         let shown = view! {
             <div class="stack xxs">
                 <div>
-                    <Access name=name.clone() address=address />
+                    <Access name=name address=address />
                 </div>
                 {inside}
             </div>
         };
-        (name, shown.into_any())
+        (called, shown.into_any())
     };
     move || {
         let links = links.get();
@@ -1006,7 +1002,7 @@ mod tests {
                         "{html}"
                     );
                     assert!(html.contains(&t.text("problem_output.ParameterName")));
-                    assert!(html.contains("of the author") && html.contains("<code>Code</code>"));
+                    assert!(html.contains("of the author") && html.contains(">Code<"));
                     assert!(
                         !html.contains("internal-") && !html.contains("ApiUrl"),
                         "{html}"
@@ -1040,8 +1036,11 @@ mod tests {
                 heading.is_some() && heading < html.find("aws ssm start-session"),
                 "{html}"
             );
-            assert!(html.contains("<code>SsmStartSessionCommand</code>"));
-            assert!(html.contains(&t.text("problem_output.SsmStartSessionCommand")));
+            let plain = t.text("problem_output.SsmStartSessionCommand");
+            assert!(
+                html.contains(&format!("{plain} (SsmStartSessionCommand)")),
+                "{html}"
+            );
             assert!(html.contains("i-1") && !html.contains("internal-prefix"));
         });
     }
