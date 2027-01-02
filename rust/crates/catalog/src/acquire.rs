@@ -187,8 +187,13 @@ impl CatalogStore {
             let mut imported = Vec::new();
             let mut ids = ProblemIds::default();
             let mut rejected = Vec::new();
+            // Sources keep the numbers that `pack list` shows.
+            let earlier = match append {
+                true => self.selection()?.sources.len(),
+                false => 0,
+            };
             for (index, source) in selection.sources.iter().enumerate() {
-                let number = index + 1;
+                let number = earlier + index + 1;
                 let failure = |cause| AcquisitionError::Source {
                     source: Box::new(source.clone()),
                     number,

@@ -69,10 +69,10 @@
       "description": "The problem's ID. It stays the same in every version."
     },
     {
-      "name": "title",
+      "name": "name",
       "type": "string",
       "required": false,
-      "description": "The name participants see for an SDK problem."
+      "description": "The name participants see. Earlier packs call it title."
     },
     {
       "name": "instructions",
@@ -114,7 +114,7 @@
       "name": "scoring",
       "type": "object",
       "required": false,
-      "description": "How points are given. The kinds are flag, multi-flag, multi-verify, uptime-flat (also written uptime), uptime-multi, phased-polling, attack-detection and composite-probe."
+      "description": "How points are given. The kinds are flag, multi-flag, verify, multi-verify, uptime-flat (also written uptime), uptime-multi, phased-polling, attack-detection and composite-probe."
     },
     {
       "name": "endpoints",

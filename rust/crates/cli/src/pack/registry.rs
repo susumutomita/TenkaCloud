@@ -776,15 +776,16 @@ fn summary(ids: &[String], offer: Option<&Offer>) -> Vec<String> {
         None => format!("  {id}"),
     }));
     match offer {
-        None => lines.push(
-            "They are offered from the next start of tenkacloud on this computer, and go along with tenkacloud deploy."
-                .into(),
-        ),
+        None => lines.extend([
+            "They are offered from the next start of tenkacloud on this computer, and go along with tenkacloud deploy.".to_owned(),
+            "Not checked yet: whether they can be played on this computer. Start tenkacloud and add them again to see.".to_owned(),
+        ]),
         Some(offer) if !offer.resources.is_empty() && ids.iter().any(|id| reason(id).is_some()) => {
             let all = offer.resources.join(", ");
             lines.push(format!("The Simulator on this computer creates only: {all}"));
         }
-        Some(_) => {}
+        Some(_) if ids.iter().any(|id| reason(id).is_some()) => {}
+        Some(_) => lines.push("They are in Play now, marked Your challenge.".to_owned()),
     }
     lines
 }
@@ -801,7 +802,12 @@ mod tests {
             resources: vec!["AWS::SSM::Parameter".into(), "AWS::S3::Bucket".into()],
             ..Offer::default()
         };
-        let plain = ["Added 2 problems.", "  one", "  two"];
+        let plain = [
+            "Added 2 problems.",
+            "  one",
+            "  two",
+            "They are in Play now, marked Your challenge.",
+        ];
         assert_eq!(summary(&ids, Some(&offer)), plain);
         let reason = "the Simulator cannot create Custom::Files";
         offer.unplayable.insert("two".into(), reason.into());
@@ -814,7 +820,9 @@ mod tests {
                 "The Simulator on this computer creates only: AWS::SSM::Parameter, AWS::S3::Bucket",
             ]
         );
-        assert!(summary(&ids, None)[3].contains("tenkacloud deploy"));
+        let stopped = summary(&ids, None);
+        assert!(stopped[3].contains("tenkacloud deploy"));
+        assert!(stopped[4].starts_with("Not checked yet"));
     }
 
     #[tokio::test]
@@ -1218,7 +1226,7 @@ mod tests {
         let file = pack.join("problems/challenges/first-secret/metadata.json");
         let error = |e| io_fault(&file, &e);
         let mut data: serde_json::Value = serde_json::from_slice(&fs::read(&file).map_err(error)?)?;
-        data["title"] = "Revised exercise".into();
+        data["name"] = "Revised exercise".into();
         fs::write(&file, serde_json::to_vec(&data)?).map_err(error)?;
         registered(home, own, &mut None)?;
         assert_ne!(store.selected()?[1].revision, old);

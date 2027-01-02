@@ -88,9 +88,16 @@ pub fn create_pack(directory: &Path, runtime: &str) -> Result<Vec<String>> {
     });
     let metadata = json!({
         "id": "hello-world",
-        "title": "Hello World",
-        "category": "challenges",
+        "name": "Hello World",
+        "category": "Challenge",
+        "status": "ready",
+        "difficulty": 1,
+        "estimatedDuration": "5 min",
+        "shortDescription": "Say hello.",
         "description": "A starter problem. Replace this with your own challenge.",
+        "tags": ["starter"],
+        "exposedPorts": [{ "port": 443, "name": "Web" }],
+        "learningGoals": ["Replace this with what players learn."],
         "runtime": { "provider": provider, "engine": engine, "entry": artifact },
     });
     let readme = include_str!("starter.md")

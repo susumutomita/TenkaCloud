@@ -52,7 +52,7 @@ title: "コマンドと設定"
 
 Docker の問題の定義が読めないと、`pack validate` は `PROBLEM_NOT_OFFERED` を表示して終了コード 1 を返します。ローカル起動では、その問題だけを理由付きで「ここでは選べない問題」に表示します。ID の不一致や必須項目の不足など、カタログ自体の誤りは起動前に直してください。
 
-列挙する項目は `tenkacloud pack schema` で確認できます。Docker の見本は `tenkacloud pack init my-problems --runtime docker/compose` で作ります。
+`metadata.json` の形は `tenkacloud pack schema` で確認できます。Docker の見本は `tenkacloud pack init my-problems --runtime docker/compose` で作ります。
 
 `pack verify-tutorial` は、`pack init` と `pack example` で作ったパックを確かめます。自分の問題が入っている必要があります。
 
@@ -86,8 +86,8 @@ tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region us-eas
 | メンバー | 内容 |
 | --- | --- |
 | `name` | テストの名前 |
-| `metadata` | テストする `metadata.json` の内容 |
-| `runtime` | 複数のクラウドを使う問題の `runtime` |
+| `metadata` | 省略できます。問題の `metadata.json` と違う内容をテストするときに書きます |
+| `runtime` | 省略できます。その内容と違う `runtime` をテストするときに書きます |
 | `outputs` | デプロイの出力。名前と値 |
 | `deployment` | デプロイに失敗したことにするときは `failed` |
 | `probeResults` | URL ごとの `status`、または `"reachable": false` |
@@ -101,7 +101,7 @@ tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region us-eas
 
 <ManifestFieldTable />
 
-ほかの項目は書けません。ここでは Docker を provider にできません。
+ほかの項目は書けません。
 
 ```json
 {
@@ -123,17 +123,20 @@ tenkacloud pack destroy ./my-pack/problems/challenges/my-problem --region us-eas
 
 <MetadataFieldTable />
 
+すべての項目は `tenkacloud pack schema` で確認できます。`hints` を `hint` と書き間違えたときのように、存在しない項目があると、`pack validate` がその名前を出します。
+
 ```json
 {
   "id": "my-problem",
-  "title": "Find the flag",
+  "name": "Find the flag",
+  "category": "Challenge",
   "instructions": "スタックの出力を開き、Flag の値を提出してください。",
   "runtime": { "provider": "aws", "engine": "cloudformation", "entry": "template.yaml" },
   "scoring": { "kind": "flag", "flagOutputKey": "Flag", "points": 100 }
 }
 ```
 
-`provider` と `engine` の組み合わせは、`aws` と `cloudformation`、`gcp` と `infra-manager`、`azure` と `bicep`、`sakura` と `apprun` の 4 つです。
+`provider` と `engine` の組み合わせは、`aws` と `cloudformation`、`gcp` と `infra-manager`、`azure` と `bicep`、`sakura` と `apprun`、`docker` と `compose` の 5 つです。
 
 複数の場所で動く問題の `runtime` は、`{ "kind": "composite", "targets": [ … ] }` の形で、2 つ以上のターゲットを書きます。それぞれのターゲットに `id` を付けます。AWS のターゲットには、それぞれ別のテンプレートが要ります。
 

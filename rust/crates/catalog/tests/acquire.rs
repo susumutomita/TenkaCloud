@@ -653,6 +653,11 @@ fn a_local_addition_preserves_the_standard_selection_and_rejects_duplicate_ids()
     assert_eq!(f.selected(), selected);
     assert!(add(folder.path()).is_err());
     assert_eq!(f.selected(), selected);
+    // `pack list` shows two sources, so the one that is refused is the third.
+    let broken = directory();
+    problem(broken.path(), "broken");
+    let error = add(broken.path()).unwrap_err().to_string();
+    assert!(error.starts_with("Source 3 cannot be used"), "{error}");
     assert_eq!(
         f.store.selected().unwrap()[0].revision,
         original[0].revision

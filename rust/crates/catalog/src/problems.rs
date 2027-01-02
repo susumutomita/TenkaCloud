@@ -84,20 +84,20 @@ pub fn plays_without_a_stack(metadata: &Map<String, Value>) -> bool {
         && scoring.is_none()
 }
 
-/// Adapts the SDK's title/category vocabulary to the catalog's.
+/// Adapts the SDK's title/category vocabulary to the catalog's, and fills in what may be left out.
 pub fn catalog_metadata(raw: Map<String, Value>) -> Map<String, Value> {
-    if raw.get("name").is_some_and(Value::is_string) {
-        return raw;
-    }
     let mut result = raw.clone();
+    if !raw.get("name").is_some_and(Value::is_string) {
+        let name = either(&raw, "title").or_else(|| raw.get("id").cloned());
+        set(&mut result, "name", name);
+    }
+    let category = raw.get("category").and_then(Value::as_str);
+    let category = category.and_then(catalog_category);
     set(
         &mut result,
-        "name",
-        either(&raw, "title").or_else(|| raw.get("id").cloned()),
+        "category",
+        Some(category.unwrap_or("Challenge").into()),
     );
-    let battle = raw.get("category").and_then(Value::as_str) == Some("battles");
-    let category = if battle { "Battle" } else { "Challenge" };
-    set(&mut result, "category", Some(category.into()));
     let defaults = [
         ("status", json!("ready")),
         ("difficulty", json!(1)),
@@ -117,6 +117,29 @@ pub fn catalog_metadata(raw: Map<String, Value>) -> Map<String, Value> {
         set(&mut result, "cfnTemplate", template);
     }
     result
+}
+
+/// The schema's word for a category, which packs may also call by the name of its directory.
+fn catalog_category(name: &str) -> Option<&'static str> {
+    match name {
+        "Battle" | "battles" => Some("Battle"),
+        "Challenge" | "challenges" => Some("Challenge"),
+        _ => None,
+    }
+}
+
+/// The metadata of a pack in the words of the schema, with everything else as its author wrote it.
+pub(crate) fn in_schema_words(mut raw: Map<String, Value>) -> Map<String, Value> {
+    if !raw.contains_key("name")
+        && let Some(title) = raw.remove("title")
+    {
+        raw.insert("name".to_owned(), title);
+    }
+    let category = raw.get("category").and_then(Value::as_str);
+    if let Some(category) = category.and_then(catalog_category) {
+        raw.insert("category".to_owned(), category.into());
+    }
+    raw
 }
 
 /// `value ?? undefined`.
@@ -157,7 +180,25 @@ mod tests {
             ),
             r#"{"id":"p","title":"T","category":"Battle","tags":[],"runtime":{"provider":"aws","engine":"cloudformation","entry":"t.yaml"},"name":"T","status":"ready","difficulty":1,"estimatedDuration":"","shortDescription":"","learningGoals":[],"cfnTemplate":"t.yaml"}"#
         );
-        let named = json!({"name": "N", "category": "anything", "status": null});
-        assert_eq!(adapted(named.clone()), named.to_string());
+    }
+
+    #[test]
+    fn metadata_in_the_words_of_the_schema_gains_only_what_it_leaves_out() {
+        // What `tenkacloud pack schema` asks for. It does not mention cfnTemplate beside a runtime.
+        let runtime = json!({"provider": "aws", "engine": "cloudformation", "entry": "t.yaml"});
+        let complete = json!({
+            "id": "p", "name": "N", "category": "Battle", "status": "draft", "difficulty": 3,
+            "estimatedDuration": "5 min", "shortDescription": "S", "tags": ["aws"],
+            "learningGoals": ["L"], "runtime": runtime, "cfnTemplate": "other.yaml",
+        });
+        assert_eq!(adapted(complete.clone()), complete.to_string());
+        let short = json!({"id": "p", "name": "N", "category": "challenges", "runtime": runtime});
+        let Value::Object(short) = short else {
+            unreachable!()
+        };
+        let filled = catalog_metadata(short);
+        assert_eq!(filled["category"], "Challenge");
+        assert_eq!(filled["status"], "ready");
+        assert_eq!(filled["cfnTemplate"], "t.yaml");
     }
 }

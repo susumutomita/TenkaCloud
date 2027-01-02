@@ -1,10 +1,13 @@
 {
   "id": "free-coffee",
-  "title": "コーヒー引換券",
-  "category": "challenges",
+  "name": "コーヒー引換券",
+  "category": "Challenge",
+  "status": "ready",
   "difficulty": 1,
   "estimatedDuration": "5 分",
   "shortDescription": "コーヒーを受け取り、レシートを確認しよう。",
+  "tags": ["docker", "web"],
+  "learningGoals": ["Web の画面を操作して、返ってきた値を読み取れるようになる"],
   "description": "カフェの引換券を使ってレシートを確認します。",
   "instructions": "カフェから引換券が届きました。環境を開き、Web で「コーヒーを受け取る」を押してください。レシートの TC{…} をそのまま提出してください。",
   "i18n": {

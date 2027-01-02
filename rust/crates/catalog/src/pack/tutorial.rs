@@ -11,6 +11,7 @@ use super::scaffold::{EXAMPLE_FLAG, EXAMPLE_METADATA, FIRST_PROBLEM};
 use super::{Finding, Problem, inspect_pack};
 use crate::io_fault;
 use crate::json;
+use crate::problems::in_schema_words;
 
 const TODO: &str = "TUTORIAL_INCOMPLETE";
 
@@ -52,16 +53,22 @@ pub fn verify_tutorial(directory: &Path) -> Result<std::result::Result<String, V
 
 impl Problem {
     fn review(&self, find: &mut dyn FnMut(&str, &str, &str)) -> Result<()> {
-        let example = json::parse(EXAMPLE_METADATA)?;
+        // Title and category also have the words of earlier packs.
+        let words = |metadata: Value| match metadata {
+            Value::Object(metadata) => Value::Object(in_schema_words(metadata)),
+            other => other,
+        };
+        let example = words(json::parse(EXAMPLE_METADATA)?);
+        let metadata = words(Value::Object(self.metadata.clone()));
         let own = |pointer: &str| {
             let read = |metadata: &Value| {
                 let text = metadata.pointer(pointer).and_then(Value::as_str);
                 text.map(str::trim).unwrap_or_default().to_owned()
             };
-            let text = read(&Value::Object(self.metadata.clone()));
+            let text = read(&metadata);
             !text.is_empty() && text != read(&example)
         };
-        let same = |key: &str| self.metadata.get(key) == example.get(key);
+        let same = |key: &str| metadata.get(key) == example.get(key);
         let mut words = self.id.split('-');
         let slug = words.all(|word| {
             let known = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
@@ -77,8 +84,8 @@ impl Problem {
                 "id",
                 "the directory must be problems/challenges/<id>",
             ),
-            (same("category"), "category", "category must be challenges"),
-            (own("/title"), "title", "give it a title of your own"),
+            (same("category"), "category", "category must be Challenge"),
+            (own("/name"), "name", "give it a name of your own"),
             (
                 own("/description"),
                 "description",

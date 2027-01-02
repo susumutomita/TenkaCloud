@@ -242,3 +242,56 @@ fn a_broken_source_does_not_hide_conflicts_or_renumber_sources() {
         assert_eq!(f.selected(), before);
     }
 }
+
+#[test]
+fn a_pack_may_use_the_words_of_the_schema_and_learns_which_field_is_wrong() {
+    let pack = directory();
+    tenkacloud_catalog::create_pack(pack.path(), tenkacloud_catalog::RUNTIMES[0]).unwrap();
+    let file = (pack.path()).join("problems/challenges/first-secret/metadata.json");
+    let created = fs::read_to_string(&file).unwrap();
+    let found = |change: &dyn Fn(&mut Value)| -> Vec<(String, String)> {
+        fs::write(&file, &created).unwrap();
+        support::edit_json(&file, |metadata| change(metadata));
+        let report = tenkacloud_catalog::inspect_catalog(pack.path(), |_, _| Ok(vec![])).unwrap();
+        let findings = report.findings.into_iter();
+        findings.map(|one| (one.path, one.message)).collect()
+    };
+    assert_eq!(found(&|_| ()), []);
+    // What earlier packs say, and what every pack may leave out.
+    let earlier = |metadata: &mut Value| {
+        let fields = metadata.as_object_mut().unwrap();
+        let name = fields.remove("name").unwrap();
+        fields.insert("title".to_owned(), name);
+        fields.insert("category".to_owned(), "challenges".into());
+        for optional in ["status", "tags", "learningGoals", "exposedPorts"] {
+            fields.remove(optional).unwrap();
+        }
+    };
+    assert_eq!(found(&earlier), []);
+
+    let unknown = "There is no such field. Check its name: tenkacloud pack schema";
+    let missing = "This field is missing.";
+    let wrong = |metadata: &mut Value| {
+        metadata["estimatedTime"] = "private-value".into();
+        metadata["i18n"]["en"]["title"] = "private-value".into();
+        // Every kind of scoring has fields of its own. This is about the one that it names.
+        let scoring = metadata["scoring"].as_object_mut().unwrap();
+        let hints = scoring.remove("hints").unwrap();
+        scoring.insert("hint".to_owned(), hints);
+    };
+    let places = ["estimatedTime", "i18n/en/title", "scoring/hint"];
+    assert_eq!(
+        found(&wrong),
+        places.map(|place| (place.to_owned(), unknown.to_owned()))
+    );
+    let incomplete = |metadata: &mut Value| {
+        let hint = metadata["scoring"]["hints"][0].as_object_mut().unwrap();
+        hint.remove("penalty").unwrap();
+    };
+    let place = "scoring/hints/0/penalty".to_owned();
+    assert_eq!(found(&incomplete), [(place, missing.to_owned())]);
+    // A name that is no plain word stays out of the terminal.
+    let hidden = found(&|metadata| metadata["\u{1b}[31mred"] = true.into());
+    assert_eq!(hidden.len(), 1);
+    assert!(!format!("{hidden:?}").contains("red"), "{hidden:?}");
+}
