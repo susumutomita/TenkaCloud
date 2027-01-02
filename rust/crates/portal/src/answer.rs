@@ -313,7 +313,11 @@ pub fn Hints(
                 </div>
             };
             if opened.with_value(|opened| opened.as_ref() == Some(&hint.id)) {
-                opened.set_value(None);
+                // The page may ask for its data again at once, which draws the hint a second time.
+                spawn_local(async move {
+                    tenkacloud_ui::browser::sleep(1000).await;
+                    opened.try_set_value(None);
+                });
                 return view! { <Shown>{text}</Shown> }.into_any();
             }
             return text.into_any();
