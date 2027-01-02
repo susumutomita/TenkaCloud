@@ -435,7 +435,9 @@ mod tests {
                     < page.find("Problem another").expect("another")
             );
             assert_eq!(page.matches("Short.").count(), 2);
-            assert_eq!(page.matches("class=\"chip\"").count(), 4);
+            // One tag in each card. The two kinds stand in the same control as in an event.
+            assert_eq!(page.matches("class=\"chip\"").count(), 2);
+            assert!(page.contains("<span>すべて</span>") && page.contains("<span>Battle</span>"));
             assert!(page.contains("/problems/hello-world"));
             assert!(!page.contains(">Challenge<"));
             assert!(page.contains("この問題で遊ぶ"));

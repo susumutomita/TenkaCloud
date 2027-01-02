@@ -995,6 +995,10 @@
   line-height: 30px;
   margin-bottom: 16px;
 }
+/* Nothing stands above this heading, so it keeps the distance to the bar that other pages have. */
+.play-list {
+  padding-block-start: 12px;
+}
 /* Local and browser Play share the featured card and the compact header. */
 .play-list .play-hero {
   min-width: 0;
@@ -1038,21 +1042,17 @@
 .play-search > h1 + p {
   margin-bottom: 16px;
 }
-.play-search .row > :first-child {
-  flex: 1 1 180px;
-  min-width: 0;
+.play-search .words {
+  max-width: 660px;
 }
 @media (max-width: 688px) {
   .play-list .play-hero {
     gap: 10px;
   }
-  /* The kinds stay together below the search. */
-  .play-search .row > :first-child {
-    flex-basis: 100%;
-  }
-  .play-search .chip {
-    min-height: 36px;
-    padding-inline: 16px;
+  /* Two short choices share a line, so the list begins higher up. */
+  .conditions > .fields:not(#\9) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
   /* The one thing to do in a card is as wide as the card. */
   :is(.card > div, .go) > button:not(#\9):not(.chip) {

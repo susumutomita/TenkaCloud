@@ -1,7 +1,7 @@
 //! Search and card controls for the playable catalog.
 use crate::browser::Kept;
 use crate::i18n::use_t;
-use crate::parts::{Button, Field, Line, Several};
+use crate::parts::{Button, Field, Line, Segments, Several};
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -191,13 +191,13 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
             }
         })
     };
-    let category = move |value: &'static str, key: &'static str| {
-        let selected = move || search.category.with(|current| current == value).to_string();
+    // The same order as in the list of an event: the kind, the words, then the rest.
+    let kinds = move || {
+        let choices = [("", "card.all_filter"), ("Battle", "card.battle")];
+        let choices = choices.map(|(kind, key)| (kind.to_owned(), t.text(key)));
         view! {
-            <button type="button" class="chip" aria-pressed=selected
-                on:click=move |_|search.category.set(value.to_owned())>
-                {t.at(key)}
-            </button>
+            <Segments label=t.at("card.kind") choices=choices.to_vec() chosen=search.category
+                choose=move |kind| search.category.set(kind) />
         }
     };
     let clear = move || {
@@ -206,12 +206,12 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
     })
     };
     view! {
-        <div class="play-search stack xs">
-            <div class="row">
-                <Line text=search.text kind="search" label=t.text("card.search")
-                    example=t.at("card.search_placeholder") />
-                {category("", "card.all_filter")}
-                {category("Battle", "card.battle")}
+        <div class="play-search stack s conditions">
+            {kinds}
+            <div class="words">
+                <Field label=t.at("card.search")>
+                    <Line text=search.text kind="search" example=t.at("card.search_placeholder") />
+                </Field>
             </div>
             <div class="fields">
                 <Field label=t.at("card.theme_label")>
