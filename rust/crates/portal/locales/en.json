@@ -249,7 +249,7 @@
     "console_popup_blocked": "AWS Console could not open. Allow pop-ups for this site, then try again.",
     "aws_access_unavailable": "AWS access is not available for this deployment. Check its current state or ask the organizer.",
     "title": "SSO Credentials",
-    "description": "The ways into AWS. Both begin signed in: use AWS Console in your browser, or commands on your own computer. When you have what you need, go back to the problem and answer.",
+    "description": "The ways into AWS. With SSO (single sign-on) you need not sign in again. Use AWS Console in your browser, or commands on your own computer. When you have what you need, go back to the problem and answer.",
     "open_failed_header": "Could not open AWS Console",
     "error_not_ready": "The server is not ready yet. Wait a moment, then try again.",
     "error_unsupported": "The current simulator cannot do this. Ask the organizer about updating the simulator.",

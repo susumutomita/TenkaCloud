@@ -2,6 +2,7 @@
 
 use leptos::html;
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 
 use crate::brand::AppIcon;
 use crate::browser::{on_resize, window};
@@ -190,6 +191,42 @@ pub fn Shell(
         router.path();
         tools_open.set(false);
     });
+    // On a phone they lie over the page, so a press beside them puts them away.
+    let bar = NodeRef::<html::Header>::new();
+    let opener = NodeRef::<html::Button>::new();
+    Effect::new(move || {
+        let pressed = window_event_listener(leptos::ev::pointerdown, move |event| {
+            let target = event.target().and_then(|target| target.dyn_into().ok());
+            let header = bar.try_get_untracked().flatten();
+            if header.is_some_and(|header| !header.contains(target.as_ref())) {
+                let _ = tools_open.try_set(false);
+            }
+        });
+        on_cleanup(move || pressed.remove());
+    });
+    let put_away = move || {
+        if tools_open.get_untracked() {
+            tools_open.set(false);
+            if let Some(opener) = opener.get_untracked() {
+                let _ = opener.focus();
+            }
+        }
+    };
+    // What one of their menus does can be seen only behind them.
+    let chosen = move |event: leptos::ev::MouseEvent| {
+        let target = event
+            .target()
+            .and_then(|target| target.dyn_into::<web_sys::Element>().ok());
+        let entry = target.and_then(|target| target.closest("[role='menuitem']").ok().flatten());
+        if entry.is_some() {
+            put_away();
+        }
+    };
+    let left = move |event: leptos::ev::KeyboardEvent| {
+        if event.key() == "Escape" && !event.default_prevented() {
+            put_away();
+        }
+    };
     // Whoever came by the keyboard goes on inside of the new page and not before the menu again.
     let page = NodeRef::<html::Main>::new();
     Effect::new(move |was: Option<String>| {
@@ -197,12 +234,14 @@ pub fn Shell(
         if was.is_some_and(|was| was != path)
             && let Some(page) = page.get_untracked()
         {
-            let _ = page.focus();
+            // The router goes to the top, where the menu of a phone is.
+            let options = web_sys::FocusOptions::new();
+            options.set_prevent_scroll(true);
+            let _ = page.focus_with_options(&options);
         }
         path
     });
     // Where the words of the tools leave less than half of the title, their icons are enough.
-    let bar = NodeRef::<html::Header>::new();
     Effect::new(move || {
         let Some(bar) = bar.get() else { return };
         if window().is_some() {
@@ -281,7 +320,7 @@ pub fn Shell(
             listed(t.text(name).into_any(), entries)
         }
     };
-    let opener = move || {
+    let reopener = move || {
         view! {
             <button
                 type="button"
@@ -306,7 +345,11 @@ pub fn Shell(
     view! {
         <div class=class>
             <div class="awsui-context-top-navigation bar">
-                <header class=cs::top_navigation::TOP_NAVIGATION node_ref=bar>
+                <header
+                    class=cs::top_navigation::TOP_NAVIGATION
+                    node_ref=bar
+                    on:keydown=left
+                >
                     <div class=cs::top_navigation::PADDING_BOX>
                         <div class=cs::top_navigation::IDENTITY>
                             <Link to="/" class=cs::top_navigation::IDENTITY_LINK>
@@ -318,13 +361,19 @@ pub fn Shell(
                         <button
                             type="button"
                             class="bare tools-opener"
+                            node_ref=opener
                             aria-label=t.at("parts.more")
                             aria-expanded=move || if tools_open.get() { "true" } else { "false" }
                             on:click=move |_| tools_open.update(|open| *open = !*open)
                         >
                             <Icon of=svg::ELLIPSIS />
                         </button>
-                        <div class=classes([cs::top_navigation::UTILITIES, "tools"])>{tools.run()}</div>
+                        <div
+                            class=classes([cs::top_navigation::UTILITIES, "tools"])
+                            on:click=chosen
+                        >
+                            {tools.run()}
+                        </div>
                     </div>
                 </header>
             </div>
@@ -347,7 +396,7 @@ pub fn Shell(
                 }}
             </div>
             <div class="body">
-                {opener()} <nav class="side" aria-label=t.at("parts.menu")>
+                {reopener()} <nav class="side" aria-label=t.at("parts.menu")>
                     <div class="shut">
                         <Button
                             kind=Kind::Icon

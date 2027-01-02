@@ -96,7 +96,8 @@ fn Score(
         });
         let total = view.total_score;
         let tone = if total < 0 { "bad" } else { "" };
-        let solved = view.problems.iter().filter(|problem| problem.solved());
+        // As the scoreboard counts: a battle goes on, so its points solve nothing.
+        let solved = view.problems.iter().filter(|problem| problem.cleared());
         let big = |tone: &str, text: String| {
             view! { <div class=format!("big {tone}")>{text}</div> }.into_any()
         };
@@ -272,14 +273,23 @@ mod tests {
     #[test]
     fn shows_the_score_and_the_way_on() {
         let problems = [
-            problem("a", json!({ "score": 30 })),
+            problem(
+                "a",
+                json!({ "score": 30,
+                "scoring": { "kind": "flag", "points": 30, "flagSubmitted": true } }),
+            ),
             problem("b", json!({})),
+            // The scoreboard counts no battle that goes on.
+            problem(
+                "battle",
+                json!({ "score": 12, "scoring": { "kind": "uptime" } }),
+            ),
         ];
         screen(json!({ "totalScore": 30, "problems": problems }), |shown| {
             shown.portal.board.set(Some(board(json!({}))));
             let html = view! { <Home /> }.to_html();
             assert!(
-                html.contains("30\u{a0}点") && html.contains("1 / 2"),
+                html.contains("30\u{a0}点") && html.contains("1 / 3"),
                 "{html}"
             );
             let over = view! { <Score over=Signal::from(true) /> }.to_html();

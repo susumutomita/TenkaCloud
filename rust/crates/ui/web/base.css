@@ -290,6 +290,7 @@
   /* One text in the place of another, without moving anything. */
   .instead {
     display: inline-grid;
+    justify-items: center;
     & > * {
       grid-area: 1 / 1;
     }
@@ -825,6 +826,9 @@
         background: #ffffff;
         border-block-end: 1px solid var(--edge);
         box-shadow: 0 4px 8px 1px rgb(0 7 22 / 0.1);
+        & button[aria-haspopup="menu"] > span:nth-child(2) {
+          max-width: 17em;
+        }
         /* Their light color is for the dark bar. */
         & :is(button, a) {
           color: var(--text) !important;
@@ -1196,6 +1200,9 @@
 }
 .play-location.ready::before {
   background: #56d88a;
+}
+.play-location button[aria-haspopup="menu"]:not(#\9) {
+  padding-inline-start: 8px;
 }
 /* The dot is its picture. The globe is that of the language beside it. */
 .play-location button[aria-haspopup="menu"] > span:first-child:has(> svg) {
