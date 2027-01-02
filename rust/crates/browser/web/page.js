@@ -60,6 +60,8 @@ let language = spoken.startsWith("ja") ? "ja" : "en";
 let preview = false;
 const participantStorage = () => (preview ? sessionStorage : localStorage);
 let previewInfo = null;
+// A reviewer at a computer sees a phone with `&width=390`.
+const width = Number(asked.get("width"));
 
 const words = () => TEXTS[language];
 function label(element, key) {
@@ -132,6 +134,7 @@ function tab(name) {
   button.addEventListener("click", () => show(name));
   const frame = document.createElement("iframe");
   if (preview && (name === "organizer" || name === "participant")) frame.allow = "clipboard-write";
+  if (preview && width >= 320) frame.style.cssText = `max-width:${width}px;align-self:center`;
   frame.title = words()[name];
   frame.hidden = true;
   element("nav").append(button);
