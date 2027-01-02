@@ -21,6 +21,21 @@ pub struct Place {
     pub origin: Option<String>,
 }
 
+fn current_path(path: &str, sections: &[Section]) -> Option<&'static str> {
+    sections
+        .iter()
+        .flat_map(|(_, links)| links)
+        .filter(|place| place.origin.is_none())
+        .map(|place| place.path)
+        .filter(|link| {
+            path == *link
+                || path
+                    .strip_prefix(link)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
+        .max_by_key(|link| link.len())
+}
+
 impl Place {
     pub fn new(path: &'static str, name: &'static str) -> Self {
         Self {
@@ -220,8 +235,10 @@ pub fn Shell(
         let tools = if tools_open.get() { "tools-open" } else { "" };
         classes(["shell", menu, tools])
     };
+    let current =
+        Memo::new(move |_| places.with(|sections| current_path(&router.path(), sections)));
     let place = move |place: Place| {
-        let here = Memo::new(move |_| router.path() == place.path);
+        let here = Memo::new(move |_| current.get() == Some(place.path));
         let waiting = (place.waiting > 0).then(|| {
             let count = match place.waiting {
                 ..100 => place.waiting.to_string(),
@@ -323,9 +340,9 @@ pub fn Shell(
             </div>
             <div class="phone-bar">{move || {
                 let sections = places.get();
-                if let [("", links)] = sections.as_slice() {
+                if !sections.is_empty() && sections.iter().all(|(name,_)|name.is_empty()) {
                     view! { <nav class="play-tabs" aria-label=t.at("parts.menu")>
-                        {links.iter().cloned().map(place).collect_view()}
+                        {sections.into_iter().flat_map(|(_,links)|links).map(place).collect_view()}
                     </nav> }.into_any()
                 } else {
                     opener("bare opener").into_any()
@@ -359,5 +376,27 @@ pub fn Shell(
                 <main class="content stack">{children()}</main>
             </div>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn navigation_tracks_the_nearest_parent_on_a_path_boundary() {
+        let sections = vec![(
+            "",
+            vec![
+                Place::new("/events/new", "create"),
+                Place::new("/events", "events"),
+            ],
+        )];
+        assert_eq!(
+            current_path("/events/e1/report", &sections),
+            Some("/events")
+        );
+        assert_eq!(current_path("/events/new", &sections), Some("/events/new"));
+        assert_eq!(current_path("/events-other", &sections), None);
     }
 }

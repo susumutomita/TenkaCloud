@@ -144,15 +144,22 @@ fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
                 .await
             {
                 Ok(_) => portal.refresh(),
-                Err(why) => {
-                    error.try_set(Some(why.to_string()));
+                Err(_) => {
+                    portal.refresh();
+                    error.try_set(Some(t.text("play.action_failed")));
                 }
             }
             busy.try_set(false);
         });
     };
-    view! {<div class="stack s">
+    let active = move || {
+        portal
+            .view
+            .with(|view| view.as_ref().is_some_and(|v| !v.local_play_finished))
+    };
+    view! {<Show when=active><div class="stack s">
         <div class="row">
+            <crate::play::Exit />
             {move ||left.get().map(|left|view!{<Badge tone=if left <= LATE {Tone::Warning} else {Tone::Info}>{t.at("play.remaining")} " " {time::countdown(left.max(0))}</Badge>})}
             <Button kind=Kind::Plain off=busy press=move |()|run("portal/me/local-play/end")>{t.at("play.end")}</Button>
         </div>
@@ -161,7 +168,7 @@ fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
         </Notice>})}
         {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
         {also.run()}
-    </div>}
+    </div></Show>}
 }
 
 #[component]

@@ -592,7 +592,6 @@
     "lab_location": "環境の場所",
     "lab_details": "環境の詳細",
     "disconnected": "この PC で TenkaCloud が動いているか確認してください。",
-    "instructions": "詳しい手順を読む",
     "runs_on": "動かす場所：この PC",
     "connected": "利用できます",
     "connection_settings": "動かす場所の設定",
@@ -607,7 +606,7 @@
     "ten_minutes": "のこり 10 分です",
     "nav": "遊ぶ",
     "host": "大会を開く",
-    "all_challenges": "すべての問題",
+    "all_challenges": "一覧に戻る",
     "activity": "問題に取り組む",
     "failed": "問題のページを起動できませんでした。",
     "resume_failed": "Docker で環境の状態を確認できませんでした。Docker が起動していることを確かめて「もう一度」を押してください。",
@@ -617,6 +616,11 @@
     "clean": "片づける",
     "aws": "AWS の画面を開く",
     "page": "問題のページを開く",
-    "unavailable": "問題を開けませんでした。"
+    "unavailable": "問題を開けませんでした。",
+    "won": "解けた！",
+    "points": "{score} 点",
+    "next": "一覧で次の問題を選ぶ",
+    "action_failed": "操作できませんでした。一覧に戻って状態を確認してください。",
+    "retry_notice": "状態を確認できません。接続を確認してもう一度お試しください。"
   }
 }

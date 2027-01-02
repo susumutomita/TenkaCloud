@@ -142,14 +142,27 @@ fn landing(config: &Config) -> &'static str {
 
 fn places(config: &Config) -> Vec<Section> {
     if config.local_play {
-        return vec![(
-            "",
-            vec![
-                Place::new("/play", "solo.nav"),
-                Place::new("/create", tenkacloud_ui::author::NAV),
-                Place::new("/events", "solo.host"),
-            ],
-        )];
+        let mut hosting = vec![
+            Place::new("/events", "nav.events"),
+            Place::new("/problems", "nav.problems"),
+        ];
+        if config.region.is_some() {
+            hosting.push(Place::new(
+                "/competitor-accounts",
+                "nav.competitor_accounts",
+            ));
+        }
+        return vec![
+            (
+                "",
+                vec![
+                    Place::new("/play", "solo.nav"),
+                    Place::new("/create", tenkacloud_ui::author::NAV),
+                    Place::new("/events/new", "solo.host"),
+                ],
+            ),
+            ("", hosting),
+        ];
     }
     let mut run = vec![Place::new("/events", "nav.events")];
     if config.region.is_some() {
@@ -445,6 +458,39 @@ mod tests {
     }
 
     #[test]
+    fn solo_navigation_keeps_the_hosting_destinations() {
+        for connected in [true, false] {
+            screen_of(
+                |config| {
+                    config.local_play = true;
+                    if !connected {
+                        config.region = None;
+                    }
+                },
+                |shown| {
+                    let config = shown.console.config();
+                    let links = places(&config);
+                    let paths = links
+                        .iter()
+                        .flat_map(|(_, list)| list.iter().map(|item| item.path))
+                        .collect::<Vec<_>>();
+                    assert!(paths.starts_with(&[
+                        "/play",
+                        "/create",
+                        "/events/new",
+                        "/events",
+                        "/problems"
+                    ]));
+                    assert_eq!(
+                        paths.contains(&"/competitor-accounts"),
+                        config.region.is_some()
+                    );
+                },
+            );
+        }
+    }
+
+    #[test]
     fn local_play_is_the_first_screen_without_removing_hosting() {
         screen_of(
             |config| config.local_play = true,
@@ -453,7 +499,8 @@ mod tests {
                 assert_eq!(landing(&config), "/play");
                 assert_eq!(super::screen(&["play".into()], &config), Screen::Play);
                 let sections = places(&config);
-                assert_eq!(sections.len(), 1);
+                assert_eq!(sections.len(), 2);
+                assert_eq!(sections[1].0, "");
                 assert_eq!(sections[0].0, "");
                 assert_eq!(sections[0].1.len(), 3);
                 assert_eq!(super::screen(&["create".into()], &config), Screen::Create);

@@ -405,7 +405,7 @@
     "battle_restart_confirm": "やり直す",
     "battle_restart_done": "新しい試合を始めました。",
     "problemset_description": "このイベントで使う問題と、チームの環境の準備状況",
-    "problemset_col_id": "問題 ID",
+    "problemset_col_id": "問題",
     "problemset_col_status": "デプロイの状況",
     "participants_header": "参加者向け配布",
     "participants_portal_url": "参加者画面の URL",

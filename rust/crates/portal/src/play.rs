@@ -44,7 +44,12 @@ async fn prepare(portal: Portal, t: T, back: &str) -> Result<String, Failure> {
             continue;
         }
         if let Some(event) = view.team.event_id {
-            Kept::Tab.set(RETURN, &format!("{event} {back}"));
+            let destination = format!("{event} {back}");
+            Kept::Tab.set(RETURN, &destination);
+            if view.local_play {
+                // Other tabs can resume the same run. This is a destination, never a login.
+                Kept::Always.set(RETURN, &destination);
+            }
         }
         return Ok(format!("/{}", path(["problems", &problem.job_id])));
     }
@@ -78,19 +83,26 @@ pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl Into
         format!("{origin}/events#finish={nonce}")
     });
     let key = StoredValue::new(Some(key.to_owned()));
+    let message = move |failure: Failure| {
+        if local_play {
+            t.text("play.retry_notice")
+        } else {
+            failure.to_string()
+        }
+    };
     let run = move || {
         error.set(None);
         spawn_local(async move {
             if let Some(login) = key.get_value() {
                 if let Err(failure) = portal.sign_in(&login).await {
-                    error.try_set(Some(failure.to_string()));
+                    error.try_set(Some(message(failure)));
                     return;
                 }
                 key.set_value(None);
             }
             match prepare(portal, t, &back.get_value()).await {
                 Ok(place) => browser::open_here(&place),
-                Err(failure) => drop(error.try_set(Some(failure.to_string()))),
+                Err(failure) => drop(error.try_set(Some(message(failure)))),
             }
         });
     };
@@ -103,7 +115,7 @@ pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl Into
                     .await
                 {
                     Ok(_) => browser::open_here(&back.get_value()),
-                    Err(failure) => drop(error.try_set(Some(failure.to_string()))),
+                    Err(failure) => drop(error.try_set(Some(message(failure)))),
                 }
             });
         } else {
@@ -125,7 +137,13 @@ pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl Into
 /// The earlier handoff binds the return address to this participant session. It is navigation
 /// only: neither an event ID nor a URL authorizes organizer operations.
 pub fn local_return(portal: Portal) -> Option<String> {
-    let link = Kept::Tab.get(RETURN)?;
+    [Kept::Tab, Kept::Always].into_iter().find_map(|storage| {
+        let link = storage.get(RETURN)?;
+        checked_return(portal, &link)
+    })
+}
+
+fn checked_return(portal: Portal, link: &str) -> Option<String> {
     let (event, address) = link.split_once(' ')?;
     let current = portal.session.with(|session| {
         session
@@ -165,7 +183,7 @@ pub fn Finish() -> impl IntoView {
     let own = if portal.config().in_page {
         address.starts_with("https://organizer.example/events#finish=")
     } else {
-        local_return(portal).is_some()
+        checked_return(portal, &link).is_some()
     };
     if !portal.config().local_play || !current || !own {
         return ().into_any();
@@ -177,4 +195,59 @@ pub fn Finish() -> impl IntoView {
         "play.clean"
     };
     view!{<Button press=move |()|{portal.leave(); browser::open_here(&address);}>{t.at(label)}</Button>}.into_any()
+}
+
+pub fn results(portal: Portal) -> Option<String> {
+    let address = local_return(portal)?;
+    let event = portal
+        .session
+        .with(|s| s.as_ref().map(|session| session.event_id.clone()))?;
+    Some(format!(
+        "{address}?result={}",
+        tenkacloud_core::js::encode_uri_component(&event)
+    ))
+}
+
+#[component]
+pub fn Exit() -> impl IntoView {
+    let portal = use_portal();
+    let t = use_t();
+    let back = local_return(portal);
+    let label = if back.is_some() {
+        "play.all_challenges"
+    } else {
+        "nav.sign_out"
+    };
+    view! {<Button press=move |()|{
+        portal.leave();
+        if let Some(address) = &back {browser::open_here(address);}
+    }>{t.at(label)}</Button>}
+}
+
+#[component]
+pub fn Solved() -> impl IntoView {
+    let portal = use_portal();
+    let t = use_t();
+    let score = portal
+        .view
+        .with_untracked(|view| view.as_ref().map(|v| v.total_score.to_string()))
+        .unwrap_or_default();
+    let actions = match (local_return(portal), results(portal)) {
+        (Some(back), Some(next)) => {
+            let create = format!("{}/create", back.trim_end_matches("/play"));
+            view! {
+                <Button kind=Kind::Primary press=move |()|browser::open_here(&next)>{t.at("play.next")}</Button>
+                <Button press=move |()|browser::open_here(&create)>{t.at("create.title")}</Button>
+            }.into_any()
+        }
+        _ => view! {<Exit />}.into_any(),
+    };
+    view! {
+        <crate::answer::Celebration />
+        <article class="card stack play-hero" role="status">
+            <h2>{t.at("play.won")}</h2>
+            <strong>{t.fill("play.points",[("score",score)])}</strong>
+            <div class="row">{actions}</div>
+        </article>
+    }
 }

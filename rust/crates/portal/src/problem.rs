@@ -17,7 +17,7 @@ use crate::container::Container;
 use crate::division::ReadOnly;
 use crate::endpoints::{EndpointForm, Endpoints, Start};
 use crate::links::{Access, CompetitionNetwork};
-use crate::model::{AttackProbe, Deployment, Entry, Gate, Problem};
+use crate::model::{AttackProbe, Deployment, Entry, Gate, Problem, TeamView};
 use crate::panels::Panels;
 use crate::played::{Played, use_played};
 use crate::problems::{address, authors, kind, name};
@@ -79,7 +79,10 @@ pub fn ProblemPage(job: String) -> impl IntoView {
             match problem {
                 Some(problem) => {
                     let played = Played::provide(portal, problem);
-                    view! { <Known played=played>{back()}</Known> }.into_any()
+                    let won = Memo::new(move |_|portal.view.with(|view| view.as_ref().is_some_and(TeamView::solo_win)));
+                    view! { <Show when=move || won.get() fallback=move || view!{<Known played=played>{back()}</Known>}>
+                        <crate::play::Solved />
+                    </Show> }.into_any()
                 }
                 None => missing().into_any(),
             }
@@ -199,7 +202,7 @@ fn Known(played: Played, children: Children) -> impl IntoView {
         .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     view! {
         <Title text=title about=Signal::derive(about)>
-            <crate::play::Finish /> {(!local).then(children)}
+            {(!local).then(|| view!{<crate::play::Finish /> {children()} })}
         </Title>
         {move || view! { <Authors people=people.get() /> }}
         {move || lock.get().notice(t)}
@@ -232,7 +235,7 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
     if local {
         let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
         return view! {
-            {move ||instructions.get().map(|text|view!{<More title=t.at("play.instructions")><Markdown source=text /></More>})}
+            {move ||instructions.get().map(|text|view!{<Markdown source=text />})}
             <Panel title=t.at("play.step_lab")>
                 <crate::links::Launch />
                 {endpoints.map(|endpoints|view!{<Start endpoints=endpoints />})}
@@ -853,6 +856,38 @@ mod tests {
                 },
             );
         }
+    }
+
+    #[test]
+    fn solo_instructions_are_visible_before_the_lab_and_answer() {
+        let added =
+            json!({"instructions":"Start **here**.", "scoring":{"kind":"flag","points":100}});
+        shown(added, json!({"localPlay":true}), |html, t| {
+            let intro = html.find("<strong>here</strong>").expect("full prompt");
+            let lab = html.find(&t.text("play.step_lab")).expect("lab");
+            let submit = html.find(&t.text("play.step_answer")).expect("answer");
+            assert!(intro < lab && lab < submit);
+            assert!(!html[..intro].contains("詳しい手順を読む"));
+        });
+    }
+
+    #[test]
+    fn solo_win_stays_visible_without_motion_or_a_return_address() {
+        let solved = problem(
+            "p",
+            json!({"score":100,"scoring":{"kind":"flag","points":100,"flagSubmitted":true}}),
+        );
+        screen(
+            json!({"localPlay":true,"localPlayFinished":true,"totalScore":100,"problems":[solved]}),
+            |shown| {
+                let t = shown.t;
+                let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
+                assert!(html.contains("解けた") && html.contains("100"));
+                assert!(html.contains("celebration"));
+                assert!(html.contains(&t.text("nav.sign_out")));
+                assert!(!html.contains(&t.text("play.end")));
+            },
+        );
     }
 
     #[test]

@@ -71,7 +71,7 @@ fn ProblemSet() -> impl IntoView {
                 <Cell>
                     <div class="stack xxs">
                         <span>{name}</span>
-                        <span>
+                        <span class="row xs">
                             <code>{id}</code>
                             {simulator.map(|name| view! { <Badge tone=Tone::Info>{format!("TenkaCloudSimulator · {name}")}</Badge> })}
                         </span>
@@ -409,6 +409,18 @@ mod tests {
         assert!(page.contains("大会開始時の問題"));
         assert!(!page.contains("Problem p1"));
         assert!(page.contains("TenkaCloudSimulator · Go"));
+    }
+
+    #[test]
+    fn simulator_badge_and_id_have_room_to_wrap() {
+        let page = shown(
+            "docker",
+            json!({"problems":[{"problemId":"p1","name":"Hello World","bundledSimulator":"Go"}]}),
+        );
+        assert!(!page.contains("問題 ID"));
+        assert!(page.contains("TenkaCloudSimulator · Go"));
+        let (prefix, _) = page.split_once("<code>p1</code>").expect("problem id");
+        assert!(prefix.ends_with("class=\"row xs\">"));
     }
 
     #[test]

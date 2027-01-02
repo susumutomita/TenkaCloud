@@ -405,7 +405,7 @@
     "battle_restart_confirm": "Start over",
     "battle_restart_done": "A new match has started.",
     "problemset_description": "Problems in this event, and how far the environments of the teams are",
-    "problemset_col_id": "Problem ID",
+    "problemset_col_id": "Challenge",
     "problemset_col_status": "Deployment",
     "participants_header": "Participant distribution",
     "participants_portal_url": "Participant Portal URL",

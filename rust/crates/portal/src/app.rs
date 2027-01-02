@@ -30,6 +30,7 @@ pub static TEXTS: Texts = Texts {
 /// The screens behind the sign-in.
 #[derive(Clone, Debug, PartialEq)]
 enum Screen {
+    Loading,
     Home,
     Scoreboard,
     Scores,
@@ -73,6 +74,20 @@ fn step(portal: Portal, router: Router) -> Step {
         let session = session.as_ref()?;
         Some(session.named)
     });
+    if portal.config().keys
+        && !portal.config().in_page
+        && browser::fragment("invite").is_some_and(|invite| !invite.is_empty())
+    {
+        return Step::Login;
+    }
+    if path == "/"
+        && portal.view.with(|v| {
+            v.as_ref()
+                .is_some_and(|v| v.local_play && v.local_play_finished)
+        })
+    {
+        return Step::Login;
+    }
     match (portal.ready.get(), named, &*path) {
         (false, ..) => Step::Wait,
         (true, None, "/login") => Step::Login,
@@ -138,7 +153,6 @@ fn places(portal: Portal) -> Vec<Section> {
             vec![
                 place("/play", "play.nav"),
                 place("/create", tenkacloud_ui::author::NAV),
-                place("/events", "play.host"),
             ],
         )];
     }
@@ -382,6 +396,13 @@ impl Ways {
     }
 }
 
+fn solo_screen(view: &TeamView) -> Screen {
+    match view.problems.as_slice() {
+        [problem] => Screen::Problem(problem.job_id.clone()),
+        _ => Screen::Loading,
+    }
+}
+
 #[component]
 fn Inside() -> impl IntoView {
     let t = use_t();
@@ -390,20 +411,36 @@ fn Inside() -> impl IntoView {
     let console = Console::new(portal);
     provide_context(console);
     portal.follow();
-    let shown = Memo::new(move |_| screen(&router.parts()));
+    let shown = Memo::new(move |_| {
+        portal.view.with(|value| match value {
+            None if portal.config().local_play => Screen::Loading,
+            Some(view) if view.local_play => solo_screen(view),
+            _ => screen(&router.parts()),
+        })
+    });
     Effect::new(move |_| {
-        let finished = portal.view.with(|view| {
-            view.as_ref()
-                .is_some_and(|view| view.local_play && view.local_play_finished)
-        });
-        if finished
-            && let Some(address) = crate::play::local_return(portal)
-            && let Some(event) = portal
-                .session
-                .with(|session| session.as_ref().map(|session| session.event_id.clone()))
+        let Some((finished, won, path)) = portal.view.with(|view| {
+            let view = view.as_ref().filter(|view| view.local_play)?;
+            Some((
+                view.local_play_finished,
+                view.solo_win(),
+                view.problems
+                    .first()
+                    .map(|p| crate::problems::address(&p.job_id)),
+            ))
+        }) else {
+            return;
+        };
+        if finished && !won {
+            if let Some(address) = crate::play::results(portal) {
+                browser::open_here(&address);
+            } else {
+                portal.leave();
+            }
+        } else if let Some(path) = path
+            && router.path() != path
         {
-            let event = tenkacloud_core::js::encode_uri_component(&event);
-            browser::open_here(&format!("{address}?result={event}"));
+            router.replace(&path);
         }
     });
     view! {
@@ -416,6 +453,7 @@ fn Inside() -> impl IntoView {
         >
             <Moments also=move || console.trouble(t) />
             {move || match shown.get() {
+                Screen::Loading => view! {<crate::play::Exit /> <p>{move || t.text(if portal.error.with(Option::is_some) {"play.retry_notice"}else{"app.loading"})}</p>}.into_any(),
                 Screen::Home => view! { <Home /> }.into_any(),
                 Screen::Scoreboard => view! { <Scoreboard /> }.into_any(),
                 Screen::Scores => view! { <Scores /> }.into_any(),
@@ -455,6 +493,33 @@ mod tests {
     use tenkacloud_ui::i18n::check;
 
     use super::*;
+
+    #[test]
+    fn solo_play_never_opens_a_competition_summary() {
+        use crate::testing::{problem, screen as show};
+        use serde_json::json;
+        for finished in [true, false] {
+            let view = json!({"localPlay":true,"localPlayFinished":finished,
+                "problems":[problem("p",json!({}))]});
+            show(view, |shown| {
+                let router = use_router();
+                assert!(
+                    places(shown.portal)
+                        .iter()
+                        .flat_map(|(_, links)| links)
+                        .all(|link| link.name != "play.host")
+                );
+                assert_eq!(
+                    step(shown.portal, router),
+                    if finished { Step::Login } else { Step::Inside }
+                );
+                if !finished {
+                    let view = shown.portal.view.get().expect("active run");
+                    assert_eq!(solo_screen(&view), Screen::Problem("job-p".into()));
+                }
+            });
+        }
+    }
 
     #[test]
     fn the_texts_are_complete() {

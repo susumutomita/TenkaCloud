@@ -210,7 +210,7 @@ fn Outcome(sender: Sender) -> impl IntoView {
 
 /// Paper that rains for three seconds. Everybody who asked for less motion gets none.
 #[component]
-fn Celebration() -> impl IntoView {
+pub(crate) fn Celebration() -> impl IntoView {
     let piece = |index: u32| {
         // Spread without a pattern that the eye finds.
         let spread = |step: u32| f64::from((index * step + step / 3) % 100);
