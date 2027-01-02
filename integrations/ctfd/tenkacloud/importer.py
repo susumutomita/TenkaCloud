@@ -121,10 +121,7 @@ def rehearsal_event():
     return None
 
 
-def roster():
-    event = os.environ.get("TENKACLOUD_EVENT_ID")
-    if not event or not Mapping.query.filter_by(event=event).first():
-        return []
+def roster(event):
     teams = config.is_teams_mode()
     model = Teams if teams else Users
     accounts = db.session.query(model.id, model.name).filter_by(banned=False)
@@ -160,10 +157,12 @@ def register(app, model):
             except (ValueError, KeyError, TypeError, OverflowError):
                 db.session.rollback()
                 error = "file"
-        sample = None
-        if rehearsal_event():
-            sample = Mapping.query.filter_by(event=os.environ.get("TENKACLOUD_EVENT_ID")).first()
-        return render_template("event_import.html", sample=sample, ja=language == "ja", count=count, error=error, roster=roster()), 400 if error else 200
+        event = os.environ.get("TENKACLOUD_EVENT_ID")
+        imported = Mapping.query.filter_by(event=event).first() if event else None
+        return render_template(
+            "event_import.html", imported=imported, sample=imported if rehearsal_event() else None,
+            ja=language == "ja", count=count, error=error, roster=roster(event) if imported else [],
+        ), 400 if error else 200
 
     app.register_blueprint(board)
     register_admin_plugin_menu_bar("TenkaCloud", "/admin/plugins/tenkacloud")

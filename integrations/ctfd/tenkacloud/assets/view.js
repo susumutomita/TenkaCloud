@@ -41,8 +41,8 @@ function exerciseView(state, ja) {
         action: "read",
         label: text("Stop waiting", "待機をやめる"),
         message: text(
-          "No space yet. Keep this dialog open to retry automatically for one minute.",
-          "空きがありません。この画面を開いている間、1 分間は自動で起動を試みます。",
+          "No capacity available. Keep this dialog open to retry every 10 seconds for up to a minute.",
+          "空きがありません。この画面を開いたままにすると、最長 1 分間、10 秒ごとに起動を試みます。",
         ),
       };
     case "busy":

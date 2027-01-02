@@ -945,7 +945,7 @@
     "env_status_DELETED": "Removed",
     "scoreboard_file": "Set the start and end times, then import this file in the CTFd admin panel. Keep it private. It contains hints and solutions.",
     "download_scoreboard": "Download file for CTFd",
-    "external_shortfall": "Starting the largest problem for every team at once would require {count} more environments. Stagger team starts.",
+    "external_shortfall": "Starting the largest problem for every team at once would exceed capacity by {count}. Stagger team starts.",
     "ctfd_scoring_detail": "Scoring: CTFd. Submit answers, request hints and view rankings in CTFd.",
     "ctfd_scoring": "Score this event in CTFd",
     "ctfd_scoring_description": "For Docker problems only, when CTFd runs on the same computer as TenkaCloud. Participants submit answers and see hints and rankings in CTFd. You cannot change this after the event is created.",

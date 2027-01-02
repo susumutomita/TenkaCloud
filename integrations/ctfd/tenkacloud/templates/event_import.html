@@ -6,8 +6,14 @@
   <p class="alert alert-success">{{ count }} {{ "問を追加し、競技時刻を更新しました。" if ja else "challenge added. Event times updated." if count == 1 else "challenges added. Event times updated." }}</p>
   <a href="/admin/challenges" class="btn {{ 'btn-link' if sample else 'btn-primary' }}">{{ "問題を確認する" if ja else "Review challenges" }}</a>
   {% else %}
+  {% if imported %}
+  <p class="alert alert-info">{{ "この大会は取り込み済みです。" if ja else "This event has been imported." }}</p>
+  <p><a href="http://127.0.0.1:5174/events/{{ imported.event }}">{{ "大会の概要を開く" if ja else "Open the event overview" }}</a></p>
+  <p>{{ "問題を追加したら、概要から新しいファイルを保存し、ここで取り込み直してください。" if ja else "After adding a challenge, download the updated file from the overview and import it here." }}</p>
+  {% else %}
   <p><a href="http://127.0.0.1:5174/events/new/ctfd">{{ "この PC で大会を作る" if ja else "Create an event on this computer" }}</a></p>
   <p>{{ "大会の開始と終了を設定し、概要からファイルを保存してください。ヒントと解説は主催者だけで保管してください。" if ja else "Set start and end times and download the file from the event overview. Keep its hints and solutions private." }}</p>
+  {% endif %}
   {% if error == "plugin" %}
   <p class="alert alert-danger">{{ "CTFd のプラグインを更新してください。" if ja else "Update the CTFd plugin." }}</p>
   {% elif error == "host" %}

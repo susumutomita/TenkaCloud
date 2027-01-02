@@ -1093,7 +1093,7 @@
                 }
               },
               "example": {
-                "startNow": true
+                "problems": [{ "problemId": "sample-container" }]
               }
             }
           }

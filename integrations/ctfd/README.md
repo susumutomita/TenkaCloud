@@ -26,9 +26,15 @@ Append `--teams` to create a team during registration. To try recovery during pl
 
 For a separate run, use `--update` in place of `--recover`. After scoring, the host extends the deadline and adds a second sample. The trial verifies that opening the challenge list updates the deadline, then imports the revised file and checks that both challenges appear and the score stays at 100.
 
+To use the organizer console, add `--organizer en` or `--organizer ja` instead of `--update`. Chromium opens the local organizer link, creates the event, starts play, sets the deadline and downloads the file for CTFd. It reads temporary team keys from the browser's event creation response. After scoring it extends the deadline, adds a sample, imports the updated event and confirms removal in the console.
+
+Add `--capacity` to that run for two participants sharing one available slot. The first starts the sample. The second waits with the dialog open while the first stops their own environment. The second starts automatically when the slot is available. A stop retains the environment and its data. It does not reset the sample. Final teardown removes both environments.
+
+To see a failed startup, replace `--capacity` with `--startup-retry`. Only the temporary sample exits during a 90-second maintenance window. The trial checks both notices and retries once the window ends. Cache the image first so setup finishes in time.
+
 Append `--rehearse` to the last command to try the sample before the start. The scheduled event stays two hours in the future. An administrator submits in preview against a separate live rehearsal. The trial checks that standings remain empty and removes both events.
 
-Use `--image 3.8.2` to test the older version. The trial builds from the pinned official image, adds this plugin and shares the Linux host network so CTFd can reach the private participant API. It binds only to loopback and uses CTFd’s test setup with known users. Never use it on a shared host or with real data. For a native run, extract an unconfigured [CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) next to the checkout, install its dependencies with `python -m pip install -r ../CTFd-3.8.9/requirements.txt` and replace `--image 3.8.9` with `../CTFd-3.8.9`.
+Use `--image 3.8.2` to test the older version. The trial builds from the pinned official image, adds this plugin and shares the Linux host network so CTFd can reach the private participant API. It binds only to loopback and uses CTFd’s test configuration. Chromium creates a temporary organizer and registers a temporary participant for ordinary play. Never use it on a shared host or with real data. For a native run, extract an unconfigured [CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) next to the checkout, install its dependencies with `python -m pip install -r ../CTFd-3.8.9/requirements.txt` and replace `--image 3.8.9` with `../CTFd-3.8.9`.
 
 ## Start on Linux
 
@@ -81,7 +87,7 @@ progression gates cannot be configured for these events.
 ## Before and during play
 
 - To rehearse the sample manually, start a separate one-team event with the same sample. Set `TENKACLOUD_REHEARSAL_ID` to that event ID and restart CTFd. Keep `TENKACLOUD_EVENT_ID` set to the scheduled event. Select **Try before the start** in the admin panel and use the rehearsal key. Remove the rehearsal event and unset its ID afterwards.
-- The overview estimates the shortfall if each team starts the largest exercise simultaneously. It does not reserve capacity.
+- The overview estimates the shortfall if each team starts the largest exercise simultaneously. It does not reserve capacity. If the estimate shows a shortfall, tell teams when to start in smaller groups. The event has one shared schedule.
 - To add exercises, use the Problems tab in TenkaCloud, save a fresh file from the overview and import it into the same CTFd.
 - A linked contestant loading challenges or standings picks up a later end time when both start times match. Import the fresh file if the update is missing or you changed the start.
 - After a rejected key, the account or team waits ten seconds to retry. Duplicate assignments appear in the admin roster for 15 minutes. Multiple workers require a shared CTFd cache.

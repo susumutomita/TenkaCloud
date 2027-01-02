@@ -54,7 +54,9 @@ class ImportTest(unittest.TestCase):
 
     @patch.dict(os.environ, {"TENKACLOUD_EVENT_ID": EVENT})
     def test_normal_import_and_extension(self):
-        self.assertEqual(self.admin.get("/admin/plugins/tenkacloud").status_code, 200)
+        before = self.admin.get("/admin/plugins/tenkacloud")
+        self.assertEqual(before.status_code, 200)
+        self.assertIn(b"Create an event", before.data)
         self.assertEqual(self.user.get("/api/v1/challenges").json["data"], [])
         with self.app.app_context():
             data = fixture()
@@ -81,7 +83,11 @@ class ImportTest(unittest.TestCase):
             set_config("user_mode", self.mode)
             imported = [(m.challenge_id, m.problem, m.checkpoint) for m in Mapping.query.all()]
         self.assertEqual(len(self.user.get("/api/v1/challenges").json["data"]), 9)
-        self.assertIn(b"Waiting", self.admin.get("/admin/plugins/tenkacloud").data)
+        after = self.admin.get("/admin/plugins/tenkacloud").data
+        self.assertIn(b"Waiting", after)
+        self.assertIn(b"This event has been imported.", after)
+        self.assertNotIn(b"Create an event", after)
+        self.assertIn(f"/events/{EVENT}".encode(), after)
         state = "running"
         key = "a" * 43
         def serve(method, path, credential, body=None):
