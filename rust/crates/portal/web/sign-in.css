@@ -609,7 +609,10 @@
 /* ---------- responsive ---------- */
 @media (max-width: 880px) {
   .tc-login .auth {
-    grid-template-columns: 1fr;
+    grid-template: auto 1fr / 1fr;
+  }
+  .tc-login .auth.scanned {
+    grid-template-rows: 1fr;
   }
   /* Who scanned the code of a team only has to press the button. */
   .tc-login .auth.scanned .stage {
