@@ -80,10 +80,12 @@ fn step(portal: Portal, router: Router) -> Step {
     {
         return Step::Login;
     }
+    // A fresh tab discards the finished run in Portal::read. Clicking the
+    // logo in the original tab must leave its celebration and actions intact.
     if path == "/"
         && portal.view.with(|v| {
             v.as_ref()
-                .is_some_and(|v| v.local_play && v.local_play_finished)
+                .is_some_and(|v| v.local_play && v.local_play_finished && !v.solo_win())
         })
     {
         return Step::Login;
@@ -519,6 +521,22 @@ mod tests {
                 }
             });
         }
+    }
+
+    #[test]
+    fn home_link_in_the_winning_tab_keeps_the_next_actions() {
+        use crate::testing::{problem, screen as show};
+        use serde_json::json;
+        let solved = problem(
+            "p",
+            json!({"score":100,"scoring":{"kind":"flag","points":100,"flagSubmitted":true}}),
+        );
+        show(
+            json!({"localPlay":true,"localPlayFinished":true,"problems":[solved]}),
+            |shown| {
+                assert_eq!(step(shown.portal, use_router()), Step::Inside);
+            },
+        );
     }
 
     #[test]

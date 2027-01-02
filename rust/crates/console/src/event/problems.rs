@@ -35,7 +35,7 @@ fn environments(t: T, counts: Counts) -> impl IntoView {
         })
     };
     view! {
-        <span>{t.fill("local_host.progress_counts", prepared)}</span>
+        <span class="problem-progress">{t.fill("local_host.progress_counts", prepared)}</span>
         " "
         {badge(counts.failed, Tone::Bad, "event_detail.deploy_status_failed_badge")}
         " "
@@ -68,7 +68,7 @@ fn ProblemSet() -> impl IntoView {
     let row = move |(id, name, counts, simulator): (String, String, Counts, Option<String>)| {
         view! {
             <Row>
-                <Cell>
+                <Cell wrap=true>
                     <div class="stack xxs">
                         <span>{name}</span>
                         <span class="row xs">
@@ -77,7 +77,7 @@ fn ProblemSet() -> impl IntoView {
                         </span>
                     </div>
                 </Cell>
-                <Cell>{environments(t, counts)}</Cell>
+                <Cell wrap=true>{environments(t, counts)}</Cell>
             </Row>
         }
     };

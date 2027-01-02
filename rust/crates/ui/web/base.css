@@ -880,6 +880,12 @@
   padding: 9px 12px;
 }
 @media (max-width: 688px) {
+  .problem-progress {
+    display: block;
+    max-inline-size: 30vw;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .shell > .phone-bar:has(.play-tabs a:nth-child(4)) {
     box-sizing: border-box;
     width: 100%;

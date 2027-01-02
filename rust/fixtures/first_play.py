@@ -169,6 +169,9 @@ def play(page, title, *, next_challenge=False):
         second.locator(".tc-login").wait_for()
         assert "最終順位" not in second.locator("body").inner_text()
         second.close()
+        page.locator('header a[href="/"]').first.click()
+        page.wait_for_url(problem)
+        page.get_by_role("heading", name="解けた！", exact=True).wait_for()
     assert page.url == problem
     page.get_by_role("button", name="一覧で次の問題を選ぶ", exact=True).click()
     page.wait_for_url("**/play?result=*", timeout=90_000)
