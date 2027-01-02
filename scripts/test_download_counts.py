@@ -49,6 +49,16 @@ class DownloadCountsTest(unittest.TestCase):
             self.assertIn("| v3.10.0 | 2 | 0 | 0 | 0 |\n| v3.3.0 | 9 | 4 | 9 | 0 |", text)
         self.assertIn(": 11</title>", chart(rows))
 
+    def test_a_bot_that_takes_every_file_does_not_count(self):
+        old = ("v3.2.0", "macos")
+        rows = record([], "2026-12-31", {MAC: 10, LINUX: 9, old: 5}, Counter({MAC: 4}))
+        rows = record(rows, "2027-01-01", {MAC: 13, LINUX: 15, old: 7}, Counter())
+        rows = record(rows, "2027-01-02", {MAC: 13, LINUX: 16, old: 7}, Counter())
+        text = page(rows, PAGES["README.md"])
+        self.assertIn("| 2027-01-02 | 0 | 1 |\n| 2027-01-01 | 1 | 4 |", text)
+        self.assertIn("| v3.3.0 | 7 | 6 | 14 | 2 |\n| v3.2.0 | 5 | 2 | 0 | 0 |", text)
+        self.assertIn(": 12</title>", chart(rows))
+
     def test_the_chart_is_an_image_from_the_first_day_on(self):
         for count in (0, 1, 7, 123456):
             ElementTree.fromstring(chart(record([], "2026-12-31", {MAC: count}, Counter())))

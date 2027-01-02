@@ -6,6 +6,7 @@ import csv
 import re
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from itertools import pairwise
 from pathlib import Path
 
 from publish_pr_previews import pages, request
@@ -24,26 +25,26 @@ CHART = "downloads.svg"
 PAGES = {
     "README.md": {
         "title": "Downloads of TenkaCloud",
-        "about": "Recorded once a day, without the installations of Homebrew's automatic checks. "
+        "about": "Recorded once a day, without Homebrew's automatic checks and without bots that take every file. "
         "One person can count several times, and other automatic downloads are included. "
         "Linux includes many trial runs, so the chart shows Mac. All numbers: [downloads.csv](downloads.csv).",
         "days": "New downloads per day",
         "day": ["Day (Japan)", "Mac", "Linux"],
         "start": "start",
         "versions": "Total per version until {date}",
-        "version": ["Version", "Mac", "Checks (Mac)", "Linux", "Checks (Linux)"],
+        "version": ["Version", "Mac", "Automatic (Mac)", "Linux", "Automatic (Linux)"],
         "sum": "All",
     },
     "README.ja.md": {
         "title": "TenkaCloud のダウンロード数",
-        "about": "1 日 1 回の記録です。Homebrew の自動検査の分は除いてあります。"
+        "about": "1 日 1 回の記録です。Homebrew の自動検査と、全部のファイルを取っていくボットの分は除いてあります。"
         "同じ人が何度か落とした分と、ほかの自動ダウンロードは入っています。"
         "Linux 用は動作確認の分が多いので、グラフは Mac 用だけです。すべての数字は [downloads.csv](downloads.csv) にあります。",
         "days": "1 日ごとに増えた数",
         "day": ["日付", "Mac 用", "Linux 用"],
         "start": "記録開始",
         "versions": "版ごとの合計 ({date} まで)",
-        "version": ["版", "Mac 用", "検査 (Mac)", "Linux 用", "検査 (Linux)"],
+        "version": ["版", "Mac 用", "自動 (Mac)", "Linux 用", "自動 (Linux)"],
         "sum": "合計",
     },
 }
@@ -104,19 +105,30 @@ def table(header, rows):
 
 
 def by_day(rows):
-    """What is left of each day's totals without the checks."""
+    """What is left of each day's totals without the checks and without bots.
+
+    A bot takes every file of every release once, so each version rises by its two files for a system,
+    also the old ones that nobody installs any more. What all of them rose by is not from people.
+    """
     days = {}
     for row in rows:
         count = int(row["downloads"]) - int(row["checks"])
         days.setdefault(row["date"], {})[row["version"], row["system"]] = count
-    return days
+    bots = Counter()
+    people = {min(days): days[min(days)]}
+    for before, day in pairwise(sorted(days)):
+        rises = {key: count - days[before][key] for key, count in days[day].items() if key in days[before]}
+        visits = max(min(rises.values(), default=0), 0) // 2
+        bots.update(dict.fromkeys(rises, 2 * visits))
+        people[day] = {key: count - bots[key] for key, count in days[day].items()}
+    return people
 
 
 def page(rows, words):
     days = by_day(rows)
     dates = sorted(days)
     lines = []
-    for before, day in zip(dates, dates[1:]):
+    for before, day in pairwise(dates):
         new = Counter()
         for (version, system), count in days[day].items():
             new[system] += count - days[before].get((version, system), 0)
@@ -126,8 +138,8 @@ def page(rows, words):
     versions = {}
     for row in rows:
         if row["date"] == dates[-1]:
-            count, checks = int(row["downloads"]), int(row["checks"])
-            versions.setdefault(row["version"], {})[row["system"]] = (count - checks, checks)
+            count = days[row["date"]][row["version"], row["system"]]
+            versions.setdefault(row["version"], {})[row["system"]] = (count, int(row["downloads"]) - count)
     totals = [
         [version, *systems.get("macos", (0, 0)), *systems.get("linux", (0, 0))]
         for version, systems in versions.items()
