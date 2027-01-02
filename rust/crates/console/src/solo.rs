@@ -298,11 +298,17 @@ pub fn rest(has_first: bool, search: Search) -> &'static str {
 
 /// Before an environment goes away, wherever somebody gives up.
 #[component]
-pub fn AskEnd(open: RwSignal<bool>, #[prop(into)] act: Callback<()>) -> impl IntoView {
+pub fn AskEnd(
+    open: RwSignal<bool>,
+    /// What the challenge is called.
+    #[prop(into)]
+    name: Signal<String>,
+    #[prop(into)] act: Callback<()>,
+) -> impl IntoView {
     let t = use_t();
     view! {
         <Confirm title=t.at("solo.end_ask") open=open action=t.at("solo.end") act=act>
-            <p>{t.at("solo.end_warning")}</p>
+            <p>{move || t.fill("solo.end_warning", [("name", name.get())])}</p>
         </Confirm>
     }
 }
@@ -553,6 +559,13 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
         launch(id, active);
     };
     let asks_end = RwSignal::new(false);
+    let playing = Signal::derive(move || {
+        let active = |rows: &Vec<Attempt>| {
+            let active = rows.iter().find(|attempt| attempt.active);
+            active.map(|attempt| attempt.name.clone())
+        };
+        rows.with(active).unwrap_or_default()
+    });
     let end_current = move |()| {
         asks_end.set(false);
         if busy.get_untracked() {
@@ -695,7 +708,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
         };
         view!{<div class="stack">
             {label.filter(|_|has_hero).map(|label|view!{<h2>{t.at(label)}</h2>})}{active_missing}{hero}
-            {active.map(|_|view!{<div><Button kind=Kind::Plain off=busy press=move |()|asks_end.set(true)>{t.at("solo.end")}</Button></div>})}
+            {active.map(|_|view!{<div><Button off=busy press=move |()|asks_end.set(true)>{t.at("solo.end")}</Button></div>})}
             {has_more.then(||view!{<h2>{t.at(rest(has_hero, search))}</h2><div class="cards">{others}{left}</div>})}
             {(!has_hero && !has_more).then(||view!{<p>{t.at("solo.empty")}</p>})}
         </div>}.into_any()
@@ -711,7 +724,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 <Button kind=Kind::Plain press=move |()|{generation.update(|value|*value+=1);pending.set(None);busy.set(false);}>{t.at("solo.all")}</Button>
             </article>}.into_any()
         } else { cards() }}
-        <AskEnd open=asks_end act=end_current />
+        <AskEnd open=asks_end name=playing act=end_current />
         <Confirm title=t.at("solo.switch") action=t.at(tenkacloud_ui::catalog::PLAY) open=switch act=confirm><p>{t.at("solo.switch")}</p></Confirm>
     </section> }
 }

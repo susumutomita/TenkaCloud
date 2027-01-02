@@ -843,10 +843,28 @@
         & :is(button, a) {
           color: var(--text) !important;
         }
-        /* What one of them opens is light too, and its lines are as high as the others. */
-        & :has(> [role="menu"]) {
+        /* What one of them opens stands below it, as more lines of the same list. */
+        & :has([role="menu"]):not(:has(> button)) {
+          position: static !important;
+          inline-size: auto !important;
+          max-inline-size: none !important;
+          max-block-size: none !important;
           background: #ffffff !important;
-          border-color: var(--edge) !important;
+          border: 0 !important;
+          box-shadow: none !important;
+          &::before,
+          &::after {
+            display: none !important;
+          }
+        }
+        & [role="menu"] {
+          padding: 0 0 0 24px !important;
+          margin: 0 !important;
+        }
+        & [role="menu"] li,
+        & [role="menuitem"] {
+          padding-block: 0 !important;
+          margin: 0 !important;
         }
         & [role="menu"] li {
           color: var(--text) !important;

@@ -119,7 +119,7 @@
     "others": "More challenges",
     "found": "Found",
     "end_ask": "Stop this challenge?",
-    "end_warning": "The environment of this challenge is cleaned up. You cannot bring it back."
+    "end_warning": "The environment of “{name}” is cleaned up. You cannot bring it back."
   },
   "nav": {
     "refresh_latest": "Refresh latest state",

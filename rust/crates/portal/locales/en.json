@@ -256,7 +256,7 @@
     "external_portal_hint": "This problem runs on {provider}. Open {provider} and sign in with the account that the organizer gave you.",
     "cli": {
       "section_header": "Keys for the CLI",
-      "body": "Issue keys to use AWS from a terminal (CLI), where you type commands, or from a program (SDK) on your own computer. They allow only what this problem needs and stop working after a while.",
+      "body": "Keys to use AWS from a terminal, where you type commands, on your own computer. Programs can use them too. They allow only what this problem needs and stop working after a while.",
       "issue_button": "Issue keys",
       "reissue_button": "Issue new keys",
       "clear_button": "Close the keys",

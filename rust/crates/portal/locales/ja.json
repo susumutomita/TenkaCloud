@@ -256,7 +256,7 @@
     "external_portal_hint": "この問題は {provider} で動きます。{provider} の画面を開き、主催者から受け取ったアカウントでサインインしてください。",
     "cli": {
       "section_header": "CLI 用の鍵",
-      "body": "自分の PC のターミナル (コマンドを打ち込む画面。CLI と呼びます) や、プログラム (SDK という部品を使います) から、AWS を操作するための鍵を発行します。この問題で許された操作だけができ、決まった時間で使えなくなります。",
+      "body": "自分の PC のターミナル (コマンドを打ち込む画面) から、AWS を操作するための鍵です。プログラムからも使えます。この問題で許された操作だけができ、決まった時間で使えなくなります。",
       "issue_button": "鍵を発行する",
       "reissue_button": "新しい鍵を発行する",
       "clear_button": "鍵の表示を閉じる",
@@ -338,7 +338,7 @@
     "scoring_gate_not_started_no_eta": "競技はまだ開始していません。主催者の合図をお待ちください。",
     "scoring_gate_ended_no_eta": "競技は終了しました。採点も終わっています。",
     "scoring_gate_paused": "採点が一時停止されています。主催者にお問い合わせください。",
-    "hint_header": "ヒント ({total} つのうち {revealed} つを見た)",
+    "hint_header": "ヒント (見た数 {revealed} / {total})",
     "hint_penalty_total": "見たヒントで {penalty} 点引かれています。",
     "hint_left_unopened": "見ませんでした。",
     "hint_label": "ヒント {index}",

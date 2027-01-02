@@ -31,7 +31,12 @@
   border: 1px solid var(--line-soft);
   border-radius: 16px;
 }
-.tc-login .lede {
+.tc-login h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 30px;
+}
+.tc-login .form-wrap > .lede {
   margin: 8px 0 24px;
   color: var(--ink-2);
 }

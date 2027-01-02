@@ -242,10 +242,15 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
     let search = play_search();
     // The list asks the same as the page of the problem does.
     let asks = RwSignal::new(false);
-    let asked = StoredValue::new(None::<Problem>);
+    let asked = RwSignal::new(None::<Problem>);
+    let asked_name = Signal::derive(move || {
+        asked
+            .with(|asked| asked.as_ref().map(|it| it.name(t)))
+            .unwrap_or_default()
+    });
     let remove = move |()| {
         asks.set(false);
-        let Some(problem) = asked.get_value().filter(|_| !busy.get_untracked()) else {
+        let Some(problem) = asked.get_untracked().filter(|_| !busy.get_untracked()) else {
             return;
         };
         task.set(CLEANING);
@@ -376,8 +381,8 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                     {retry.map(|(_,why)|view!{<p role="alert">{why}</p>})}
                     <div>{action}</div>
                     {exists.then(||view!{
-                        <div class="give-up"><Button kind=Kind::Plain
-                            press=move |()|{asked.set_value(Some(problem.get_value()));asks.set(true);}>{t.at("solo.end")}</Button></div>
+                        <div class="give-up"><Button
+                            press=move |()|{asked.set(Some(problem.get_value()));asks.set(true);}>{t.at("solo.end")}</Button></div>
                     })}
                 </ChallengeCard>
             }
@@ -418,7 +423,7 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 <PlayFilters search=search />
             </div>
             {cards}
-            <crate::solo::AskEnd open=asks act=remove />
+            <crate::solo::AskEnd open=asks name=asked_name act=remove />
         </section>
     }
     .into_any()
