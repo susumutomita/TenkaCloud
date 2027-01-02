@@ -22,6 +22,8 @@ python rust/fixtures/ctfd_local.py rust/target/local/tenkacloud --image 3.8.9 --
 
 The last command starts both services, imports one sample, signs in with CTFd test accounts and opens the exercise. Keep the challenge dialog open. Press Enter in the terminal within an hour to submit the sample answer and clean up. The build, Python environment and Docker image cache remain for another run.
 
+Append `--rehearse` to the last command to try the sample before the start. The scheduled event stays two hours in the future. An administrator submits in preview against a separate live rehearsal. The trial checks that standings remain empty and removes both events.
+
 Use `--image 3.8.2` to test the older version. The trial builds from the pinned official image, adds this plugin and shares the Linux host network so CTFd can reach the private participant API. It binds only to loopback and uses CTFd’s test setup with known users. Never use it on a shared host or with real data. For a native run, extract an unconfigured [CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) next to the checkout, install its dependencies with `python -m pip install -r ../CTFd-3.8.9/requirements.txt` and replace `--image 3.8.9` with `../CTFd-3.8.9`.
 
 ## Start on Linux
@@ -68,14 +70,22 @@ progression gates cannot be configured for these events.
 
 1. Use a dedicated CTFd installation with server-side sessions. Choose the language and individual or team mode before importing. Keep that mode for the event.
 2. In the organizer console, prepare the environments and schedule the start and end. Download **Download file for CTFd** in the event overview. The file contains hints and solutions. Keep it private.
-3. In the CTFd admin panel choose **TenkaCloud**, select the file, then **Import challenges and times**. Import replaces the site-wide competition times. Import again after a schedule change. Existing descriptions and points stay as edited. Check both clocks before play.
+3. In the CTFd admin panel choose **TenkaCloud**, select the file, then **Import challenges and times**. Import replaces the site-wide competition times. Existing descriptions and points stay as edited. Check both clocks before play.
 4. Check that the expected challenges appear. Each checkpoint gets its own points, hints and solution. Checkpoints share one environment. A solution becomes available after its own challenge is solved. A shared multipart solution is omitted. CTFd has no wrong-answer deduction. Paid hints require enough points.
 5. Copy the keys from the Teams tab or the list shown at creation. Give each account or team a distinct team key in private. Each person enters the key in a challenge dialog. Choose **Start environment**, wait for **Open environment**, and submit the answer in CTFd. The first successful sign-in associates the team with the CTFd account. A short-lived token is held only in the CTFd server-side login session. Login again after expiry or signing out.
+
+## Before and during play
+
+- To rehearse the sample manually, start a separate one-team event with the same sample. Set `TENKACLOUD_REHEARSAL_ID` to that event ID and restart CTFd. Keep `TENKACLOUD_EVENT_ID` set to the scheduled event. Select **Try before the start** in the admin panel and use the rehearsal key. Remove the rehearsal event and unset its ID afterwards.
+- The overview estimates the shortfall if each team starts the largest exercise simultaneously. It does not reserve capacity.
+- To add exercises, use the Problems tab in TenkaCloud, save a fresh file from the overview and import it into the same CTFd.
+- A linked contestant loading challenges or standings picks up a later end time when both start times match. Import the fresh file if the update is missing or you changed the start.
+- After a rejected key, the account or team waits ten seconds to retry. Duplicate assignments appear in the admin roster for 15 minutes. Multiple workers require a shared CTFd cache.
 
 Previously created manual challenges keep their single-answer behavior. They require a key in each dialog. Existing CTFd flags are used only for manual challenges. Every environment link is requested for one problem. A state check issues no link. The host checks the participant session again for every action.
 
 Stopping uses the existing non-destructive participant operation: containers
-and their data are retained for restart. The organizer ends the TenkaCloud event
+and their data are retained for restart. New local externally scored events default to removal 24 hours after the end while the host is running. The deadline follows extensions until you change or cancel it in the schedule. The overview shows the outcome. CTFd retains scores. For immediate cleanup the organizer ends the TenkaCloud event
 and removes its owned environments using TenkaCloud's existing teardown. Confirm teardown is complete before running `make down`.
 Deleting a CTFd challenge never implicitly deletes Docker or cloud resources.
 

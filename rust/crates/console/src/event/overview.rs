@@ -504,9 +504,13 @@ pub fn Overview() -> impl IntoView {
             Some("ctfd" | "external")
         )
     });
+    let missing = use_watched().of(|event| event.external_capacity_shortfall.unwrap_or_default());
     let file = use_watched().of(|event| event.scoreboard_file.clone());
     view! {
         <PhaseNotice />
+        {move || (missing.get()>0).then(||view! {
+            <Notice tone=Tone::Warning>{t.fill("local_host.external_shortfall",[("count",missing.get().to_string())])}</Notice>
+        })}
         {move || {
             elsewhere
                 .get()

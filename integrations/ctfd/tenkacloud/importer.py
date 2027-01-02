@@ -3,10 +3,11 @@
 import json
 import os
 import re
+import time
 from datetime import datetime
 
 from flask import Blueprint, render_template, request
-from CTFd.cache import clear_challenges, clear_config, clear_standings
+from CTFd.cache import cache, clear_challenges, clear_config, clear_standings
 from CTFd.models import Configs, Hints, Solutions, Teams, Users, db
 from CTFd.plugins import register_admin_plugin_menu_bar
 from CTFd.utils import config, get_config
@@ -110,6 +111,16 @@ def import_event(data, language, model):
     return created
 
 
+def rehearsal_event():
+    """Only the operator can pair a separately prepared rehearsal with this scoreboard."""
+    trial = os.environ.get("TENKACLOUD_REHEARSAL_ID", "")
+    start = get_config("start")
+    if (start and time.time() < int(start) and re.fullmatch("[0-9A-Z]{26}", trial)
+            and trial != os.environ.get("TENKACLOUD_EVENT_ID")):
+        return trial
+    return None
+
+
 def roster():
     event = os.environ.get("TENKACLOUD_EVENT_ID")
     if not event or not Mapping.query.filter_by(event=event).first():
@@ -121,7 +132,8 @@ def roster():
         accounts = accounts.filter_by(type="user")
     mode = "teams" if teams else "users"
     linked = {row.account for row in Enrollment.query.filter_by(event=event, mode=mode)}
-    return [(name, account in linked) for account, name in accounts.order_by(model.name)]
+    return [(name, account in linked, cache.get(f"exercise-conflict-{event}-{mode}-{account}"))
+            for account, name in accounts.order_by(model.name)]
 
 
 def register(app, model):
@@ -147,7 +159,35 @@ def register(app, model):
             except (ValueError, KeyError, TypeError, OverflowError):
                 db.session.rollback()
                 error = "file"
-        return render_template("event_import.html", ja=language == "ja", count=count, error=error, roster=roster()), 400 if error else 200
+        sample = None
+        if rehearsal_event():
+            sample = Mapping.query.filter_by(event=os.environ.get("TENKACLOUD_EVENT_ID")).first()
+        return render_template("event_import.html", sample=sample, ja=language == "ja", count=count, error=error, roster=roster()), 400 if error else 200
 
     app.register_blueprint(board)
     register_admin_plugin_menu_bar("TenkaCloud", "/admin/plugins/tenkacloud")
+
+
+def extend_schedule(data, event):
+    """Only advance the end of the same imported round. Never change its start."""
+    if not isinstance(data, dict) or data.get("eventId") != event:
+        return
+    state = data.get("event")
+    if not isinstance(state, dict) or state.get("status") != "READY" or state.get("scoringLocked"):
+        return
+    try:
+        start = timestamp(state["startsAt"])
+        end = timestamp(state["endsAt"])
+        previous = int(get_config("end"))
+        if start != int(get_config("start")) or not start <= time.time() < end or end <= previous:
+            return
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return
+    changed = Configs.query.filter_by(key="end", value=str(previous)).update(
+        {"value": str(end)}, synchronize_session=False)
+    if changed:
+        db.session.commit()
+        clear_config()
+        clear_standings()
+    else:
+        db.session.rollback()

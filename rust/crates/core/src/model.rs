@@ -192,6 +192,9 @@ pub struct HostedEvent {
     pub deploy_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub teardown_at: Option<String>,
+    /// Only newly created externally scored events opt into this relative deadline.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cleanup_follows_end: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_error: Option<ScheduleError>,
     /// The start is still to be decided, once its time has come: only if every team can play.

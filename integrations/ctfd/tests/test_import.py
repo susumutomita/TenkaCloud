@@ -1,3 +1,4 @@
+import atexit
 import os
 import tempfile
 import unittest
@@ -109,3 +110,69 @@ class ImportTest(unittest.TestCase):
 
 class TeamImportTest(ImportTest):
     mode = "teams"
+
+
+class LocalTeamsTest(unittest.TestCase):
+    """Ordinary CTFd logins and plugin requests, with a synthetic host and no network."""
+
+    @patch.dict(os.environ, {"TENKACLOUD_EVENT_ID": EVENT})
+    def test_forty_teams_and_one_extension(self):
+        from datetime import datetime, timedelta, timezone
+        from time import monotonic, sleep
+        from CTFd.utils import set_config
+        from CTFd.plugins.tenkacloud.importer import Enrollment
+
+        temporary = tempfile.TemporaryDirectory()
+        atexit.register(temporary.cleanup)
+        directory = temporary.name
+        TestingConfig.LOG_FOLDER = directory
+        TestingConfig.UPLOAD_FOLDER = directory
+        app = create_ctfd(enable_plugins=True)
+        now = datetime.now(timezone.utc)
+        data = fixture()
+        data.update(startsAt=(now - timedelta(hours=1)).isoformat(),
+                    endsAt=(now + timedelta(minutes=10)).isoformat())
+        later = now + timedelta(hours=1)
+        with app.app_context():
+            set_config("user_mode", "teams")
+            import_event(data, "en", TenkaCloudChallenge)
+            challenge = Mapping.query.filter_by(problem="example-0").first().challenge_id
+            names = [gen_team(db, name=f"Group {i}", email=f"group{i}@example.test",
+                              member_count=1).members[0].name for i in range(40)]
+        # Keep signup outside the timed exercise and respect the normal login limit.
+        clients = []
+        for index, name in enumerate(names):
+            if index % 8 == 0:
+                sleep(6)
+            clients.append(login_as_user(app, name))
+        keys = {f"{i:043d}":f"sample-{i}" for i in range(40)}
+        started = set()
+
+        def serve(method, path, credential, body=None):
+            if path == "/portal/session":
+                return {"token": keys[credential]}
+            if path == "/portal/me/notifications":
+                return {"eventId":EVENT, "event":{"startsAt":data["startsAt"],
+                        "status":"READY", "endsAt":later.isoformat()}}
+            if path.endswith("/container/start"):
+                started.add(credential)
+                return {}
+            return {"eventGate":{"kind":"ok"}, "team":{"eventId":EVENT, "teamId":credential},
+                    "problems":[{"problemId":"example-0", "containerSession":{"status":"stopped"}}]}
+
+        path = f"/plugins/tenkacloud/runtime/{challenge}"
+        with patch("CTFd.plugins.tenkacloud.runtime.request_host", side_effect=serve):
+            begin = monotonic()
+            for client, key in zip(clients, keys):
+                self.assertEqual(client.post(path + "/read", json={"team_key":key}).status_code, 200)
+                self.assertEqual(client.post(path + "/start", json={}).json["data"]["status"], "accepted")
+            elapsed = monotonic() - begin
+            print(f"40 synthetic teams, sequential requests in {elapsed:.2f}s")
+            self.assertLess(elapsed, 60)
+            self.assertEqual(started, set(keys.values()))
+            self.assertEqual(clients[0].get("/api/v1/challenges").status_code, 200)
+        with app.app_context():
+            self.assertEqual(Enrollment.query.count(), 40)
+            self.assertEqual(int(get_config("end")), int(later.timestamp()))
+            db.session.remove()
+            db.engine.dispose()

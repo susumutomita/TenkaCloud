@@ -55,6 +55,19 @@ def request_host(method, path, credential, body=None):
                     status = response.status_code
                     if status in (401, 403):
                         raise RuntimeErrorResponse(status, "The team key was rejected by TenkaCloud.")
+                    if status == 409 and method == "POST" and path.endswith("/container/start"):
+                        # Only explicit capacity errors permit a retry. Never relay host text.
+                        chunk = next(iter(response.iter_content(4096)), b"")
+                        try:
+                            detail = json.loads(chunk)
+                        except ValueError:
+                            detail = None
+                        if isinstance(detail, dict):
+                            kind = detail.get("kind")
+                            if kind in ("host_container_limit", "host_container_memory_limit"):
+                                raise RuntimeErrorResponse(409, "capacity")
+                            if kind == "team_container_limit":
+                                raise RuntimeErrorResponse(409, "team_limit")
                     if status in (404, 409, 429):
                         raise RuntimeErrorResponse(status, "Environment unavailable or busy; refresh or ask the organizer.")
                     raise RuntimeErrorResponse(502, "TenkaCloud could not complete the request.")
@@ -92,10 +105,11 @@ def owned_problem(problem_id, key, links):
     return inspect_problem(problem_id, links, key=key)[:3]
 
 
-def inspect_problem(problem_id, links, *, key=None, session=None):
+def inspect_problem(problem_id, links, *, key=None, session=None, event_id=None):
     if not isinstance(problem_id, str) or not PROBLEM_ID.fullmatch(problem_id):
         raise RuntimeErrorResponse(503, "The organizer must set a valid TenkaCloud problem ID.")
-    event_id = os.environ.get("TENKACLOUD_EVENT_ID", "")
+    if event_id is None:
+        event_id = os.environ.get("TENKACLOUD_EVENT_ID", "")
     if not re.fullmatch(r"[0-9A-Z]{26}", event_id):
         raise RuntimeErrorResponse(503, "The organizer must configure the TenkaCloud event ID.")
     # Problem-scoped: the whole-team view would issue a link for every running environment.

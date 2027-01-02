@@ -10,6 +10,13 @@ function exerciseView(state, ja) {
   switch (state) {
     case "key":
       return { key: true, action: "read", label: text("Continue", "次へ") };
+    case "wait":
+      return {
+        key: true,
+        action: "read",
+        label: text("Try again", "もう一度"),
+        message: text("Wait ten seconds before retrying.", "10 秒待ってから入力し直してください。"),
+      };
     case "assigned":
       return {
         key: true,
@@ -18,6 +25,33 @@ function exerciseView(state, ja) {
         message: text(
           "This key or account is already linked. Ask the organizer.",
           "このキーまたはアカウントは登録済みです。主催者に確認してください。",
+        ),
+      };
+    case "team_limit":
+      return {
+        action: "start",
+        label: text("Try again", "もう一度"),
+        message: text(
+          "Stop another environment for your team first.",
+          "先に自分のチームの別の環境を停止してください。",
+        ),
+      };
+    case "capacity":
+      return {
+        action: "read",
+        label: text("Stop waiting", "待機をやめる"),
+        message: text(
+          "No space yet. Keep this dialog open to retry automatically for one minute.",
+          "空きがありません。この画面を開いている間、1 分間は自動で起動を試みます。",
+        ),
+      };
+    case "busy":
+      return {
+        action: "start",
+        label: text("Try again", "もう一度"),
+        message: text(
+          "Still full. Try again later.",
+          "まだ空きがありません。しばらく待ってください。",
         ),
       };
     case "stopped":
@@ -77,6 +111,7 @@ function bindTenkaCloudRuntime() {
     : "Team key from the organizer";
   stop.textContent = ja ? "環境を停止する" : "Stop environment";
   let timer;
+  let retryUntil = 0;
   let closed = false;
   let legacy = false;
   const original = CTFd.pages?.challenge?.submitChallenge;
@@ -94,9 +129,26 @@ function bindTenkaCloudRuntime() {
   };
   modal?.addEventListener("hidden.bs.modal", clear, { once: true });
   CTFd.lib.$(modal).off("hidden.bs.modal.tenkacloud").on("hidden.bs.modal.tenkacloud", clear);
+  function scheduleRetry(state) {
+    if (state === "capacity") {
+      if (!retryUntil) retryUntil = Date.now() + 60000;
+      if (Date.now() + 10000 <= retryUntil) {
+        timer = setTimeout(() => {
+          if (Date.now() <= retryUntil) void perform("start");
+          else render("busy");
+        }, 10000);
+      } else {
+        retryUntil = 0;
+        return "busy";
+      }
+    } else if (state !== "starting") {
+      retryUntil = 0;
+    }
+    return state;
+  }
   function render(state, data = {}) {
     if (closed || !root.isConnected) return;
-    const view = exerciseView(state, ja);
+    const view = exerciseView(scheduleRetry(state), ja);
     field.hidden = !view.key;
     action.hidden = !view.action;
     action.textContent = view.label || "";

@@ -98,6 +98,8 @@ def load(app):
                 return response
             except RuntimeErrorResponse as error:
                 code = "assigned" if error.message == "assigned" else "unavailable"
+                if error.message in ("wait", "capacity", "team_limit"):
+                    code = error.message
                 if error.status in (400, 401, 403):
                     code = "key"
                 return jsonify(success=False, code=code), error.status
@@ -113,3 +115,4 @@ def load(app):
 
     app.register_blueprint(blueprint)
     register(app, TenkaCloudChallenge)
+    app.before_request(participation.sync_extension)

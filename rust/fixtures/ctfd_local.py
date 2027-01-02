@@ -5,6 +5,7 @@ Only the browser and this test process handle the generated team key.
 """
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import hashlib
 import inspect
 import json
@@ -66,7 +67,7 @@ def wait_for_board(process=None):
 
 
 @contextmanager
-def image_board(version, event):
+def image_board(version, event, rehearsal):
     # No host mounts, Docker socket or forwarding. Both services bind only to loopback.
     base = f"ctfd/ctfd:{version}@sha256:{IMAGES[version]}"
     recipe = f"""FROM {base}
@@ -79,7 +80,7 @@ COPY --chown=1001:1001 . /opt/CTFd/CTFd/plugins/tenkacloud
     command = "import os\n" + inspect.getsource(serve) + "\nserve()"
     container = subprocess.check_output([
         "docker", "run", "--detach", "--rm", "--network", "host", "--cap-drop", "ALL",
-        "--security-opt", "no-new-privileges", "--env", "TENKACLOUD_EVENT_ID=" + event,
+        "--security-opt", "no-new-privileges", "--env", "TENKACLOUD_REHEARSAL_ID=" + rehearsal, "--env", "TENKACLOUD_EVENT_ID=" + event,
         "--env", "TENKACLOUD_PARTICIPANT_URL=http://127.0.0.1:5175/api",
         "--entrypoint", "python", image, "-c", command,
     ], text=True).strip()
@@ -91,7 +92,7 @@ COPY --chown=1001:1001 . /opt/CTFd/CTFd/plugins/tenkacloud
 
 
 @contextmanager
-def board(source, work, event):
+def board(source, work, event, rehearsal):
     # Use only a clean release checkout, never a configured CTFd installation.
     root = work / "board"
     config = (source / "CTFd/config.ini").read_bytes()
@@ -105,7 +106,7 @@ def board(source, work, event):
                     root / "CTFd/plugins/tenkacloud")
     shutil.copyfile(__file__, root / "sample.py")
     env = dict(PATH=os.environ["PATH"], HOME=str(work),
-               TENKACLOUD_EVENT_ID=event,
+               TENKACLOUD_EVENT_ID=event, TENKACLOUD_REHEARSAL_ID=rehearsal,
                TENKACLOUD_PARTICIPANT_URL="http://127.0.0.1:5175/api")
     process = subprocess.Popen([sys.executable, "sample.py", "--serve"], cwd=root,
                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -118,7 +119,7 @@ def board(source, work, event):
 
 
 @contextmanager
-def exercise(executable, work):
+def exercise(executable, work, rehearse):
     sample = "sample-container"
     shutil.copytree(HERE / "samples/challenges" / sample, work / "catalog/challenges" / sample)
     catalog = work / "catalog.json"
@@ -135,7 +136,7 @@ def exercise(executable, work):
         response.raise_for_status()
         return response.json() if response.content else {}
 
-    def wait_for(field, value):
+    def wait_for(path, field, value):
         for _ in range(120):
             if call("GET", path).get(field) == value:
                 return
@@ -149,19 +150,33 @@ def exercise(executable, work):
             raise RuntimeError("Local host did not start on the default ports")
         login = call("POST", "/host/login", code=host.match.group(1))
         client.headers["Authorization"] = "Bearer " + login["idToken"]
-        event = call("POST", "/events", name="Practice", teams=[{"internalSlug": "one"}],
-                     problems=[{"problemId": sample}], scoringAuthority="external")
-        path = "/events/" + event["eventId"]
-        call("POST", path + "/deploy")
-        wait_for("status", "READY")
-        call("PATCH", path + "/schedule", startNow=True, durationMinutes=60)
-        try:
-            yield call("GET", path)["scoreboardFile"], event["teams"][0]["teamLoginKey"]
-        finally:
-            call("POST", path + "/end")
-            wait_for("status", "ENDED")
-            call("DELETE", path)
-            wait_for("teardownStatus", "complete")
+        @contextmanager
+        def prepared(name, future):
+            event = call("POST", "/events", name=name, teams=[{"internalSlug": "one"}],
+                         problems=[{"problemId": sample}], scoringAuthority="external")
+            path = "/events/" + event["eventId"]
+            call("POST", path + "/deploy")
+            wait_for(path, "status", "READY")
+            try:
+                if future:
+                    start = datetime.now(timezone.utc) + timedelta(hours=2)
+                    call("PATCH", path + "/schedule", startsAt=start.isoformat(),
+                         endsAt=(start + timedelta(hours=1)).isoformat())
+                else:
+                    call("PATCH", path + "/schedule", startNow=True, durationMinutes=60)
+                yield call("GET", path)["scoreboardFile"], event["teams"][0]["teamLoginKey"]
+            finally:
+                call("POST", path + "/end")
+                wait_for(path, "status", "ENDED")
+                call("DELETE", path)
+                wait_for(path, "teardownStatus", "complete")
+
+        with prepared("Practice", rehearse) as (data, key):
+            if rehearse:
+                with prepared("Organizer rehearsal", False) as (trial, trial_key):
+                    yield data, trial_key, trial["eventId"]
+            else:
+                yield data, key, ""
     finally:
         client.close()
         if host.isalive():
@@ -182,17 +197,21 @@ def sign_in(browser, name):
     return page
 
 
-def play(browser, data, key, interactive):
+def play(browser, data, key, interactive, rehearsal):
     organizer = sign_in(browser, "admin")
     assert organizer.goto(BOARD + "/admin/plugins/tenkacloud").ok
     organizer.locator("#event").set_input_files(
         dict(name="event.json", mimeType="application/json", buffer=json.dumps(data).encode()))
     organizer.locator("main button").click()
     organizer.locator("main .alert-success").wait_for()
-    organizer.close()
-    player = sign_in(browser, "user")
-    player.goto(BOARD + "/challenges")
-    player.locator(".challenge-button").click()
+    if rehearsal:
+        player = organizer
+        player.get_by_role("link", name="Try before the start").click()
+    else:
+        organizer.close()
+        player = sign_in(browser, "user")
+        player.goto(BOARD + "/challenges")
+        player.locator(".challenge-button").click()
     player.locator("#tenkacloud-key").fill(key)
     player.locator("[data-action]").click()
     player.get_by_role("button", name="Start environment").click()
@@ -211,9 +230,14 @@ def play(browser, data, key, interactive):
     })).json()).flag""")
     lab.close()
     player.locator("#challenge-input").fill(answer)
-    with player.expect_response("**/api/v1/challenges/attempt") as attempt:
+    endpoint = "**/api/v1/challenges/attempt" + ("?preview=true" if rehearsal else "")
+    with player.expect_response(endpoint) as attempt:
         player.locator("#challenge-submit").click()
     assert attempt.value.json()["data"]["status"] == "correct"
+    if rehearsal:
+        assert player.request.get(BOARD + "/api/v1/scoreboard").json()["data"] == []
+        print("Organizer preview correct. Standings unchanged.")
+        return
     player.goto(BOARD + "/scoreboard")
     player.get_by_text("100", exact=True).first.wait_for()
     print("Sample scored 100 points.")
@@ -226,6 +250,8 @@ def main():
     source.add_argument("ctfd_source", type=Path, nargs="?")
     source.add_argument("--image", choices=IMAGES)
     parser.add_argument("--interactive", action="store_true")
+    parser.add_argument("--rehearse", action="store_true",
+                        help="Try the sample in a separate event before the scheduled start")
     opts = parser.parse_args()
     for port in (5174, 5175, 8097):
         with socket.socket() as test:
@@ -235,11 +261,11 @@ def main():
         work = Path(directory)
         browser = driver.chromium.launch(executable_path=shutil.which("chromium"),
                                          headless=not opts.interactive)
-        with exercise(opts.executable.resolve(), work) as (data, key):
-            server = (image_board(opts.image, data["eventId"]) if opts.image else
-                      board(opts.ctfd_source.resolve(), work, data["eventId"]))
+        with exercise(opts.executable.resolve(), work, opts.rehearse) as (data, key, rehearsal):
+            server = (image_board(opts.image, data["eventId"], rehearsal) if opts.image else
+                      board(opts.ctfd_source.resolve(), work, data["eventId"], rehearsal))
             with server:
-                play(browser, data, key, opts.interactive)
+                play(browser, data, key, opts.interactive, rehearsal)
     print("Teardown complete.")
 
 

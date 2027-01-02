@@ -445,6 +445,10 @@ impl HostingDomain {
                 self.store
                     .transaction(|| answered(self.lock_scoring(event, locked)?))
             }
+            ("POST", ["problems"]) => {
+                self.add_external_problems(event, body()?, &request.token)
+                    .await
+            }
             ("POST", ["problems", problem_id, "coordination", "reset"]) => {
                 answered(self.restart_match(event, problem_id)?)
             }

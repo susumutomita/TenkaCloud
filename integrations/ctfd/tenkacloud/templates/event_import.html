@@ -4,7 +4,7 @@
 <main class="container">
   {% if count is not none %}
   <p class="alert alert-success">{{ count }} {{ "問を追加し、競技時刻を更新しました。" if ja else "challenges added. Event times updated." }}</p>
-  <a href="/admin/challenges" class="btn btn-primary">{{ "問題を確認する" if ja else "Review challenges" }}</a>
+  <a href="/admin/challenges" class="btn {{ 'btn-link' if sample else 'btn-primary' }}">{{ "問題を確認する" if ja else "Review challenges" }}</a>
   {% else %}
   <p><a href="http://127.0.0.1:5174/events/new/ctfd">{{ "この PC で大会を作る" if ja else "Create an event on this computer" }}</a></p>
   <p>{{ "大会の開始と終了を設定し、概要からファイルを保存してください。ヒントと解説は主催者だけで保管してください。" if ja else "Set start and end times and download the file from the event overview. Keep its hints and solutions private." }}</p>
@@ -18,16 +18,20 @@
     <label for="event">{{ "大会ファイル" if ja else "Event file" }}</label>
     <input class="form-control mb-3" type="file" name="event" id="event" accept=".json" required>
     <p>{{ "CTFd 全体の競技時刻を更新します。既存の問題と配点は変更しません。" if ja else "This updates competition times for all of CTFd. Existing challenges and points stay unchanged." }}</p>
-    <button class="btn btn-primary" type="submit">{{ "問題と時刻を読み込む" if ja else "Import challenges and times" }}</button>
+    <button class="btn {{ 'btn-outline-secondary' if sample else 'btn-primary' }}" type="submit">{{ "問題と時刻を読み込む" if ja else "Import challenges and times" }}</button>
   </form>
+  {% endif %}
+  {% if sample %}
+  <p>{{ "試遊専用の大会のキーを使います。試遊の結果は順位に入りません。" if ja else "Use the separate rehearsal key. Preview submissions do not count toward standings." }}</p>
+  <a href="/admin/challenges/preview/{{ sample.challenge_id }}" class="btn btn-primary">{{ "開始前に試す" if ja else "Try before the start" }}</a>
   {% endif %}
   {% if roster %}
   <h2 class="mt-4">{{ "キーの入力状況" if ja else "Team key status" }}</h2>
   <table class="table">
     <thead><tr><th scope="col">{{ "名前" if ja else "Name" }}</th><th scope="col">{{ "状態" if ja else "Status" }}</th></tr></thead>
     <tbody>
-    {% for name, linked in roster %}
-      <tr><th scope="row">{{ name }}</th><td>{{ ("入力済み" if ja else "Linked") if linked else ("未入力" if ja else "Waiting") }}</td></tr>
+    {% for name, linked, conflict in roster %}
+      <tr><th scope="row">{{ name }}</th><td>{{ ("入力済み" if ja else "Linked") if linked else ("未入力" if ja else "Waiting") }}{% if conflict %} · {{ "キーの重複を確認してください" if ja else "Check duplicate assignment" }}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

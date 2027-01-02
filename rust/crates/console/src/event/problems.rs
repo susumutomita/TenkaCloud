@@ -93,6 +93,65 @@ fn ProblemSet() -> impl IntoView {
     }
 }
 
+/// Only organizers who can export this event can append a catalog exercise.
+#[component]
+fn AddExternal() -> impl IntoView {
+    let watched = use_watched();
+    let t = use_t();
+    let offers = use_offers();
+    let done = RwSignal::new(false);
+    let choices = move || {
+        let items = offers.catalog.with(|catalog| {
+            let known = catalog.as_ref()?;
+            watched.event.with(|event| {
+                if event.scoreboard_file.is_none()
+                    || event.status != crate::model::Status::Ready
+                    || event.scoring_locked
+                    || event.progression_gate.is_some()
+                    || event.divisions.is_some()
+                {
+                    return None;
+                }
+                Some(
+                    known
+                        .items
+                        .iter()
+                        .filter(|item| {
+                            item.supports_external
+                                && !event.problems.iter().any(|p| p.problem_id == item.id)
+                        })
+                        .map(|item| (item.id.clone(), item.name(t)))
+                        .collect::<Vec<_>>(),
+                )
+            })
+        })?;
+        if items.is_empty() {
+            return None;
+        }
+        let buttons = items
+            .into_iter()
+            .map(move |(id, name)| {
+                let add = move |()| {
+                    let call = watched
+                        .call(Call::post, "problems")
+                        .json(json!({"problems":[{"problemId":id}]}));
+                    watched.make("add_external", call, super::plainly, move || done.set(true));
+                };
+                view! { <Button off=watched.off() press=add>{name}</Button> }
+            })
+            .collect_view();
+        Some(
+            view! { <Panel title=t.at("local_host.external_add") about=t.at("local_host.external_add_about")>
+                <div class="row">{buttons}</div>
+            </Panel> },
+        )
+    };
+    view! {
+        {choices}
+        {move || done.get().then(|| view! {<Notice tone=Tone::Good>{t.at("local_host.external_added")}</Notice>})}
+    }
+}
+
 /// Begins a battle of all teams anew.
 #[component]
 fn Rematch() -> impl IntoView {
@@ -371,6 +430,7 @@ fn InternetAccess() -> impl IntoView {
 pub fn EventProblems() -> impl IntoView {
     view! {
         <ProblemSet />
+        <AddExternal />
         <Rematch />
         <InternetAccess />
     }

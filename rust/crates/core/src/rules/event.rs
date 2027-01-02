@@ -37,6 +37,21 @@ pub(crate) fn capacity(demand: bool, entries: usize) -> Result<()> {
     Ok(())
 }
 
+/// Local external events may adjust removal, but never schedule a deployment.
+pub(crate) fn external_schedule<'a>(
+    status: EventStatus,
+    keys: impl Iterator<Item = &'a str> + Clone,
+) -> Result<()> {
+    if status == EventStatus::Ended && keys.clone().eq(["teardownAt"]) {
+        return Ok(());
+    }
+    schedule_allowed(status, false, keys.filter(|key| *key != "teardownAt"))
+}
+
+pub(crate) fn cleanup_deadline(end: Option<i64>) -> Option<i64> {
+    end.map(|at| at + 24 * 60 * 60 * 1000)
+}
+
 pub(crate) fn schedule_allowed<'a>(
     status: EventStatus,
     shared: bool,

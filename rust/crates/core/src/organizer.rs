@@ -831,6 +831,39 @@ impl HostingDomain {
         Ok(())
     }
 
+    /// Validate the additions against the pinned event, not a refreshed copy of its catalog.
+    pub(crate) fn external_additions(
+        &self,
+        event: &HostedEvent,
+        body: &Map<String, Value>,
+        teams: usize,
+    ) -> Result<Vec<Problem>> {
+        if self.shared()
+            || event.scoring_authority.as_deref() != Some("external")
+            || !event.on_demand()
+            || event.status != EventStatus::Ready
+            || event.progression_gate.is_some()
+            || event.divisions.is_some()
+            || event.scoring_locked
+        {
+            bail!(
+                409,
+                "Only an open, prepared external scoreboard event can add exercises."
+            );
+        }
+        if body.len() != 1 {
+            bail!(400, "Supply only the additional problems.");
+        }
+        let additions = self.selected_problems(body)?;
+        self.validate_scoring_authority(Some(&json!("external")), &additions, false)?;
+        let mut all = event.problems.clone();
+        all.extend_from_slice(&additions);
+        rules::roster(&all, teams)?;
+        rules::capacity(true, teams * all.len())?;
+        self.assert_instances(&additions, teams)?;
+        Ok(additions)
+    }
+
     fn selected_problems(&self, body: &Map<String, Value>) -> Result<Vec<Problem>> {
         let catalog = self.offered_problems();
         let requested = body.get("problems").and_then(Value::as_array);
@@ -1070,6 +1103,7 @@ impl HostingDomain {
             ends_at: None,
             deploy_at: local_play.then(|| iso(now)),
             teardown_at: None,
+            cleanup_follows_end: authority.is_some_and(|a| a == "external") && !self.shared(),
             schedule_error: None,
             awaits_teams: false,
             held_start: None,
@@ -1241,6 +1275,37 @@ impl HostingDomain {
         Ok(view)
     }
 
+    // Estimate one simultaneous start per team, using the largest problem.
+    // This is advisory only. Actual starts still reserve resources under the slot lock.
+    fn external_shortfall(&self, event: &HostedEvent, teams: usize) -> Result<usize> {
+        let mut largest = 0;
+        for problem in &event.problems {
+            let Some(cost) = self.engine.container_cost(&problem.definition)? else {
+                return Ok(teams);
+            };
+            largest = largest.max(cost.memory_mib);
+        }
+        let limits = self.settings.container_limits;
+        let mut available = limits.global.min(self.slots().max(0) as usize);
+        let mut memory = limits.memory_mib;
+        for job in self.store.all_jobs()? {
+            if job.event_id != event.event_id && crate::ports::active_container(&job)? {
+                let Some(cost) = self.engine.container_cost(&job.definition)? else {
+                    return Ok(teams);
+                };
+                if job.runtime_ports.is_none() {
+                    return Ok(teams);
+                }
+                available = available.saturating_sub(1);
+                memory = memory.saturating_sub(cost.memory_mib);
+            }
+        }
+        if let Some(count) = memory.checked_div(largest) {
+            available = available.min(usize::try_from(count).unwrap_or(usize::MAX));
+        }
+        Ok(teams.saturating_sub(available))
+    }
+
     pub(crate) fn event_detail(
         &self,
         event: &HostedEvent,
@@ -1251,6 +1316,14 @@ impl HostingDomain {
         let jobs = self.store.event_jobs(&event.event_id)?;
         let mut detail = self.event_summary(event)?;
         if can_export && event.scoring_authority.as_deref() == Some("external") {
+            if matches!(event.status, EventStatus::Draft | EventStatus::Ready)
+                && !crate::model::has_started(event, self.now())
+            {
+                detail.insert(
+                    "externalCapacityShortfall".into(),
+                    self.external_shortfall(event, teams.len())?.into(),
+                );
+            }
             let sources = event
                 .problems
                 .iter()
@@ -1473,7 +1546,13 @@ impl HostingDomain {
         body: &Map<String, Value>,
     ) -> Result<Value> {
         let shared = self.shared();
-        rules::schedule_allowed(event.status, shared, body.keys().map(String::as_str))?;
+        let external = !shared && event.scoring_authority.as_deref() == Some("external");
+        let keys = body.keys().map(String::as_str);
+        if external {
+            rules::external_schedule(event.status, keys)?;
+        } else {
+            rules::schedule_allowed(event.status, shared, keys)?;
+        }
         // One clock reading: a 10-minute start must end exactly 10 minutes after it began.
         let now = self.now();
         let length_end = match_length_end(body, now)?;
@@ -1515,7 +1594,17 @@ impl HostingDomain {
         if let Some(zone) = body.get("timeZone") {
             event.time_zone = Some(schedule::time_zone(zone)?);
         }
-        if shared {
+        if external {
+            if body.contains_key("teardownAt") {
+                if event.teardown_at.is_some() && event.ends_at.is_none() {
+                    bail!(400, "Set the end before scheduling removal.");
+                }
+                event.cleanup_follows_end = false;
+            } else if event.cleanup_follows_end {
+                event.teardown_at = rules::cleanup_deadline(event.ends()).map(iso);
+            }
+        }
+        if shared || external {
             schedule::assert_order(event, body, now)?;
         }
         if let Some(minutes) = rules::freeze(
@@ -1532,6 +1621,9 @@ impl HostingDomain {
         let jobs = self.store.event_jobs(&event.event_id)?.len();
         view.insert("updatedDeployments".into(), jobs.into());
         schedule::answered(event, body, &mut view);
+        if external {
+            view.insert("teardownAt".into(), json!(event.teardown_at));
+        }
         Ok(Value::Object(view))
     }
 
@@ -1540,7 +1632,11 @@ impl HostingDomain {
         // Fix one server cutoff before settling. Retries, including after a scheduled end, keep
         // it, so pending scoring can settle without extending or reopening the match.
         if running {
-            event.ends_at = Some(iso(self.now()));
+            let now = self.now();
+            if event.cleanup_follows_end && event.ends().is_none_or(|end| now < end) {
+                event.teardown_at = rules::cleanup_deadline(Some(now)).map(iso);
+            }
+            event.ends_at = Some(iso(now));
         }
         self.tick_match(event, true)?;
         if running {

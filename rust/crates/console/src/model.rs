@@ -302,6 +302,7 @@ pub struct Event {
     pub scoring_locked_at: Option<String>,
     pub scoring_authority: Option<String>,
     pub scoreboard_file: Option<Value>,
+    pub external_capacity_shortfall: Option<usize>,
     pub scoreboard_freeze_minutes: Option<i64>,
     pub divisions: Option<Divisions>,
     pub progression_gate: Option<Gate>,
