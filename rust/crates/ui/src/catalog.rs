@@ -171,13 +171,6 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
             })
             .collect::<Vec<_>>()
     });
-    let theme_hint = Signal::derive(move || {
-        t.text(if search.every_theme.get() {
-            "card.tag_placeholder_and"
-        } else {
-            "card.tag_placeholder_or"
-        })
-    });
     let mode = move || {
         let key = if search.every_theme.get() {
             "card.tag_match_and_button"
@@ -215,12 +208,12 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
             </div>
             <div class="fields">
                 <Field label=t.at("card.theme_label")>
-                    <Several options=tag_options chosen=search.themes empty=theme_hint />
+                    <Several options=tag_options chosen=search.themes empty=t.at("card.all_filter") />
                     {mode}
                 </Field>
                 <Field label=t.at("card.difficulty_label")>
                     <Several options=levels chosen=search.difficulties
-                        empty=t.at("card.difficulty_placeholder") />
+                        empty=t.at("card.all_filter") />
                 </Field>
             </div>
             {clear}

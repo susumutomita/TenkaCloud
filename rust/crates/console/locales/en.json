@@ -212,6 +212,8 @@
     "coordination_limit": "Select at most one coordination Battle per event. This limit does not apply to Challenges or other Battle formats.",
     "coordination_change": "Uncheck the selected Battle or remove its selected token below to choose a different Battle.",
     "coordination_limit_error": "Select only one coordination Battle. Remove the selected coordination Battle before choosing another.",
+    "every_tag": "All tags",
+    "every_difficulty": "All difficulties",
     "tag_placeholder": "Tags (match any)",
     "difficulty_placeholder": "Difficulty",
     "scoring_kind_placeholder": "Scoring method",

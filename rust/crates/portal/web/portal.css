@@ -394,7 +394,8 @@
     table-layout: auto;
     & :is(th, td) > div:not(#\9) {
       padding-inline: 4px !important;
-      white-space: normal;
+      white-space: normal !important;
+      overflow-wrap: anywhere;
     }
     & th > div > div:not(#\9) {
       padding-inline: 4px !important;

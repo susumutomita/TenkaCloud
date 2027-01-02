@@ -114,8 +114,6 @@
     "search_placeholder": "問題名・説明・タグで検索",
     "clear_filter": "条件を全部外す",
     "badge_duration": "想定時間: {duration}",
-    "difficulty_placeholder": "すべての難易度",
-    "tag_placeholder_or": "すべてのタグ",
     "badge_difficulty": "難易度: {label}",
     "play": "この問題で遊ぶ",
     "all_filter": "すべて",
@@ -126,7 +124,6 @@
     "search": "問題を検索",
     "theme_label": "タグ",
     "tag_match_and_button": "選んだタグのどれかを含む問題にする",
-    "tag_facet_count": "{count} 件",
-    "tag_placeholder_and": "すべてのタグ"
+    "tag_facet_count": "{count} 件"
   }
 }

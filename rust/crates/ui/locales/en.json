@@ -114,8 +114,6 @@
     "search_placeholder": "Search by title, description, or tag",
     "clear_filter": "Clear filters",
     "badge_duration": "Estimated: {duration}",
-    "difficulty_placeholder": "All difficulties",
-    "tag_placeholder_or": "All tags",
     "badge_difficulty": "Difficulty: {label}",
     "play": "Play",
     "all_filter": "All",
@@ -126,7 +124,6 @@
     "search": "Search challenges",
     "theme_label": "Tags",
     "tag_match_and_button": "Those with any of these tags",
-    "tag_facet_count": "{count} items",
-    "tag_placeholder_and": "All tags"
+    "tag_facet_count": "{count} items"
   }
 }

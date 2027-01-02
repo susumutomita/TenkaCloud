@@ -212,6 +212,8 @@
     "coordination_limit": "対戦型の Battle は、1 イベントに 1 つまで選べます。Challenge やほかの形式の Battle には、この制限はありません。",
     "coordination_change": "変更するには選択中のチェックを外すか、下の選択済み問題から解除してください。",
     "coordination_limit_error": "対戦型の Battle は 1 つだけ選べます。別の問題を選ぶには、選択中の Battle を外してください。",
+    "every_tag": "すべてのタグ",
+    "every_difficulty": "すべての難易度",
     "tag_placeholder": "タグ (いずれか含む)",
     "difficulty_placeholder": "難易度",
     "scoring_kind_placeholder": "採点方法",

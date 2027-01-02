@@ -186,7 +186,7 @@
     text-wrap: balance;
     word-break: auto-phrase;
   }
-  .content :is(p, li) {
+  .content :is(p, li, [role="status"], [role="alert"]) {
     text-wrap: pretty;
   }
 
@@ -743,6 +743,10 @@
         /* Their light color is for the dark bar. */
         & :is(button, a) {
           color: var(--text) !important;
+        }
+        /* The words of all of them begin at the same place. */
+        & .bare > span:last-child {
+          padding-inline-start: 8px !important;
         }
         & > div {
           min-height: 40px;

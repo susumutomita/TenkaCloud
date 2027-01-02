@@ -137,13 +137,6 @@ pub fn MoreFilters(search: Search) -> impl IntoView {
 #[component]
 fn Filters(search: Search) -> impl IntoView {
     let t = use_t();
-    let empty = move || {
-        t.text(if search.every_theme.get() {
-            "card.tag_placeholder_and"
-        } else {
-            "card.tag_placeholder_or"
-        })
-    };
     let either = move || {
         let key = if search.every_theme.get() {
             "card.tag_match_and_button"
@@ -170,7 +163,7 @@ fn Filters(search: Search) -> impl IntoView {
             </Field>
             <Field label=t.at("card.theme_label")>
                 <div class="stack xs">
-                    <Themes search=search empty=Signal::derive(empty) />
+                    <Themes search=search empty=t.at("problem_search.every_tag") />
                     {either}
                 </div>
             </Field>
@@ -188,7 +181,7 @@ fn Filters(search: Search) -> impl IntoView {
                     }}
                 </Field>
                 <Field label=t.at("card.difficulty_label")>
-                    <Difficulties search=search empty=t.at("card.difficulty_placeholder") />
+                    <Difficulties search=search empty=t.at("problem_search.every_difficulty") />
                 </Field>
             </div>
         </div>
