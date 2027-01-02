@@ -61,7 +61,7 @@ def play(context, url, lang, errors):
     cloud.get_by_text(re.compile("/hello$")).first.click()
     flag = re.search(r"TC\{[^}]*\}", cloud.locator("textarea#value").input_value()).group(0)
     page.get_by_role("tab").first.click()
-    participant.get_by_role("button", name=re.compile("Hello World.*に戻る|Back to Hello World")).click()
+    participant.get_by_role("button", name=re.compile("問題のページに戻る|Back to the problem")).click()
     field = participant.get_by_placeholder("値を入力" if lang == "ja" else "Enter value").first
     field.fill(flag)
     field.press("Enter")

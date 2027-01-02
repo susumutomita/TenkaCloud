@@ -282,7 +282,7 @@
     "closed_before": "The competition has not started yet. AWS opens when it does.",
     "closed_after": "The competition has ended, so AWS cannot be opened any more.",
     "closed_locked": "The organizer has paused the competition. AWS opens again when it goes on.",
-    "return": "Back to {name}",
+    "return": "Back to the problem",
     "console_header": "AWS Console",
     "console_body": "Work in your browser. It opens in a new tab, and you are already signed in.",
     "console_absent": "This problem has no AWS Console. Use the keys for commands.",

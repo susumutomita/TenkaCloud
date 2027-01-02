@@ -106,7 +106,7 @@ challenge leads to the entry of that challenge. A button that opened the console
 would hide that there are keys for commands as well.
 
 ```text
-← Back to the challenge                           Time left 00:41:10
+← Back to the problem                             Time left 00:41:10
 SSO Credentials
 There are two ways into AWS ...
 

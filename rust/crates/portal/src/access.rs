@@ -213,14 +213,12 @@ pub fn Return() -> impl IntoView {
                 (None, [only]) => only,
                 (None, _) => return None,
             };
-            let entry = portal.entry(&problem.problem_id);
-            let name = name(problem, entry.as_ref(), t.locale());
-            Some((problem.job_id.clone(), name))
+            Some(problem.job_id.clone())
         })
     });
     move || {
-        problem.get().map(|(job, name)| {
-            let text = t.fill("sso_credentials.return", [("name", name)]);
+        problem.get().map(|job| {
+            let text = t.text("sso_credentials.return");
             let press = move |()| {
                 router.go(&crate::problems::address(&job));
                 // Whoever comes back from there has something to answer with.
