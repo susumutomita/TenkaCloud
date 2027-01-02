@@ -33,7 +33,8 @@
     "member_id": "Your member ID: {id}",
     "score_and_rank": "Score: {score} / Rank: {rank}",
     "events": "Events",
-    "connections": "Cloud connections"
+    "connections": "Cloud connections",
+    "catalog": "Problems"
   },
   "home": {
     "welcome": "Welcome, {teamName}",

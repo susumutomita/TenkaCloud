@@ -155,7 +155,7 @@ fn own_places(back: &str) -> Vec<Section> {
     ];
     let hosting = vec![
         place("/events", "nav.events"),
-        place("/problems", "nav.problems"),
+        place("/problems", "nav.catalog"),
         place("/competitor-accounts", "nav.connections"),
     ];
     vec![("", first), ("", hosting)]

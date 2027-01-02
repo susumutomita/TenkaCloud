@@ -143,6 +143,10 @@
         max-height: calc(100vh - var(--top) - 76px);
         overflow-y: auto;
       }
+      /* The paper falls in front of the line with the clock too. */
+      & > .do:has(.celebration) {
+        z-index: 5;
+      }
     }
   }
   .hints {
@@ -163,10 +167,6 @@
     }
     .way-back > button {
       min-height: 40px;
-    }
-    :is(.step > div, .step form div, .won .row) > button:not(#\9) {
-      width: 100%;
-      text-align: center;
     }
   }
 
@@ -290,6 +290,14 @@
     .celebration {
       display: none;
     }
+  }
+}
+
+/* The buttons of Cloudscape are in no layer, so a layer cannot change how they stand. */
+@media (max-width: 688px) {
+  :is(.step > div, .step form div, .won .row) > button:not(#\9) {
+    width: 100%;
+    text-align: center;
   }
 }
 

@@ -33,7 +33,8 @@
     "member_id": "あなたのメンバー ID: {id}",
     "score_and_rank": "スコア: {score} / 順位: {rank}",
     "events": "イベント",
-    "connections": "クラウド連携"
+    "connections": "クラウド連携",
+    "catalog": "問題"
   },
   "home": {
     "welcome": "ようこそ、{teamName} さん",
