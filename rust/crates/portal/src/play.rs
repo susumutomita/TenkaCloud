@@ -283,7 +283,7 @@ pub fn End() -> impl IntoView {
             }}
         </section>
         <Confirm
-            title=t.at("play.stop_title")
+            title=t.at("play.stop_ask")
             open=asks
             action=t.at("play.end")
             busy=busy

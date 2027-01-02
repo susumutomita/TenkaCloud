@@ -611,6 +611,7 @@
     "lab_account": "Your team's AWS. It opens in a new tab.",
     "stop_title": "Stop this challenge",
     "stop_about": "Your lab is cleaned up. Your points stay.",
-    "another": "Choose another challenge"
+    "another": "Choose another challenge",
+    "stop_ask": "Stop this challenge?"
   }
 }
