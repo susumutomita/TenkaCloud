@@ -102,11 +102,20 @@ Set the new end in TenkaCloud. Compare it with the **CTFd schedule** in the plug
 
 When the host is unreachable or nobody is connected, CTFd keeps its last deadline. There is no background connection. Download the updated file from the event overview and import it again in the same admin panel. A file saved after the change also works while the host is offline. If you do not have it yet, reconnect first. Confirm both the host connection and the new deadline in CTFd before asking participants to resume. The host must be running to start environments or check answers.
 
+## If CTFd is unavailable
+
+After a restart with the database intact, sign in again. Check the imported challenges, standings and both times in **CTFd schedule**. The participant may need to enter their own team key again.
+
+If the database is lost, pause play and keep the original event and its environments. Restore CTFd from the organizer's backup before reopening the competition. Check the teams, links to the event, scores and times. If no backup is available, tell participants what was lost before deciding how to proceed.
+
+The event file contains challenge definitions and times. Importing it into an empty CTFd will not recover registrations, team assignments, submissions or points. The local host still owns the environments. Check its teardown schedule while resolving the outage.
+
 ## Before and during play
 
 - The overview estimates the shortfall if each team starts the largest exercise simultaneously. It does not reserve capacity. If the estimate shows a shortfall, tell teams when to start in smaller groups. The event has one shared schedule.
 - With the default limits, an idle host has 12 environment slots and a 4,096 MiB budget. The sample uses 512 MiB of that budget per team, so at most eight copies fit. Check the actual machine separately before relying on this upper bound.
-- The 40-team test sends requests to a simulated host. It does not measure how many Docker environments can run at once. Check the host with the exercises you intend to use before promising a start time.
+- The automated 40-team test uses simulated host responses. In a separate local trial with one slot, one of 40 registered teams started the sample and the other 39 saw the capacity message. This does not establish capacity for 40 running environments.
+- At capacity, keep the challenge open to retry every ten seconds for up to one minute. **Stop waiting** cancels those retries. There is no reserved place in a queue. If the slot is still full, try again at the time announced by the organizer.
 - To add exercises, use the Problems tab in TenkaCloud, save a fresh file from the overview and import it into the same CTFd.
 - After a rejected key, the account or team waits ten seconds to retry. Duplicate assignments appear in the admin roster for 15 minutes. Multiple workers require a shared CTFd cache.
 - The admin roster shows the latest observed environment failure for up to 15 minutes. It clears when that problem is observed running again. No diagnostic text from the host is displayed.
