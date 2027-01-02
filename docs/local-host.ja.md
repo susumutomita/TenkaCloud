@@ -48,7 +48,7 @@ TenkaCloudSimulator は別のプロセスで動き、TenkaCloud が起動して�
 参加者が使えるものは、問題によって違います。
 
 - **AWS CLI の認証情報:** 問題の閲覧用ロールの権限を持つ。コピーした設定は、`--endpoint-url` を付ける `aws` 関数を定義する。AWS CLI v1 1.46.3、boto3 1.43.62、AWS SDK for JavaScript 3.1161.0 で確かめた。古い SDK は `AWS_ENDPOINT_URL` を無視することがある。コマンドはこの PC で実行する。
-- **Open Simulator Console:** TenkaCloudSimulator のコンソールを、閲覧用ロールの権限で開く。最初に出るのは、自分のチームの SSM パラメーター。[サーバーを使う問題](#サーバーを使う問題)では、**Session Manager** から自分のインスタンスのシェルを開ける。AWS のコンソールではない。
+- **AWS の画面を開く:** 上の鍵と同じ **SSO 資格情報** のページにある。TenkaCloudSimulator のコンソールを、閲覧用ロールの権限で開く。最初に出るのは、自分のチームの SSM パラメーター。[サーバーを使う問題](#サーバーを使う問題)では、**Session Manager** から自分のインスタンスのシェルを開ける。Amazon のコンソールではない。
 - **Web ページ:** 自分のチームの API Gateway のページを見る。
 - **ターミナル:** [サーバーを使う問題](#サーバーを使う問題)では、自分のチームのインスタンスのシェルを、参加者の画面で開く。権限は閲覧用ロールと同じ。TenkaCloudSimulator では、1 つのインスタンスで同時に開けるシェルは 1 つ。
 
