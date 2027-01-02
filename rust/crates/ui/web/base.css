@@ -970,7 +970,8 @@
   justify-content: space-between;
   width: 100%;
 }
-.play-tabs a {
+/* The rules of Cloudscape for a link of the menu weigh as much as an id. */
+.play-tabs a:not(#\9) {
   box-sizing: border-box;
   display: flex;
   flex: 1 1 auto;
@@ -987,7 +988,7 @@
   border: 0;
   border-radius: 0;
 }
-.play-tabs a[aria-current="page"] {
+.play-tabs a[aria-current="page"]:not(#\9) {
   box-shadow: inset 0 -3px 0 currentColor;
 }
 /* Local Play: keep the recommended challenge prominent, with secondary cards below. */

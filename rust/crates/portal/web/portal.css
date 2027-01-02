@@ -162,10 +162,9 @@
     .way-back > button {
       min-height: 40px;
     }
-    .step > div > button,
-    .step form button,
-    .won .row > button {
+    :is(.step > div, .step form div, .won .row) > button:not(#\9) {
       width: 100%;
+      text-align: center;
     }
   }
 
