@@ -218,6 +218,8 @@
     "search_placeholder": "Search by name / ID / description / tags"
   },
   "event_create": {
+    "show_key": "Show key",
+    "hide_key": "Hide key",
     "access_details": "Keys and individual links",
     "copy_failed": "Copy failed. Open the individual links.",
     "copy_link": "Copy invitation link",
@@ -284,7 +286,7 @@
     "advanced_scoring": "Advanced: external scoring (CTFd)",
     "team_ids_automatic": "{count} team IDs are generated automatically. You can customize them below.",
     "team_settings": "Team IDs and execution settings",
-    "problem_details": "Explore {name}",
+    "problem_details": "Details for {name}",
     "selection_summary": "Problems: {problems} · Teams: {teams}",
     "team_id_invalid": "Open Team IDs and execution settings to correct the internal ID: 1–40 lowercase letters, digits or hyphens; begin and end with a letter or digit.",
     "deploy_failed_header": "The deployment could not be started",
@@ -677,6 +679,8 @@
     "message_by_hand_about": "Send this message and the template file to whoever owns the account.",
     "by_hand_stack": "Stack name",
     "by_hand_name": "Field in AWS",
+    "show_value": "Show value",
+    "hide_value": "Hide value",
     "by_hand_value": "What to enter",
     "by_hand_copy": "Copy",
     "by_hand_template": "Save the template.",

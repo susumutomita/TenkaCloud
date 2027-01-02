@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Cell, Copy, Notice, Row, Table};
+use tenkacloud_ui::parts::{Button, Cell, Copy, Notice, Row, Table};
 
 use crate::model::Team;
 use crate::state::use_console;
@@ -28,15 +28,34 @@ pub fn invitation_text(console: crate::state::Console, teams: &[Team]) -> Option
     (!rows.is_empty()).then(|| rows.join("\n"))
 }
 
+/// Leave distribution instructions and copy actions visible without exposing values.
+#[component]
+fn Key(value: String, slug: String, visible: RwSignal<Option<String>>) -> impl IntoView {
+    let t = use_t();
+    let selected = slug.clone();
+    let shown = Memo::new(move |_| visible.with(|current| current.as_ref() == Some(&selected)));
+    let toggle = move |()| visible.set((!shown.get_untracked()).then(|| slug.clone()));
+    view! {
+        <div class="row private-key">
+            <code>{move ||if shown.get(){value.clone()}else{"••••••••".to_owned()}}</code>
+            <Button press=toggle>{move || t.text(if shown.get(){"event_create.hide_key"}else{"event_create.show_key"})}</Button>
+        </div>
+    }
+}
+
 /// The keys of people, each also as an address to open.
 #[component]
-pub fn LoginKeys(teams: Vec<Team>) -> impl IntoView {
+pub fn LoginKeys(
+    teams: Vec<Team>,
+    #[prop(default=RwSignal::new(None))] visible: RwSignal<Option<String>>,
+) -> impl IntoView {
     let t = use_t();
     let console = use_console();
     let all = lines(&teams, |team| team.team_login_key.as_ref());
     let row = move |team: Team| {
         let key = team.team_login_key.unwrap_or_default();
         let slug = team.internal_slug;
+        let display = slug.clone();
         let invite = console.config().invite(&key);
         let label = t.fill(
             "event_create.login_keys_copy_invite",
@@ -45,10 +64,10 @@ pub fn LoginKeys(teams: Vec<Team>) -> impl IntoView {
         view! {
             <Row>
                 <Cell>
-                    <code>{slug}</code>
+                    <code>{display}</code>
                 </Cell>
                 <Cell>
-                    <code>{key}</code>
+                    <Key value=key slug=slug visible=visible />
                 </Cell>
                 <Cell>
                     <Copy text=Signal::stored(invite) label=Signal::stored(label) />
@@ -73,7 +92,10 @@ pub fn LoginKeys(teams: Vec<Team>) -> impl IntoView {
 
 /// The keys of the agents of an event with divisions.
 #[component]
-pub fn AgentKeys(teams: Vec<Team>) -> impl IntoView {
+pub fn AgentKeys(
+    teams: Vec<Team>,
+    #[prop(default=RwSignal::new(None))] visible: RwSignal<Option<String>>,
+) -> impl IntoView {
     let t = use_t();
     let teams: Vec<_> = teams
         .into_iter()
@@ -81,17 +103,18 @@ pub fn AgentKeys(teams: Vec<Team>) -> impl IntoView {
         .collect();
     let all = lines(&teams, |team| team.agent_key.as_ref());
     let row = move |team: Team| {
+        let display = team.internal_slug.clone();
         let division = team
             .division
             .map(|division| t.text(&format!("divisions.name_{division}")));
         view! {
             <Row>
                 <Cell>
-                    <code>{team.internal_slug}</code>
+                    <code>{display}</code>
                 </Cell>
                 <Cell>{division}</Cell>
                 <Cell>
-                    <code>{team.agent_key}</code>
+                    <Key value=team.agent_key.unwrap_or_default() slug=team.internal_slug visible=visible />
                 </Cell>
             </Row>
         }
@@ -133,8 +156,17 @@ mod tests {
             );
             assert_eq!(lines(&teams, |team| team.agent_key.as_ref()), "red\tg1");
             let page = view! { <LoginKeys teams=teams.clone() /> }.to_html();
-            assert!(page.contains("k/1") && page.contains("k2"));
+            assert!(!page.contains("k/1") && !page.contains("k2"));
+            let visible = RwSignal::new(Some("red".to_owned()));
+            let page = view! { <LoginKeys teams=teams.clone() visible=visible /> }.to_html();
+            assert!(page.contains("k/1") && !page.contains("k2"));
+            visible.set(Some("blue".to_owned()));
+            let page = view! { <LoginKeys teams=teams.clone() visible=visible /> }.to_html();
+            assert!(page.contains("k2") && !page.contains("k/1"));
             let page = view! { <AgentKeys teams=teams.clone() /> }.to_html();
+            assert!(!page.contains("g1"));
+            visible.set(Some("red".to_owned()));
+            let page = view! { <AgentKeys teams=teams.clone() visible=visible /> }.to_html();
             assert!(page.contains("g1") && !page.contains("blue"));
             assert_eq!(
                 view! { <AgentKeys teams=vec![] /> }

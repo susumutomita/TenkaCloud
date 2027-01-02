@@ -1,5 +1,11 @@
 /* What only the screens of participants have. */
 @layer page {
+  .play-hero .earned {
+    font-size: 2rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
   .countdown {
     position: sticky;
     top: 66px;

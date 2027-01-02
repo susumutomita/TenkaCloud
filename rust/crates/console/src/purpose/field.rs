@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Area, Button, External, Field, More, Notice, Tone};
+use tenkacloud_ui::parts::{Area, Button, External, Field, More, Notice, Panel, Tone};
 
 use super::meaning::{ABOUT, Document, Meaning, Stage, Trouble};
 use super::{about, described, rank};
@@ -63,7 +63,7 @@ fn Closer(meaning: Meaning) -> impl IntoView {
         });
     };
     view! {
-        <More title=t.at("purpose.closer")>
+        <Panel minor=true title=t.at("purpose.closer")>
             <p>{t.at("purpose.closer_about")}</p>
             <p>
                 <External to=ABOUT>{t.at("purpose.model")}</External>
@@ -85,7 +85,7 @@ fn Closer(meaning: Meaning) -> impl IntoView {
             </div>
             <p role="status">{said}</p>
             {trouble}
-        </More>
+        </Panel>
     }
 }
 

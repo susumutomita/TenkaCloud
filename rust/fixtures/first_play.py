@@ -32,6 +32,12 @@ def start(executable, directory):
     for source in (HERE.parents[1] / "problems/challenges/hello-world",
                    HERE / "samples/challenges/sample-container"):
         shutil.copytree(source, exercises / source.name)
+    # The public sample has no solution text. Add a harmless author note to this private copy.
+    metadata = exercises / "sample-container/metadata.json"
+    sample = json.loads(metadata.read_text())
+    sample["writeup"] = "見本のドアが開いたので、100 点です。"
+    sample["i18n"]["en"]["writeup"] = "The sample door opened. You earned 100 points."
+    metadata.write_text(json.dumps(sample, ensure_ascii=False))
     # For an offline run use a Python 3.13 base already built by the tester.
     if os.environ.get("TEST_LOCAL_PYTHON"):
         image = "local/tc3828-python:3.13"
@@ -134,6 +140,10 @@ def play(page, title, *, next_challenge=False):
         second.wait_for_url(problem)
         second.get_by_text("1. 環境を開く", exact=True).wait_for()
         second.close()
+    if title == "見本のコンテナ":
+        assert not page.locator("#problem-writeup").count()
+        assert "見本のドアが開いたので" not in page.locator("main").inner_text()
+        page.get_by_text("現在のスコア", exact=True).wait_for()
     with page.context.expect_page() as opportunity:
         button.click()
     exercise = opportunity.value
@@ -163,6 +173,14 @@ def play(page, title, *, next_challenge=False):
     assert page.get_by_role("button", name="終わる", exact=True).count() == 0
     assert "のこり" not in page.locator("main").inner_text()
     assert page.url == problem
+    if title == "見本のコンテナ":
+        page.locator("#problem-writeup").get_by_text("見本のドアが開いたので、100 点です。").wait_for()
+        body = page.locator("main").inner_text()
+        labels = [title, "解けた！", "100 点", "一覧で次の問題を選ぶ", "自分の問題を作る",
+                  "見本のドアが開いたので", "本体のテストが使う見本の手順です。"]
+        positions = [body.index(label) for label in labels]
+        assert positions == sorted(positions)
+        assert page.url == problem
     if title == "Hello World":
         second = page.context.new_page()
         second.goto(participant)

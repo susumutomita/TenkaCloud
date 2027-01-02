@@ -7,23 +7,14 @@ use serde_json::json;
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::parts::{
-    Button, Cell, Columns, Confirm, Copy, Dialog, External, Fact, Field, Fold, Foot, Kind, Line,
-    More, Notice, Panel, Row, Several, Snippet, Status, Table, Tone,
+    Button, Cell, Columns, Confirm, Copy, Dialog, External, Fact, Field, Foot, Kind, Line, Notice,
+    Panel, Row, Several, Snippet, Status, Table, Tone,
 };
 
-use super::{Watched, use_watched};
+use super::use_watched;
 use crate::invitations::{Codes, HOURS, Invitation, Items, Member};
 use crate::model::{Event, Job, JobStatus, Status as EventStatus, Team};
 use crate::source::{RENEW, Source};
-
-/// Before the event the way in is what comes next, and later in the way of other things.
-fn comes_next(watched: Watched) -> bool {
-    let status = watched.event.with_untracked(|event| event.status);
-    matches!(
-        status,
-        EventStatus::Draft | EventStatus::Deploying | EventStatus::Ready
-    )
-}
 
 /// What participants need, in the order in which they need it.
 #[component]
@@ -31,7 +22,6 @@ fn Handout(team_keys: bool) -> impl IntoView {
     let t = use_t();
     let watched = use_watched();
     let portal = watched.console.config().portal;
-    let open = comes_next(watched);
     let shown = portal.clone();
     let steps = match team_keys {
         true => [
@@ -47,7 +37,7 @@ fn Handout(team_keys: bool) -> impl IntoView {
     let step = move |key| view! { <li>{t.at(key)}</li> };
     let steps = steps.into_iter().chain(after).map(step).collect_view();
     view! {
-        <More title=t.at("event_detail.participants_header") look=Fold::Frame open=open>
+        <Panel minor=true title=t.at("event_detail.participants_header")>
             <Columns>
                 <Fact label=t.at("event_detail.participants_portal_url")>
                     <div class="row">
@@ -64,7 +54,7 @@ fn Handout(team_keys: bool) -> impl IntoView {
                     <ol class="small">{steps}</ol>
                 </Fact>
             </Columns>
-        </More>
+        </Panel>
     }
 }
 
@@ -708,9 +698,9 @@ fn TeamList(team_keys: bool) -> impl IntoView {
         view! { <Table heads=heads rows=rows /> }.into_any()
     };
     view! {
-        <More title=title about=t.at(about) look=Fold::Frame open=comes_next(watched)>
+        <Panel minor=true title=title about=t.at(about)>
             {table}
-        </More>
+        </Panel>
         <Rotation team=turning />
     }
 }
