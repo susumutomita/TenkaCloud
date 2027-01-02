@@ -131,7 +131,8 @@ pub fn Container(#[prop(optional)] stop: bool) -> impl IntoView {
     };
     view! {
         <Show when=move || status.with(Option::is_some) && is(&["running"]) == stop>
-            <div class="stack s">
+            <div class="stack s" class:part=stop>
+                {stop.then(|| view! { <h2>{t.at("host_container.stop_title")}</h2> })}
                 {shown}
                 {stop.then(|| view! { <p>{t.at("host_container.retained")}</p> })}
                 {trouble}

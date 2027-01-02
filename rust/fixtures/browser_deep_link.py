@@ -100,12 +100,16 @@ def run(browser, url, lang, width, problem, preview, screenshots):
     expect(home).to_have_attribute("href", target)
 
     if problem == "hello-world":
-        participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).first.click()
+        access = re.compile("SSO 資格情報を開く|Open SSO Credentials")
+        participant.get_by_role("button", name=access).click()
+        expect(participant.get_by_text("CLI / SDK").first).to_be_visible()
+        participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).click()
         cloud = page.frame_locator("iframe").nth(2)
         cloud.locator("a.service").click()
         cloud.get_by_text(re.compile("/hello$")).first.click()
         flag = re.search(r"TC\{[^}]*\}", cloud.locator("textarea#value").input_value()).group(0)
         page.get_by_role("tab").first.click()
+        participant.get_by_role("button", name=re.compile("Hello World.*に戻る|Back to Hello World")).click()
         field = participant.get_by_placeholder("値を入力" if lang == "ja" else "Enter value").first
         field.fill(flag)
         field.press("Enter")

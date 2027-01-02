@@ -5,7 +5,8 @@ use tenkacloud_ui::browser::{clock, window};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Authors, Back, Badge, External, Loading, Notice, Pairs, Panel, Status, Step, Title, Tone,
+    Authors, Back, Badge, External, Loading, Notice, Pairs, Panel, Snippet, Status, Step, Title,
+    Tone,
 };
 use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::{Link, use_router};
@@ -291,12 +292,11 @@ fn Open(
     let second = Signal::derive(move || opens.get().then_some(2));
     let first = Signal::derive(move || asks.get().then_some(1));
     let about = played.part(move |problem| {
-        let console = problem.allows("console") && problem.aws_account_id.is_some();
-        console.then(|| {
+        enters_aws(problem).then(|| {
             t.text(if problem.in_simulator() {
-                "play.lab_practice"
+                "problem_panel.lab_practice"
             } else {
-                "play.lab_account"
+                "problem_panel.lab_account"
             })
         })
     });
@@ -317,7 +317,7 @@ fn Open(
                 {move || instructions.get().map(|text| view! { <Markdown source=text /> })}
             </div>
             <div class="stack do">
-                <Facts />
+                <Facts now=now />
                 <Show when=move || over.get()>
                     <crate::answer::ReviewedAnswers />
                 </Show>
@@ -334,6 +334,7 @@ fn Open(
                         <Show when=move || running.get()>
                             <DockerTerminal />
                             <Links />
+                            <Values />
                         </Show>
                     </Step>
                 </Show>
@@ -361,7 +362,7 @@ fn Open(
         <Show when=move || !over.get() && network.get() && running.get()>
             <CompetitionNetwork />
         </Show>
-        <Details now=now />
+        <Container stop=true />
     }
 }
 
@@ -374,7 +375,7 @@ fn is_running(problem: &Problem) -> bool {
 fn lab(played: Played) -> Memo<bool> {
     played.part(|problem| {
         let status = problem.status;
-        let is_there = (problem.allows("console") && problem.aws_account_id.is_some())
+        let is_there = problem.opens_aws()
             || problem.terminal
             || problem
                 .stack_outputs
@@ -384,6 +385,11 @@ fn lab(played: Played) -> Memo<bool> {
             || (is_there && status == Deployment::Complete)
             || !matches!(status, Deployment::Complete | Deployment::Unknown)
     })
+}
+
+/// Whether the account in AWS is where somebody works, and not a page that runs there.
+fn enters_aws(problem: &Problem) -> bool {
+    problem.opens_aws() && crate::links::page(problem).is_none()
 }
 
 /// How the parts of the environment belong together.
@@ -415,17 +421,6 @@ fn Diagram(entry: Memo<Option<Entry>>) -> impl IntoView {
             </figure>
         })
     }
-}
-
-fn scoring_kind(problem: &Problem) -> Option<&'static str> {
-    Some(match &*problem.scoring.as_ref()?.kind {
-        "flag" => "problem_panel.kind_flag",
-        "multi-flag" => "problem_panel.kind_multi_flag",
-        "uptime" | "uptime-flat" | "uptime-multi" => "problem_panel.kind_uptime",
-        "phased-polling" => "problem_panel.kind_phased",
-        "attack-detection" => "problem_panel.kind_attack",
-        _ => "problem_panel.kind_unknown",
-    })
 }
 
 fn deployment(status: Deployment, t: T) -> AnyView {
@@ -580,7 +575,7 @@ fn Writeup() -> impl IntoView {
 
 /// The points so far and whether the services of the team answer.
 #[component]
-fn Facts() -> impl IntoView {
+fn Facts(now: ReadSignal<i64>) -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let facts = played.part(|problem| {
@@ -593,10 +588,14 @@ fn Facts() -> impl IntoView {
             problem.score,
             worth.filter(|worth| *worth > Points::default()),
             problem.application_status.clone(),
+            // Points that come by the minute are late or not, which one answer never is.
+            scoring
+                .is_some_and(|scoring| scoring.keeps_scoring())
+                .then(|| problem.last_scored_at.clone()),
         )
     });
     move || {
-        let (score, worth, health) = facts.get();
+        let (score, worth, health, scored) = facts.get();
         let mut items = vec![];
         if let Some(worth) = worth {
             let worth = format!("{worth} pt").into_any();
@@ -619,75 +618,120 @@ fn Facts() -> impl IntoView {
             let state = view! { <Status tone=tone>{text}</Status> }.into_any();
             items.push((t.text("problem_panel.health_label"), state));
         }
+        if let Some(scored) = scored {
+            let scored = since(scored.as_deref(), now.get(), t.locale()).into_any();
+            items.push((t.text("problem_panel.last_scored_label"), scored));
+        }
         view! { <div class="facts"><Pairs items=items columns=3 /></div> }
     }
 }
 
-/// What nobody needs for the next step, but may want to look up.
+/// TenkaCloud itself finds and opens an environment with these. Somebody who plays needs one only
+/// where a text of the problem says so.
+const INTERNAL: [&str; 3] = ["NamePrefix", "ParticipantViewerRoleArn", "InstanceId"];
+
+/// A value of the environment that somebody types or looks for.
+#[derive(Clone, Debug, PartialEq)]
+struct Given {
+    /// The name the problem gave it, where somebody has to recognize it.
+    name: Option<String>,
+    /// What it is, in plain words.
+    about: Option<String>,
+    value: String,
+    /// It goes into a field or a terminal. The others are compared by eye.
+    typed: bool,
+}
+
+/// Whether the text has the name as a word of its own.
+fn mentions(text: &str, name: &str) -> bool {
+    let mut words = text.split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_');
+    words.any(|word| word == name)
+}
+
+/// What the instructions and the opened hints may send somebody to look for.
+fn values(problem: &Problem, t: T) -> Vec<Given> {
+    let hints = problem.scoring.iter().flat_map(|scoring| &scoring.hints);
+    let hints = hints.filter(|hint| hint.revealed);
+    let hints = hints.filter_map(|hint| hint.content(t.locale()));
+    let texts: Vec<_> = problem
+        .instructions(t.locale())
+        .into_iter()
+        .chain(hints)
+        .collect();
+    let region = problem.region.clone();
+    let region = region.filter(|region| !region.is_empty() && enters_aws(problem));
+    let region = region.map(|value| Given {
+        name: None,
+        about: Some(t.text("problem_panel.region_label")),
+        value,
+        typed: false,
+    });
+    let outputs = problem.stack_outputs.iter();
+    let outputs = outputs.filter(|(_, value)| !value.trim().is_empty() && !is_address(value));
+    let output = |(name, value): (&String, &String)| {
+        // With several clouds, each name has that of its cloud in front.
+        let own = name.rsplit(": ").next().unwrap_or(name);
+        let named = texts.iter().any(|text| mentions(text, own));
+        if INTERNAL.contains(&own) && !named {
+            return None;
+        }
+        let about = format!("problem_output.{own}");
+        let about = t.has(&about).then(|| t.text(&about));
+        Some(Given {
+            name: (named || about.is_none() || own != name).then(|| name.clone()),
+            about,
+            value: value.clone(),
+            typed: true,
+        })
+    };
+    region
+        .into_iter()
+        .chain(outputs.filter_map(output))
+        .collect()
+}
+
+/// The values of the environment, in the step in which somebody uses them.
 #[component]
-fn Details(now: ReadSignal<i64>) -> impl IntoView {
+fn Values() -> impl IntoView {
     let t = use_t();
     let played = use_played();
-    let local = played
-        .portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
-    let facts = played.part(|problem| {
-        (
-            scoring_kind(problem),
-            problem.region.clone().filter(|region| !region.is_empty()),
-            problem.last_scored_at.clone(),
-        )
+    let shown = played.part(move |problem| values(problem, t));
+    // Many texts send people to this heading. Where none does, the names say enough.
+    let heading = played.part(move |problem| {
+        let heading = t.text("problem_panel.stack_outputs_header");
+        let text = problem.instructions(t.locale());
+        text.is_some_and(|text| text.contains(&heading))
+            .then_some(heading)
     });
-    let outputs = played.part(|problem| {
-        let outputs = problem.stack_outputs.iter();
-        let outputs = outputs.filter(|(_, value)| is_running(problem) && !is_address(value));
-        let output = |(name, value): (&String, &String)| (name.clone(), value.clone());
-        outputs.map(output).collect::<Vec<_>>()
-    });
-    let items = move || {
-        let (kind, region, scored) = facts.get();
-        let mut items = vec![];
-        if let Some(kind) = kind {
-            items.push((
-                t.text("problem_panel.scoring_label"),
-                t.text(kind).into_any(),
-            ));
+    let item = |given: Given| {
+        let Given {
+            name,
+            about,
+            value,
+            typed,
+        } = given;
+        let name = name.map(|name| view! { <code>{name}</code> });
+        let value = match typed {
+            true => view! { <Snippet text=value /> }.into_any(),
+            false => view! { <code>{value}</code> }.into_any(),
+        };
+        view! {
+            <div>
+                <dt>{about} {name}</dt>
+                <dd>{value}</dd>
+            </div>
         }
-        let scored = since(scored.as_deref(), now.get(), t.locale()).into_any();
-        items.push((t.text("problem_panel.last_scored_label"), scored));
-        if let Some(region) = region {
-            let region = view! { <code>{region}</code> }.into_any();
-            let label = if local {
-                "play.lab_location"
-            } else {
-                "problem_panel.region_label"
-            };
-            items.push((t.text(label), region));
-        }
-        items
     };
-    // The texts of the problems name this heading.
-    let outputs = move || {
-        let output =
-            |(name, value): (String, String)| (name, view! { <code>{value}</code> }.into_any());
-        let items: Vec<_> = outputs.get().into_iter().map(output).collect();
-        (!items.is_empty()).then(|| {
+    move || {
+        let shown = shown.get();
+        (!shown.is_empty()).then(|| {
             view! {
-                <div class="stack s outputs">
-                    <h3>{t.text("problem_panel.stack_outputs_header")}</h3>
-                    <Pairs items=items columns=1 />
+                <div class="values stack s">
+                    {heading.get().map(|heading| view! { <h3>{heading}</h3> })}
+                    <dl>{shown.into_iter().map(item).collect_view()}</dl>
                 </div>
             }
         })
-    };
-    view! {
-        <section class="part stack s">
-            <h2>{t.at("play.lab_details")}</h2>
-            {move || view! { <Pairs items=items() columns=3 /> }}
-            {outputs}
-            <Container stop=true />
-        </section>
     }
 }
 
@@ -787,7 +831,9 @@ fn Links() -> impl IntoView {
     let links = played.part(|problem| {
         let first = crate::links::page(problem).map(|(name, _)| name);
         let links = problem.stack_outputs.iter();
-        let links = links.filter(|(name, value)| is_address(value) && Some(*name) != first);
+        let links = links.filter(|(name, value)| {
+            is_address(value) && Some(*name) != first && !crate::links::is_aws_page(problem, value)
+        });
         let link = |(name, value): (&String, &String)| (name.clone(), value.clone());
         links.map(link).collect::<Vec<_>>()
     });
@@ -904,7 +950,7 @@ mod tests {
                 assert_eq!(html.matches(&terminal).count(), 1);
                 assert!(html.find(&terminal).unwrap() < html.find("id=\"activity\"").unwrap());
                 assert!(html.contains(&t.text("play.open_lab")));
-                assert_eq!(html.contains(&t.text("play.aws")), allowed);
+                assert_eq!(html.contains(&t.text("problem_panel.open_access")), allowed);
             });
         }
     }
@@ -933,15 +979,82 @@ mod tests {
     }
 
     #[test]
-    fn only_local_play_labels_the_location_in_plain_language() {
+    fn the_values_of_the_environment_stand_in_the_step_that_opens_it() {
+        let added = |text: &str| {
+            json!({
+                "instructions": text, "region": "test-location", "awsAccountId": "demo",
+                "scoring": { "kind": "flag", "points": 100 },
+                "stackOutputs": {
+                    "ParameterName": "/team/hello", "NamePrefix": "internal-prefix",
+                    "ParticipantViewerRoleArn": "internal-role", "InstanceId": "internal-server",
+                    "ApiUrl": "", "Code": "of the author",
+                },
+            })
+        };
+        // A run of one's own and an event have the same page.
         for local in [true, false] {
             shown(
-                json!({"region": "test-location"}),
-                json!({"localPlay": local}),
+                added("Look for it."),
+                json!({ "localPlay": local }),
                 |html, t| {
-                    assert!(html.contains("test-location"));
-                    assert_eq!(html.contains(&t.text("play.lab_location")), local);
-                    assert_eq!(html.contains(&t.text("problem_panel.region_label")), !local);
+                    let lab = html.find(&t.text("play.step_lab"));
+                    let place = html.find("test-location");
+                    let name = html.find("/team/hello");
+                    let answer = html.find(&t.text("play.step_answer"));
+                    assert!(
+                        lab < place && place < name && name < answer && lab.is_some(),
+                        "{html}"
+                    );
+                    assert!(html.contains(&t.text("problem_output.ParameterName")));
+                    assert!(html.contains("of the author") && html.contains("<code>Code</code>"));
+                    assert!(
+                        !html.contains("internal-") && !html.contains("ApiUrl"),
+                        "{html}"
+                    );
+                    assert!(!html.contains(&t.text("problem_panel.stack_outputs_header")));
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_that_a_text_names_is_there_under_that_name() {
+        let added = json!({
+            "instructions": "「デプロイ出力 (詳細)」の `SsmStartSessionCommand` を貼り付けます。",
+            "awsAccountId": "demo",
+            "scoring": { "kind": "flag", "points": 100, "hints": [
+                { "id": "a", "revealed": true, "content": "Search for `InstanceId`.", "penalty": 0 },
+                { "id": "b", "revealed": false, "content": "NamePrefix", "penalty": 1 },
+            ] },
+            "stackOutputs": {
+                "SsmStartSessionCommand": "aws ssm start-session", "InstanceId": "i-1",
+                "NamePrefix": "internal-prefix",
+            },
+        });
+        shown(added, json!({}), |html, t| {
+            let heading = html.find(&format!(
+                "<h3>{}</h3>",
+                t.text("problem_panel.stack_outputs_header")
+            ));
+            assert!(
+                heading.is_some() && heading < html.find("aws ssm start-session"),
+                "{html}"
+            );
+            assert!(html.contains("<code>SsmStartSessionCommand</code>"));
+            assert!(html.contains(&t.text("problem_output.SsmStartSessionCommand")));
+            assert!(html.contains("i-1") && !html.contains("internal-prefix"));
+        });
+    }
+
+    #[test]
+    fn says_when_points_came_last_only_where_they_come_by_the_minute() {
+        for (kind, by_the_minute) in [("uptime", true), ("flag", false)] {
+            shown(
+                json!({ "scoring": { "kind": kind, "points": 1 } }),
+                json!({}),
+                |html, t| {
+                    let label = t.text("problem_panel.last_scored_label");
+                    assert_eq!(html.contains(&label), by_the_minute, "{html}");
                 },
             );
         }
@@ -960,8 +1073,7 @@ mod tests {
                 let submit = html.find(&t.text("play.step_answer")).expect("answer");
                 let numbers: Vec<_> = html.match_indices("step-number").collect();
                 assert_eq!(numbers.len(), 2, "{html}");
-                let details = html.find(&t.text("play.lab_details")).expect("details");
-                assert!(intro < worth && worth < lab && lab < submit && submit < details);
+                assert!(intro < worth && worth < lab && lab < submit);
                 assert!(!html.contains("aria-expanded"));
                 assert!(!html.contains("片づける"));
             });
@@ -1079,7 +1191,7 @@ mod tests {
             "instructions": "Open **it**.",
             "stackOutputs": { "Url": "http://127.0.0.1:4400/", "Bucket": "b-1" },
         });
-        shown(added, json!({}), |html, t| {
+        shown(added, json!({}), |html, _| {
             // The instructions tell the whole story, so its summary does not stand above them.
             assert!(
                 !html.contains("短い説明") && html.contains("<strong>it</strong>"),
@@ -1087,10 +1199,6 @@ mod tests {
             );
             assert!(html.contains("href=\"http://127.0.0.1:4400/\""), "{html}");
             assert!(html.contains("b-1") && html.contains("70 pt"), "{html}");
-            assert!(html.contains(&t.text("problem_panel.kind_flag")), "{html}");
-            // The texts of the problems send people to this heading.
-            let outputs = html.find(&t.text("problem_panel.stack_outputs_header"));
-            assert!(outputs < html.find("b-1"), "{html}");
         });
         shown(json!({}), json!({}), |html, _| {
             assert!(html.contains("短い説明"), "{html}");

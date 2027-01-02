@@ -248,6 +248,7 @@ def battle_instance(page, *, required):
     card.get_by_role("button", name="この問題で遊ぶ", exact=True).click()
     page.wait_for_url("**/problems/*", timeout=150_000)
     try:
+        page.get_by_role("button", name="SSO 資格情報を開く", exact=True).click()
         with page.context.expect_page() as opened:
             page.get_by_role("button", name="AWS の画面を開く", exact=True).click()
         console = opened.value
@@ -260,6 +261,7 @@ def battle_instance(page, *, required):
         assert set(instance_id.findall(table.inner_text())) == ids
         console.close()
         print("Hello World Battle: participant sees the assigned instance")
+        page.get_by_role("button", name=re.compile("に戻る$")).click()
         page.get_by_role("button", name="環境を開く", exact=True).click()
         page.get_by_role("button", name="切断", exact=True).click()
         print("Hello World Battle: terminal connected and disconnected")

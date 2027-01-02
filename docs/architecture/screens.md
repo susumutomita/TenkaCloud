@@ -27,8 +27,9 @@ place with this page first. The parts are in
    A list that opens from its field is part of that field.
 5. **A scale for everything.** The title of the page is 24 px, a step or a part 18 px, and text 14 px,
    or 15 px where somebody reads a whole task. Space is 8, 12, 20 or 24 px.
-6. **A phone has its own layout.** One column, buttons of 44 px height and the menu in one row. The
-   menu goes away with the page, so it covers nothing.
+6. **A phone has its own layout.** One column and buttons of 44 px height. Every place of the menu is
+   at the top, never behind a button, alone and in an event: in one row, or in two where the names
+   need it. The menu goes away with the page, so it covers nothing.
 
 ## Who is there, and what comes next
 
@@ -55,13 +56,14 @@ What kind it is · where it runs · how hard · how long
 
 What to know and the goal          Worth · Score · Services
                                    (1) Open the lab
-                                       [ Open AWS Console ]
+                                       [ Open SSO Credentials ]
+                                       The region and the values that the text needs
                                    (2) Enter the value you found
                                        field  ( Check my answer )
                                        Hints with their price
 
 What there is to learn, once it is solved
-Lab details
+Stop the lab (a container only)
 Stop this challenge (one's own run only)
 ```
 
@@ -77,24 +79,59 @@ When an event is over, the steps go, because nothing in them counts any more. Th
 the answers that were right and the hints that were opened stay, under a word that answers are
 closed.
 
+The values of an environment stand in step 1, because that is where somebody uses them. Each says in
+plain words what it is, and has the name that the text calls it by. Names with which TenkaCloud
+itself finds the environment, such as its prefix and the role behind the button, are there only when
+the text or an opened hint asks for them. How a challenge is scored is in its text. When points came
+last stands beside the score, where they come by the minute.
+
 The texts of the challenges name some headings and buttons, such as "Deployment outputs (details)",
-"Access URLs" and "Start scoring". Keep these words, or change the texts first.
+"Access URLs" and "Start scoring". Keep these words, or change the texts first. "Deployment outputs
+(details)" is only there where the text says so.
 
 On a phone the right column follows the left one. A challenge with a terminal or an editor has one
 column everywhere, because both need the width.
 
-### Its actions
+## The ways into AWS
+
+An account in AWS has one entrance, the screen "SSO Credentials". It is in the menu, and step 1 of a
+challenge leads to the entry of that challenge. A button that opened the console from the challenge
+would hide that there are keys for commands as well.
+
+```text
+← Back to the challenge                           Time left 00:41:10
+SSO Credentials
+There are two ways into AWS ...
+
+AWS account · Region
+
+AWS console                        CLI / SDK temporary credentials
+What it is for                     What they are for
+[ Open AWS Console ]               ( Issue credentials )
+Pages that the text names
+```
+
+Both ways are always there. One that a challenge does not have says so, and why. Keys are issued
+only when somebody asks for them, and their secret parts stay covered until somebody uncovers them.
+From the menu of an event the same screen shows every challenge in a cloud, each under its name.
+
+A page of the AWS console that a challenge names, such as CloudShell, stands below the button for the
+console, because it opens with the same rights. A challenge that is played on its own web page, in a
+container or in a terminal is not entered through AWS, so its step 1 has its own button.
+
+### The actions of a challenge
 
 | Action | Before | Now |
 | --- | --- | --- |
 | Back to the list | A button beside the title, or in a row with the clock | A line of text above the title, the same in an event |
 | Clean up | A button beside the title of an event started from Play | Removed there. It is "End", last on the page, after a question |
 | End | A plain button beside the clock | Last on the page, after a question |
-| Open AWS Console | Above a box about the problem | The filled button of step 1 |
+| Open AWS Console | Above a box about the problem, in the bar of an event, and beside some addresses | Only on "SSO Credentials". Step 1 has a filled button that leads there |
 | Go to the challenge | A filled button that only scrolled down | Removed |
 | Open the page of a challenge | Once as the main button and once more in a list | Only in step 1 |
 | Start or resume a container | In a box with the details | In step 1 |
-| Stop a container | Beside starting it | With the lab details |
+| Stop a container | Beside starting it | At the end of the page, under its own heading |
+| Copy a value of the environment | None: it had to be selected by hand | Beside each value that is typed, in step 1 |
 | Check my answer | "Submit flag", at the right edge, below the hints | In step 2, right below the field and above the hints |
 | Show a hint | A button in a colored message, "Reveal" in one place and "Open" in another | "Show" in step 2, with its price. It asks before points are lost |
 | Language | In the bar and again in the menu | Only in the bar |

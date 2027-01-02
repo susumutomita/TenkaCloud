@@ -39,7 +39,9 @@ impl Teardown {
 
 pub enum Step {
     Problem {
-        console: bool,
+        /// Its account at a cloud can be entered.
+        access: bool,
+        /// It is played on a page of its own.
         page: bool,
         stopped: bool,
     },
@@ -69,7 +71,7 @@ pub enum Step {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
-    OpenConsole,
+    OpenAccess,
     OpenPage,
     StartProblem,
     OpenActivity,
@@ -98,8 +100,8 @@ pub fn next(step: Step) -> Action {
     use Step::*;
     match step {
         Problem { stopped: true, .. } => StartProblem,
-        Problem { console: true, .. } => OpenConsole,
         Problem { page: true, .. } => OpenPage,
+        Problem { access: true, .. } => OpenAccess,
         Problem { .. } => OpenActivity,
         Problems { retry: true, .. } => Retry,
         Problems {
@@ -206,9 +208,9 @@ mod tests {
         use Action::*;
         for (mask, expected) in [
             OpenActivity,
-            OpenConsole,
+            OpenAccess,
             OpenPage,
-            OpenConsole,
+            OpenPage,
             StartProblem,
             StartProblem,
             StartProblem,
@@ -219,7 +221,7 @@ mod tests {
         {
             assert_eq!(
                 next(Step::Problem {
-                    console: mask & 1 != 0,
+                    access: mask & 1 != 0,
                     page: mask & 2 != 0,
                     stopped: mask & 4 != 0
                 }),

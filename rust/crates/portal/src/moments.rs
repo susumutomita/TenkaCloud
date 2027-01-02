@@ -162,6 +162,9 @@ fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
             busy.try_set(false);
         });
     };
+    // From the ways into AWS it goes back to the problem, and only from there to the list.
+    let router = tenkacloud_ui::router::use_router();
+    let way_back = Memo::new(move |_| crate::access::is_here(&router.path()));
     let active = move || {
         portal
             .view
@@ -169,7 +172,10 @@ fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
     };
     view! {<Show when=active><div class="own-clock">
         <div class="row apart way-back">
-            <crate::play::Exit />
+            {move || match way_back.get() {
+                true => view! { <crate::access::Return /> }.into_any(),
+                false => view! { <crate::play::Exit /> }.into_any(),
+            }}
             {move ||left.get().map(|left|view!{<Badge tone=if left <= LATE {Tone::Warning} else {Tone::Info}>{t.at("play.remaining")} " " {time::countdown(left.max(0))}</Badge>})}
         </div>
         {move ||left.get().filter(|left|*left > 0 && *left <= LATE).map(|_|view!{<Notice tone=Tone::Warning>

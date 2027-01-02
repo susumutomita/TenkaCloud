@@ -737,16 +737,13 @@
   @media (max-width: 688px) {
     .shell {
       & > .phone-bar {
-        position: sticky;
-        inset-block-start: var(--bar);
-        z-index: 900;
-        display: flex;
-        align-items: center;
-        height: 40px;
-        padding-inline: 14px;
+        display: block;
+        padding-inline: 6px;
         background: #ffffff;
         border-block-end: 1px solid var(--edge);
-        box-shadow: 0 4px 8px 1px rgb(0 7 22 / 0.1);
+        &:empty {
+          display: none;
+        }
       }
       & > .body,
       &.closed > .body {
@@ -761,14 +758,6 @@
         & > .content {
           padding: 12px 20px 40px;
         }
-      }
-      &.opened > .body > .side {
-        position: fixed;
-        inset: 0;
-        z-index: 1100;
-        display: block;
-        height: 100%;
-        border: none;
       }
     }
   }
@@ -947,8 +936,8 @@
   }
 }
 
-/* The few places of Play stand in one row, as wide as the screen. They go away with the page, so
-   they never cover what somebody reads. */
+/* The places stand in rows as wide as the screen, so none has to be looked for. They go away with
+   the page, so they never cover what somebody reads. */
 @media (max-width: 688px) {
   .problem-progress {
     display: block;
@@ -956,29 +945,18 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .shell > .phone-bar:has(.play-tabs) {
-    position: static;
-    box-sizing: border-box;
-    width: 100%;
-    height: auto;
-    padding: 0 6px;
-    box-shadow: none;
-  }
 }
 .play-tabs {
   display: flex;
-  justify-content: space-between;
-  width: 100%;
+  flex-wrap: wrap;
 }
 /* The rules of Cloudscape for a link of the menu weigh as much as an id. */
 .play-tabs a:not(#\9) {
   box-sizing: border-box;
   display: flex;
-  flex: 1 1 auto;
   align-items: center;
-  justify-content: center;
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0 5px;
   margin: 0;
   font-size: clamp(12px, 3.5vw, 14px);
   font-weight: 700;

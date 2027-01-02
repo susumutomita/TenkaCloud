@@ -87,11 +87,6 @@
   .shell {
     --top: var(--bar);
   }
-  @media (max-width: 688px) {
-    .shell:has(> .phone-bar):not(:has(.play-tabs)) {
-      --top: calc(var(--bar) + 41px);
-    }
-  }
   .task {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -157,8 +152,41 @@
       line-height: 20px;
     }
   }
-  .outputs h3 {
-    font-size: 16px;
+  .values {
+    & h3 {
+      font-size: 15px;
+      line-height: 20px;
+    }
+    & dl {
+      display: grid;
+      gap: 12px;
+      margin: 0;
+    }
+    & dt {
+      font-weight: 700;
+      & code {
+        font-weight: 400;
+      }
+    }
+    & dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    & .snippet {
+      align-items: center;
+    }
+  }
+  /* Both ways into an account side by side, so that nobody misses the second one. */
+  .ways {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .ways {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   /* A thumb needs more room than a pointer. */
   @media (max-width: 688px) {

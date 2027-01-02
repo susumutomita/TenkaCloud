@@ -269,6 +269,16 @@ impl Problem {
         self.provider() == "aws" && self.access_capabilities.as_ref().is_none_or(listed)
     }
 
+    /// Whether it is in an account at a cloud, and not on the computer of the host.
+    pub fn in_cloud(&self) -> bool {
+        !["native", "docker"].contains(&self.provider())
+    }
+
+    /// Whether the team can enter its account in AWS, on the screen or with commands.
+    pub fn opens_aws(&self) -> bool {
+        self.aws_account_id.is_some() && (self.allows("console") || self.allows("cli-credentials"))
+    }
+
     /// Only move the terminal already available for a running AWS exercise.
     pub fn lab_terminal(&self) -> bool {
         self.terminal

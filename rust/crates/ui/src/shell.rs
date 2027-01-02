@@ -178,13 +178,11 @@ pub fn Shell(
 ) -> impl IntoView {
     let t = use_t();
     let router = use_router();
-    // The menu is there on a wide window and away on a narrow one, until somebody says otherwise.
-    let menu = RwSignal::new(None);
+    // The menu at the side is there until somebody closes it.
+    let closed = RwSignal::new(false);
     let tools_open = RwSignal::new(false);
-    // On a phone the menu covers the screen, so choosing something closes it.
     Effect::new(move || {
         router.path();
-        menu.update(|menu| *menu = menu.filter(|open| !open));
         tools_open.set(false);
     });
     // Where the words of the tools leave less than half of the title, their icons are enough.
@@ -203,11 +201,7 @@ pub fn Shell(
         }
     });
     let class = move || {
-        let menu = match menu.get() {
-            Some(true) => "opened",
-            Some(false) => "closed",
-            None => "",
-        };
+        let menu = if closed.get() { "closed" } else { "" };
         let tools = if tools_open.get() { "tools-open" } else { "" };
         classes(["shell", menu, tools])
     };
@@ -271,14 +265,14 @@ pub fn Shell(
             listed(t.text(name).into_any(), entries)
         }
     };
-    let opener = move |class: &'static str| {
+    let opener = move || {
         view! {
             <button
                 type="button"
-                class=class
+                class="opener reopener"
                 aria-label=t.at("parts.menu")
-                aria-expanded=move || if menu.get() == Some(true) { "true" } else { "false" }
-                on:click=move |_| menu.set(Some(true))
+                aria-expanded="false"
+                on:click=move |_| closed.set(false)
             >
                 <Icon of=svg::MENU />
             </button>
@@ -318,24 +312,32 @@ pub fn Shell(
                     </div>
                 </header>
             </div>
-            <div class="phone-bar">{move || {
-                let sections = places.get();
-                if !sections.is_empty() && sections.iter().all(|(name,_)|name.is_empty()) {
-                    view! { <nav class="play-tabs" aria-label=t.at("parts.menu")>
-                        {sections.into_iter().flat_map(|(_,links)|links).map(place).collect_view()}
-                    </nav> }.into_any()
-                } else {
-                    opener("bare opener").into_any()
-                }
-            }}</div>
+            // On a phone every place is there to be seen, in as many rows as they need.
+            <div class="phone-bar">
+                {move || {
+                    let sections = places.get();
+                    (!sections.is_empty())
+                        .then(|| {
+                            view! {
+                                <nav class="play-tabs" aria-label=t.at("parts.menu")>
+                                    {sections
+                                        .into_iter()
+                                        .flat_map(|(_, links)| links)
+                                        .map(place)
+                                        .collect_view()}
+                                </nav>
+                            }
+                        })
+                }}
+            </div>
             <div class="body">
-                {opener("opener reopener")} <nav class="side" aria-label=t.at("parts.menu")>
+                {opener()} <nav class="side" aria-label=t.at("parts.menu")>
                     <div class="shut">
                         <Button
                             kind=Kind::Icon
                             icon=svg::ANGLE_LEFT
                             label=t.at("parts.close_menu")
-                            press=move |()| menu.set(Some(false))
+                            press=move |()| closed.set(true)
                         />
                     </div>
                     <div class=cs::side_navigation::ROOT>

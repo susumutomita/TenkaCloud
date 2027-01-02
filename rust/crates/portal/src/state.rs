@@ -545,10 +545,9 @@ impl Portal {
 
     /// Whether this event has anything in AWS for whoever is signed in.
     pub fn offers_aws(self) -> bool {
-        let is_cloud = |problem: &Problem| problem.provider() != "native";
         let any = self.view.with(|view| {
             let problems = view.as_ref().map_or(&[][..], |view| &view.problems);
-            problems.is_empty() || problems.iter().any(is_cloud)
+            problems.is_empty() || problems.iter().any(Problem::in_cloud)
         });
         any && !self.read_only() && self.config.with_value(|config| config.has_aws)
     }
