@@ -431,7 +431,7 @@ fn masked(secret: &str) -> String {
     }
     let (first, last) = (&characters[..4], &characters[characters.len() - 4..]);
     let ends = |part: &[char]| part.iter().collect::<String>();
-    format!("{}{}{}", ends(first), "•".repeat(hidden), ends(last))
+    format!("{}{}{}", ends(first), "•".repeat(hidden.min(16)), ends(last))
 }
 
 #[component]
@@ -644,6 +644,9 @@ mod tests {
     fn hides_most_of_a_secret() {
         assert_eq!(masked("short"), "•••••");
         assert_eq!(masked("abcdEFGHIJwxyz"), "abcd••••••wxyz");
+        // One line on a phone, and no word on how long the secret is.
+        let long = masked(&format!("abcd{}wxyz", "E".repeat(56)));
+        assert_eq!(long, format!("abcd{}wxyz", "•".repeat(16)));
     }
 
     #[test]

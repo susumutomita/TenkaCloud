@@ -1027,7 +1027,8 @@
 /* Local and browser Play share the featured card and the compact header. */
 .play-list .play-hero {
   min-width: 0;
-  padding: 22px;
+  /* One pixel less than in other cards, because its border is one pixel more. */
+  padding: 15px 19px 19px;
   border: 2px solid #0972d3;
 }
 .play-list .play-hero h3 {
@@ -1050,9 +1051,6 @@
   white-space: nowrap;
 }
 @media (max-width: 620px) {
-  .play-list .play-hero {
-    padding: 14px;
-  }
   .play-list .play-hero h3 {
     font-size: 21px;
   }
@@ -1066,6 +1064,11 @@
 }
 .play-search > h1 + p {
   margin-bottom: 16px;
+}
+/* "All" is a choice as good as any other, so it looks like one. */
+.conditions [class*="awsui_placeholder_"]:not(#\9):not(#\9) {
+  color: inherit;
+  font-style: normal;
 }
 .play-search .words {
   max-width: 660px;
