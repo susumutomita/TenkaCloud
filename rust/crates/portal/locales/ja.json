@@ -231,8 +231,8 @@
     "endpoint_error_not_own_server": "部門を分けた大会では、自チームの環境のサーバーだけを登録できます。「環境を開く」にあるホスト名を使ってください。",
     "endpoint_error_prerequisite_locked": "この問題を始めるには、先に解く問題を終えてください。",
     "endpoint_error_generic": "エラー: {errorCode}",
-    "info_diagram_label": "アーキテクチャ図",
-    "info_diagram_alt": "問題で使う構成要素とその関係",
+    "info_diagram_label": "全体の図",
+    "info_diagram_alt": "この問題の全体の図",
     "info_diagram_failed": "図を読み込めませんでした。",
     "info_diagram_open": "図を別のタブで開く"
   },
