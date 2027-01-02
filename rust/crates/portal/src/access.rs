@@ -292,8 +292,7 @@ fn Aws(problem: Problem, console: Console) -> impl IntoView {
             return view! { <p>{t.at("sso_credentials.cli.absent")}</p> }.into_any();
         }
         view! {
-            <Commands job=job.get_value() />
-            {in_page.then(|| view! { <p class="small">{t.at("sso_credentials.cli.in_page")}</p> })}
+            <Commands job=job.get_value() sample=in_page />
         }
         .into_any()
     };
@@ -353,7 +352,11 @@ fn Elsewhere(problem: Problem) -> impl IntoView {
 
 /// Keys for the commands of AWS, which last for a short time and are kept nowhere.
 #[component]
-fn Commands(job: String) -> impl IntoView {
+fn Commands(
+    job: String,
+    /// The keys lead nowhere outside of this page.
+    sample: bool,
+) -> impl IntoView {
     #[derive(Deserialize)]
     struct Issued {
         credentials: Credentials,
@@ -418,6 +421,8 @@ fn Commands(job: String) -> impl IntoView {
     };
     view! {
         <p class="step-about">{t.at("sso_credentials.cli.body")}</p>
+        // Nobody should type all of it first and learn this afterwards.
+        {sample.then(|| view! { <p class="small">{t.at("sso_credentials.cli.in_page")}</p> })}
         {trouble}
         {shown}
     }
@@ -431,7 +436,12 @@ fn masked(secret: &str) -> String {
     }
     let (first, last) = (&characters[..4], &characters[characters.len() - 4..]);
     let ends = |part: &[char]| part.iter().collect::<String>();
-    format!("{}{}{}", ends(first), "•".repeat(hidden.min(16)), ends(last))
+    format!(
+        "{}{}{}",
+        ends(first),
+        "•".repeat(hidden.min(16)),
+        ends(last)
+    )
 }
 
 #[component]
@@ -521,10 +531,17 @@ fn Issued(
             "sso_credentials.cli.reveal_secrets_button"
         })
     };
+    // The button that issued them is gone, so the focus goes on to what comes next.
+    let copies = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move || {
+        if let Some(copies) = copies.get() {
+            browser::focus(&copies, "button");
+        }
+    });
     // First what one copies, then how one uses it, and last what one does without them.
     view! {
         {state}
-        <div class="row">
+        <div class="row" node_ref=copies>
             <Show when=move || !expired.get()>
                 <Copy text=script.clone() label=t.at("sso_credentials.cli.copy_export_button") />
             </Show>
@@ -573,16 +590,12 @@ pub fn AccessPage(job: Option<String>) -> impl IntoView {
         let entry = portal.entry(&problem.problem_id);
         let title = problem.clone();
         let title = Signal::derive(move || name(&title, entry.as_ref(), t.locale()));
-        // The way back already names the problem that somebody came from.
-        let heading = (!alone).then(|| {
+        // Whoever came from a problem has the way back to it at the top already.
+        let link = (!alone).then(|| {
             let to = crate::problems::address(&job);
-            view! {
-                <div class="row of">
-                    <h2>{title}</h2>
-                    <Link to=to>{t.at("sso_credentials.open_problem")}</Link>
-                </div>
-            }
+            view! { <Link to=to>{t.at("sso_credentials.open_problem")}</Link> }
         });
+        let heading = view! { <div class="row of"><h2>{title}</h2> {link}</div> };
         let ways = if problem.provider() == "aws" {
             view! { <Aws problem=problem console=console /> }.into_any()
         } else {

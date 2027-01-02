@@ -71,6 +71,7 @@ const BUNDLES: [Bundle; 4] = [
         resets: false,
         files: &[
             "ui/web/base.css",
+            "ui/web/begin.js",
             "ui/web/cloudscape-global.css",
             "ui/web/cloudscape.css",
             "ui/web/favicon.svg",
@@ -89,6 +90,7 @@ const BUNDLES: [Bundle; 4] = [
         resets: false,
         files: &[
             "ui/web/base.css",
+            "ui/web/begin.js",
             "ui/web/cloudscape-global.css",
             "ui/web/cloudscape.css",
             "ui/web/favicon.svg",

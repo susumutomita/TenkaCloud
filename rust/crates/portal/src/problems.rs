@@ -44,7 +44,10 @@ fn progress(problem: &Problem) -> Progress {
         Progress::Cleared
     } else if scoring.is_some_and(|scoring| scoring.flags.iter().any(|flag| flag.solved)) {
         Progress::Started
-    } else if problem.can_be_finished() || problem.is_submission() {
+    } else if problem.can_be_finished()
+        || problem.is_submission()
+        || (problem.score == 0 && problem.last_scored_at.is_none())
+    {
         Progress::Untouched
     } else {
         // What has to be kept running is always being worked on.
@@ -114,8 +117,9 @@ fn state(problem: &Problem, over: bool, t: T) -> AnyView {
             format!("{} ({report})", t.text("study.accepted"))
         }
         (Some(_), _) => t.text("study.accepted"),
+        // What it brought in the end, without what wrong answers and hints cost.
         (None, Some(scoring)) if scoring.kind == "flag" => {
-            let points = scoring.points.unwrap_or_default().to_string();
+            let points = problem.score.to_string();
             t.fill(
                 "quests.submission_cleared_with_points",
                 [("points", points)],
@@ -278,7 +282,6 @@ fn card(
     entry: Option<&Entry>,
     progression: Option<&Progression>,
     gate: &str,
-    first: bool,
     t: T,
 ) -> AnyView {
     let id = &problem.problem_id;
@@ -297,14 +300,12 @@ fn card(
         view! { <p class="faint small">{t.fill("quests.locked_unlock_condition", gate)}</p> }
     });
     let opens = is(Progression::opens_others);
-    let data = challenge(problem, entry, t);
+    let mut data = challenge(problem, entry, t);
+    // The line below the text says it with the points.
+    let solved = t.text(tenkacloud_ui::catalog::SOLVED);
+    data.badges.retain(|(_, text)| *text != solved);
     let router = use_router();
     let to = data.to.clone();
-    let kind = if first && !locked {
-        Kind::Primary
-    } else {
-        Kind::Normal
-    };
     let status = state(problem, use_portal().over(), t);
     view! {
         <ChallengeCard challenge=data>
@@ -316,7 +317,7 @@ fn card(
             </div>
             {unlock}
             <div>
-                <Button kind=kind press=move |()| router.go(&to)>
+                <Button press=move |()| router.go(&to)>
                     {t.text("quests.open")}
                 </Button>
             </div>
@@ -439,12 +440,11 @@ pub fn Problems() -> impl IntoView {
                     entry.as_ref().map_or(u64::MAX, |entry| entry.difficulty),
                 )
             });
-            let card = |(index, (problem, entry)): (usize, &(Problem, Option<Entry>))| {
+            let card = |(problem, entry): &(Problem, Option<Entry>)| {
                 let (entry, progression) = (entry.as_ref(), progression.as_ref());
-                let first = index == 0 && !cleared;
-                card(problem, entry, progression, &gate_name, first, t)
+                card(problem, entry, progression, &gate_name, t)
             };
-            found.into_iter().enumerate().map(card).collect::<Vec<_>>()
+            found.into_iter().map(card).collect::<Vec<_>>()
         })
     };
     let grid = move |cards: Vec<AnyView>| view! { <div class="cards">{cards}</div> }.into_any();
@@ -586,8 +586,11 @@ mod tests {
         json!({
             "problems": [
                 problem("web", flag(false)),
-                problem("done", flag(true)),
-                problem("fight", json!({ "scoring": { "kind": "uptime" } })),
+                problem("done", json!({ "score": 45, "scoring": flag(true)["scoring"] })),
+                problem("fight", json!({
+                    "score": 3, "lastScoredAt": "2026-01-01T00:00:00Z",
+                    "scoring": { "kind": "uptime" },
+                })),
             ],
             "problemCatalog": [{
                 "id": "web", "name": "ウェブ", "category": "Challenge", "difficulty": 2,
@@ -642,7 +645,8 @@ mod tests {
                 "{html}"
             );
             assert!(
-                !open.contains("job-done") && cleared.contains("+50\u{a0}点"),
+                // What wrong answers and hints cost is not in it.
+                !open.contains("job-done") && cleared.contains("+45\u{a0}点"),
                 "{html}"
             );
             assert!(
@@ -692,6 +696,15 @@ mod tests {
             assert_eq!(found(started), ["fight"]);
             assert_eq!(found(Search::default()).len(), 3);
         });
+        // Nobody is on with a battle before it gave its first points.
+        let waiting = json!({ "scoring": { "kind": "uptime" } });
+        screen(
+            json!({ "problems": [problem("fight", waiting)] }),
+            |shown| {
+                let view = shown.portal.view.get_untracked().expect("a view");
+                assert_eq!(progress(&view.problems[0]), Progress::Untouched);
+            },
+        );
     }
 
     #[test]

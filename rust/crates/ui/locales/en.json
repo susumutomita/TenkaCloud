@@ -65,7 +65,7 @@
     "5": "Expert"
   },
   "score_changes": {
-    "col_occurred_at": "Time",
+    "col_occurred_at": "When",
     "col_problem": "Problem",
     "col_source": "Source",
     "col_points": "Change",

@@ -7,7 +7,6 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Deserialize;
 use tenkacloud_ui::brand::BrandMark;
-use tenkacloud_ui::browser;
 use tenkacloud_ui::http::{Api, Call, Failure};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::router::use_router;
@@ -47,23 +46,21 @@ fn grouped(points: i64) -> String {
     format!("{},{:03}", points / 1000, points % 1000)
 }
 
-/// A ranking that is only there for its looks: before signing in there is none to show.
+/// What a ranking looks like. It says that it is an example, and it stands still, so that nobody
+/// takes it for the one of their event.
 #[component]
 fn Board() -> impl IntoView {
-    let ticks = RwSignal::new(0);
-    Effect::new(move || browser::every(1600, move || ticks.update(|ticks| *ticks += 1)));
     let rows = [
         ("team-shogun", 8420),
         ("team-honnoji", 7990),
         ("team-sekigahara", 7710),
     ];
     let row = move |(index, (name, points)): (i64, (&'static str, i64))| {
-        let points = move || points + ticks.get() * (3 - index) * 7;
         view! {
             <div class=if index == 0 { "row lead" } else { "row" }>
                 <span class="rank">{index + 1}</span>
                 <span class="name">{name}</span>
-                <span class="pts">{move || grouped(points())}</span>
+                <span class="pts">{grouped(points)}</span>
             </div>
         }
     };
@@ -93,11 +90,7 @@ fn Stage() -> impl IntoView {
                 <p class="lede">{t.at(lede)}</p>
                 <div class="live-card" aria-hidden="true">
                     <div class="head">
-                        <span>"SECURITY BATTLE ROYALE"</span>
-                        <span class="live">
-                            <span class="d"></span>
-                            "LIVE"
-                        </span>
+                        <span>{t.at("login.example")}</span>
                     </div>
                     <Board />
                 </div>
@@ -227,14 +220,6 @@ fn KeyForm(
     };
     view! {
         <form on:submit=submit novalidate>
-            <div class="note">
-                <span class="ic">"i"</span>
-                <p>
-                    <b>{t.at("login.note_lead")}</b>
-                    " "
-                    {t.at("login.note_body")}
-                </p>
-            </div>
             <div class="field">
                 <div class="label">
                     <label class="name" for="team-login-key">

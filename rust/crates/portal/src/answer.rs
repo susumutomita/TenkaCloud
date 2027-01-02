@@ -226,9 +226,51 @@ pub(crate) fn Shown(#[prop(optional)] middle: bool, children: Children) -> impl 
     }
 }
 
+/// How a problem ended for whoever solved it. An event and a run of one's own say it in the same
+/// way and at the same place.
+#[component]
+pub(crate) fn Won(
+    #[prop(into)] earned: String,
+    account: Option<(Points, Lost)>,
+    /// What else is good to know.
+    more: Option<AnyView>,
+    /// It has just come about.
+    fresh: bool,
+    /// What comes next.
+    children: Children,
+) -> impl IntoView {
+    let t = use_t();
+    let told = view! {
+        <article class="won" role="status">
+            <h2>{t.at("play.won")}</h2>
+            <strong class="earned">{earned}</strong>
+            {account.map(|account| view! { <Accounted account=account /> })}
+            {more}
+            <div class="row">{children()}</div>
+        </article>
+    };
+    if fresh {
+        view! {
+            <Celebration />
+            <Shown middle=true>{told}</Shown>
+        }
+        .into_any()
+    } else {
+        told.into_any()
+    }
+}
+
 /// Paper that rains for three seconds. Everybody who asked for less motion gets none.
 #[component]
 pub(crate) fn Celebration() -> impl IntoView {
+    // It is in front of everything, so it goes when the last piece is down.
+    let falls = RwSignal::new(true);
+    Effect::new(move || {
+        spawn_local(async move {
+            tenkacloud_ui::browser::sleep(4500).await;
+            falls.try_set(false);
+        });
+    });
     let piece = |index: u32| {
         // Spread without a pattern that the eye finds.
         let spread = |step: u32| f64::from((index * step + step / 3) % 100);
@@ -244,10 +286,14 @@ pub(crate) fn Celebration() -> impl IntoView {
         );
         view! { <i style=style></i> }
     };
-    view! {
-        <div class="celebration" aria-hidden="true">
-            {(0..60).map(piece).collect_view()}
-        </div>
+    move || {
+        falls.get().then(|| {
+            view! {
+                <div class="celebration" aria-hidden="true">
+                    {(0..60).map(piece).collect_view()}
+                </div>
+            }
+        })
     }
 }
 
@@ -510,12 +556,6 @@ pub fn OneAnswer() -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let scoring = played.part(|problem| problem.scoring.clone());
-    let points = move || {
-        scoring
-            .with(|scoring| scoring.as_ref()?.points)
-            .unwrap_or_default()
-    };
-    let points = move || [("points", points().to_string())];
     let hints = Signal::derive(move || {
         scoring
             .with(|scoring| scoring.as_ref().map(|scoring| scoring.hints.clone()))
@@ -536,66 +576,56 @@ pub fn OneAnswer() -> impl IntoView {
     let sender = Sender::new(None);
     let answer = RwSignal::new(String::new());
     let solved = Memo::new(move |_| submitted.get() || sender.is_right());
+    let nothing = RwSignal::new(false);
+    // With an answer in the field, handing it in is what comes next.
+    Effect::new(move || {
+        let typed = answer.with(|answer| !answer.trim().is_empty());
+        played.answers.set(typed);
+        if typed {
+            nothing.set(false);
+        }
+    });
     let submit = move |event: SubmitEvent| {
         event.prevent_default();
         let answer = answer.get_untracked();
+        nothing.set(answer.trim().is_empty());
         if !answer.trim().is_empty() {
             sender.hand_in(t, async { Ok(answer) }, None);
         }
     };
-    let browser_catalog = played.portal.config().browser_catalog;
-    // The result of a run of one's own has it already. Before the answer counts it would be wrong.
-    let account = played.part(|problem| {
-        let lost = |(_, lost): &(Points, Lost)| *lost != Lost::default();
-        let account = problem.cleared().then(|| problem.account()).flatten();
-        account.filter(lost)
-    });
-    let account = move || {
-        let account = account.get().filter(|_| !played.is_own())?;
-        Some(view! { <Accounted account=account /> })
+    let wrong = move || {
+        let text = || t.text("problem_panel.answer_missing");
+        nothing.get().then(text)
     };
+    let browser_catalog = played.portal.config().browser_catalog;
+    let result = played.part(|problem| {
+        let account = problem.cleared().then(|| problem.account()).flatten();
+        (problem.cleared(), problem.score, account)
+    });
     let cleared = move || {
-        let (title, body) = match sender.verdict.get() {
-            Some(Verdict::Ok {
-                score_delta,
-                total_score,
-            }) => (
-                t.fill(
-                    "problem_panel.ok_alert_header",
-                    [("delta", score_delta.to_string())],
-                ),
-                t.fill(
-                    "problem_panel.ok_alert_body",
-                    [("total", total_score.to_string())],
-                ),
-            ),
-            _ => (
-                t.fill("problem_panel.celebrate_header", points()),
-                t.text("problem_panel.celebrate_body"),
-            ),
-        };
-        let news = view! {
-            <Notice tone=Tone::Good title=title>
-                {body}
-                {account}
-            </Notice>
-            <Onward />
-            {browser_catalog.then(|| view! { <tenkacloud_ui::author::CreateLink /> })}
-        };
-        if sender.is_right() {
-            view! {
-                <Celebration />
-                <Shown middle=true>{news}</Shown>
+        let (counted, score, account) = result.get();
+        let total = match sender.verdict.get() {
+            Some(Verdict::Ok { total_score, .. }) => {
+                let total = [("total", total_score.to_string())];
+                let text = t.fill("problem_panel.ok_alert_body", total);
+                Some(view! { <p>{text}</p> }.into_any())
             }
-            .into_any()
-        } else {
-            news.into_any()
-        }
+            _ => None,
+        };
+        // The score of the problem comes a moment after the verdict.
+        counted.then(|| {
+            view! {
+                <Won earned=t.points(score) account=account more=total fresh=sender.is_right()>
+                    <Onward />
+                    {browser_catalog.then(|| view! { <tenkacloud_ui::author::CreateLink /> })}
+                </Won>
+            }
+        })
     };
     let form = move || {
         view! {
             <form class="stack" on:submit=submit>
-                <Field label=t.at("play.value")>
+                <Field label=t.at("play.value") wrong=Signal::derive(wrong)>
                     <Line
                         text=answer
                         example=t.at("problem_panel.flag_placeholder")
@@ -603,9 +633,14 @@ pub fn OneAnswer() -> impl IntoView {
                     />
                 </Field>
                 <div>
-                    <Button submits=true busy=sender.busy>
-                        {t.at("play.check")}
-                    </Button>
+                    {move || {
+                        let kind = if played.answers.get() { Kind::Primary } else { Kind::Normal };
+                        view! {
+                            <Button kind=kind submits=true busy=sender.busy>
+                                {t.at("play.check")}
+                            </Button>
+                        }
+                    }}
                 </div>
             </form>
             <Outcome sender=sender />

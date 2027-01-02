@@ -1,6 +1,11 @@
 /* What only the screens of participants have. */
 @layer page {
   /* The result of a run is the first thing that somebody sees after the last answer. */
+  /* In the step where the answer was asked for, the step is its frame. */
+  .step .won {
+    padding: 24px 16px;
+    border: 0;
+  }
   .won {
     display: grid;
     gap: 12px;
@@ -151,7 +156,7 @@
         inset-block-start: min(calc(var(--top) + 60px), calc(100vh - var(--height, 0px) - 16px));
         align-self: start;
       }
-      /* The paper falls in front of the line with the clock too. */
+      /* While the paper falls, it is in front of the line with the clock too. */
       & > .do:has(.celebration) {
         z-index: 5;
       }
@@ -236,6 +241,13 @@
   .ways > * {
     align-content: start;
   }
+  /* Beside a long list of keys the way into the console goes along with the page. */
+  @media (min-width: 900px) {
+    .ways:has(.values) > :first-child {
+      position: sticky;
+      inset-block-start: calc(var(--top) + 60px);
+    }
+  }
   .ways h3 {
     font-size: 15px;
     line-height: 20px;
@@ -251,7 +263,7 @@
   }
   /* A thumb needs more room than a pointer. */
   @media (max-width: 688px) {
-    :is(.step, .won, .part, .cards) button,
+    :is(.step, .won, .part, .cards) button:not(.chip),
     .step input:not([type="checkbox"]),
     .dialog .foot button {
       min-height: 44px;
@@ -273,6 +285,8 @@
   }
 
   .you {
+    display: inline-block;
+    white-space: nowrap;
     font-size: 12px;
     font-weight: 400;
     line-height: 16px;
@@ -400,6 +414,10 @@
     table-layout: auto;
     & :is(th, td) > div:not(#\9) {
       padding-inline: 4px !important;
+      white-space: nowrap !important;
+    }
+    /* Only the name of a team takes several lines. */
+    & td:nth-child(2) > div:not(#\9) {
       white-space: normal !important;
       overflow-wrap: anywhere;
     }

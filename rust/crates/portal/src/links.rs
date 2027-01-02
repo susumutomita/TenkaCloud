@@ -62,8 +62,8 @@ pub fn Launch() -> impl IntoView {
     let action = move || match target.get() {
         (Action::OpenAccess, _) if played.portal.offers_aws() => {
             let open = move |()| router.go(&crate::access::address(&played.job.get_value()));
-            // After the answer there is something else to do next.
-            let kind = if lab.get() || cleared.get() {
+            // With an answer there is something else to do next.
+            let kind = if lab.get() || cleared.get() || played.answers.get() {
                 Kind::Normal
             } else {
                 Kind::Primary

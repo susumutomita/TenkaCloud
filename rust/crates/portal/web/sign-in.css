@@ -131,29 +131,6 @@
   letter-spacing: 0.04em;
   color: rgba(255, 255, 255, 0.55);
 }
-.tc-login .live-card .head .live {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: #ff6a5e;
-}
-.tc-login .live-card .head .live .d {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--battle);
-  animation: tc-login-ping 1.6s infinite;
-}
-@keyframes tc-login-ping {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
-
 .tc-login .live-card .row {
   display: grid;
   grid-template-columns: 22px 1fr auto;

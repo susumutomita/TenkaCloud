@@ -124,8 +124,8 @@ impl Kind {
 pub fn Button(
     #[prop(optional)] kind: Kind,
     /// One of `svg`, in front of the text.
-    #[prop(optional)]
-    icon: Option<&'static str>,
+    #[prop(optional, into)]
+    icon: Option<Signal<&'static str>>,
     /// Nobody can press it at the moment.
     #[prop(optional, into)]
     off: Signal<bool>,
@@ -156,7 +156,7 @@ pub fn Button(
         if busy.get() {
             Some(view! { <Spinner class=class off=true /> }.into_any())
         } else {
-            icon.map(|icon| view! { <Icon of=icon class=class /> }.into_any())
+            icon.map(|icon| view! { <Icon of=icon.get() class=class /> }.into_any())
         }
     };
     view! {
@@ -871,16 +871,29 @@ pub fn Copy(
             true => (Tone::Good, "parts.copied"),
             false => (Tone::Bad, "parts.copy_failed"),
         };
-        Some(view! { <Status tone=good>{t.text(says)}</Status> })
+        // The button itself shows that it went well, so that nothing beside it moves.
+        Some(view! {
+            <span class:unseen=good == Tone::Good>
+                <Status tone=good>{t.text(says)}</Status>
+            </span>
+        })
     };
     let label = label.unwrap_or_else(|| t.at("parts.copy"));
+    let went_well = move || copied.get() == Some(true);
+    let icon = Signal::derive(move || match went_well() {
+        true => svg::STATUS_POSITIVE,
+        false => svg::COPY,
+    });
     let button = match kind {
-        Kind::Icon => {
-            view! { <Button kind=kind icon=svg::COPY label=label press=copy /> }.into_any()
-        }
+        Kind::Icon => view! { <Button kind=kind icon=icon label=label press=copy /> }.into_any(),
         _ => view! {
-            <Button kind=kind icon=svg::COPY press=copy>
-                {label}
+            <Button kind=kind icon=icon press=copy>
+                <span class="instead">
+                    <span class:off=went_well>{label}</span>
+                    <span aria-hidden="true" class:off=move || !went_well()>
+                        {t.at("parts.copied")}
+                    </span>
+                </span>
             </Button>
         }
         .into_any(),

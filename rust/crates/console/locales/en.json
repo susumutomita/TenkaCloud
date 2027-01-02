@@ -197,7 +197,7 @@
     "empty": "No problems registered yet.",
     "warning_docker_unreachable": "Docker cannot be reached, so problems that need Docker cannot be chosen. Start Docker, then restart TenkaCloud.",
     "warning_docker_public": "Problems that need Docker cannot be chosen while the competition is public.",
-    "place_local": "Inside TenkaCloud",
+    "place_local": "No cloud needed",
     "status_ready": "Ready",
     "status_draft": "In development",
     "status_deprecated": "To be withdrawn"

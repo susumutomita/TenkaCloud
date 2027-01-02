@@ -77,7 +77,7 @@ fn nice_step(range: i64) -> i64 {
 }
 
 impl Scale {
-    fn of(lines: &[Line]) -> Option<Self> {
+    fn of(lines: &[Line], now: i64) -> Option<Self> {
         let points = || lines.iter().flat_map(|line| &line.points);
         let from = points().map(|(at, _)| *at).min()?;
         let last = points().map(|(at, _)| *at).max()?;
@@ -85,8 +85,9 @@ impl Scale {
         let low = scores().fold(0.0, f64::min).floor() as i64;
         let high = scores().fold(10.0, f64::max).ceil() as i64;
         let step = nice_step(high - low);
-        // One moment alone would have no width.
-        let to = last.max(from + 60_000);
+        // One moment alone would have no width. Nothing is told about what is still to come.
+        let to = last.max(now.min(from + 60_000));
+        let from = from.min(to - 60_000);
         Some(Self {
             // The first change is one that the eye can see.
             from: from - (to - from) / 40,
@@ -152,7 +153,7 @@ fn apart(ends: Vec<(f64, String)>) -> Vec<(f64, String)> {
 /// Lines of scores.
 #[component]
 pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
-    let scale = Scale::of(&lines)?;
+    let scale = Scale::of(&lines, time::now())?;
     let plot = NodeRef::<html::Div>::new();
     let pointed = RwSignal::new(None);
     // One's own line is green, and the first few others have colors of their own.
@@ -342,13 +343,13 @@ mod tests {
     fn puts_round_numbers_at_the_side() {
         assert_eq!([0, 10, 11, 26, 700].map(nice_step), [1, 2, 5, 10, 200]);
         let lines = [line("a", true, &[(0, 130), (400_000, -140)])];
-        let scale = Scale::of(&lines).expect("scale");
+        let scale = Scale::of(&lines, i64::MAX).expect("scale");
         assert_eq!((scale.low, scale.high, scale.step), (-50, 150, 50));
         let path = scale.path(&lines[0]);
         assert_eq!(path, "M0 75.00H2.44V10.00H100.00V80.00H100");
         // Whoever has no points yet is there as well.
         assert_eq!(scale.path(&line("b", false, &[])), "M0 75.00H100");
-        assert_eq!(Scale::of(&[]), None);
+        assert_eq!(Scale::of(&[], i64::MAX), None);
     }
 
     #[test]
@@ -380,7 +381,7 @@ mod tests {
             line("late", false, &[(90_000, 100)]),
             line("own", true, &[(0, 10)]),
         ];
-        let scale = Scale::of(&lines).expect("scale");
+        let scale = Scale::of(&lines, i64::MAX).expect("scale");
         let named = |x, y| {
             scale
                 .closest(&lines, x, y)

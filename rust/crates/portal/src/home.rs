@@ -145,10 +145,7 @@ pub fn Home() -> impl IntoView {
             let view = view.as_ref()?;
             Some(view.team.team_name.clone())
         });
-        let name = name.unwrap_or_default();
-        let short: String = name.chars().take(24).collect();
-        let more = if short == name { "" } else { "…" };
-        t.fill("home.welcome", [("teamName", short + more)])
+        t.fill("home.welcome", [("teamName", name.unwrap_or_default())])
     };
     let event = t.at(portal.config().title());
     let about = move || t.fill("home.welcome_description", [("eventTitle", event.get())]);

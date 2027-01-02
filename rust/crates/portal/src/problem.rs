@@ -97,16 +97,21 @@ fn Review() -> impl IntoView {
     let t = use_t();
     let title = played.part(move |problem| problem.title(t.locale()).to_owned());
     let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
+    // Everything stays where it was, and the result stands where the answer was asked for.
     view! {
+        <crate::play::Leave />
         <Title text=title />
-        <crate::play::Solved />
-        <div class="task">
+        <Badges played=played />
+        <div class="task beside">
             <div class="stack read">
-                <Writeup />
-                <crate::answer::ReviewedAnswers />
                 {move || instructions.get().map(|text| view! { <Markdown source=text /> })}
             </div>
+            <div class="stack do">
+                <crate::play::Solved />
+                <crate::answer::ReviewedAnswers />
+            </div>
         </div>
+        <Writeup />
     }
 }
 
@@ -212,6 +217,22 @@ impl Lock {
     }
 }
 
+/// What a problem is, in a few words under its name.
+#[component]
+fn Badges(played: Played) -> impl IntoView {
+    let t = use_t();
+    let portal = played.portal;
+    let entry = Memo::new(move |_| portal.entry(&played.id.read_value()));
+    let badges = played.part(move |problem| entry.with(|entry| badges(problem, entry.as_ref(), t)));
+    move || {
+        let badge = |(tone, text)| view! { <Badge tone=tone>{text}</Badge> };
+        let badges = badges.get();
+        (!badges.is_empty()).then(
+            || view! { <div class="row">{badges.into_iter().map(badge).collect_view()}</div> },
+        )
+    }
+}
+
 #[component]
 fn Known(played: Played, children: Children) -> impl IntoView {
     let t = use_t();
@@ -235,19 +256,11 @@ fn Known(played: Played, children: Children) -> impl IntoView {
     let local = portal
         .view
         .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
-    let badges = played.part(move |problem| entry.with(|entry| badges(problem, entry.as_ref(), t)));
-    let badges = move || {
-        let badge = |(tone, text)| view! { <Badge tone=tone>{text}</Badge> };
-        let badges = badges.get();
-        (!badges.is_empty()).then(
-            || view! { <div class="row">{badges.into_iter().map(badge).collect_view()}</div> },
-        )
-    };
     view! {
         // A run of one's own has the same way back at the same place, beside its clock.
         {(!local).then(|| view! { <div class="way-back">{children()}</div> })}
         <Title text=title about=Signal::derive(about) />
-        {badges}
+        <Badges played=played />
         {move || view! { <Authors people=people.get() /> }}
         {move || lock.get().notice(t)}
         <ReadOnly />
@@ -616,10 +629,15 @@ fn Facts(
             scoring
                 .is_some_and(|scoring| scoring.keeps_scoring())
                 .then(|| problem.last_scored_at.clone()),
+            problem.cleared() && asked_for(problem) == Asked::Flag,
         )
     });
     move || {
-        let (score, worth, health, scored) = facts.get();
+        let (score, worth, health, scored, told) = facts.get();
+        // The result of the one answer says all of it.
+        if told {
+            return None;
+        }
         if beside_panels && worth.is_none() && health.is_none() && scored.is_none() {
             return None;
         }
@@ -1161,7 +1179,7 @@ mod tests {
     }
 
     #[test]
-    fn solo_review_keeps_the_authorized_explanation_and_opened_hints_before_the_prompt() {
+    fn solo_review_keeps_the_prompt_the_opened_hints_and_the_authorized_explanation() {
         let solved = problem(
             "p",
             json!({"name":"Sample door","instructions":"Read the prompt.","score":100,
@@ -1176,11 +1194,11 @@ mod tests {
                 let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
                 let parts = [
                     "Sample door",
+                    "Read the prompt.",
                     &t.text("play.won"),
                     "100\u{a0}点",
-                    "The sample opened.",
                     "First clue",
-                    "Read the prompt.",
+                    "The sample opened.",
                 ];
                 let positions =
                     parts.map(|part| html.find(part).unwrap_or_else(|| panic!("missing {part}")));

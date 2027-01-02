@@ -85,9 +85,14 @@ pub fn Tool(
             <button
                 type="button"
                 class=class
-                disabled=busy
+                // Disabled, it would lose the focus.
+                aria-disabled=move || busy.get().then_some("true")
                 aria-busy=move || busy.get().then_some("true")
-                on:click=move |_| press.run(())
+                on:click=move |_| {
+                    if !busy.get_untracked() {
+                        press.run(());
+                    }
+                }
             >
                 {icon.map(|icon| move || view! { <Icon of=icon.get() /> })}
                 <span class=of_text>{text}</span>
@@ -184,6 +189,17 @@ pub fn Shell(
     Effect::new(move || {
         router.path();
         tools_open.set(false);
+    });
+    // Whoever came by the keyboard goes on inside of the new page and not before the menu again.
+    let page = NodeRef::<html::Main>::new();
+    Effect::new(move |was: Option<String>| {
+        let path = router.path();
+        if was.is_some_and(|was| was != path)
+            && let Some(page) = page.get_untracked()
+        {
+            let _ = page.focus();
+        }
+        path
     });
     // Where the words of the tools leave less than half of the title, their icons are enough.
     let bar = NodeRef::<html::Header>::new();
@@ -354,7 +370,7 @@ pub fn Shell(
                         </div>
                     </div>
                 </nav>
-                <main class="content stack">{children()}</main>
+                <main class="content stack" tabindex="-1" node_ref=page>{children()}</main>
             </div>
         </div>
     }

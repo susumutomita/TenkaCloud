@@ -65,7 +65,7 @@
     "5": "エキスパート"
   },
   "score_changes": {
-    "col_occurred_at": "時刻",
+    "col_occurred_at": "いつ",
     "col_problem": "問題",
     "col_source": "種類",
     "col_points": "増減",
@@ -84,7 +84,7 @@
     "reason_hint": "ヒントを見た",
     "reason_gate_bonus": "最初の問題を解いた (1 回だけ)",
     "source_coordination": "バトル",
-    "reason_coordination": "バトルの得点変化",
+    "reason_coordination": "バトルのスコアの変化",
     "coordination_prove": "PROVE の採点",
     "coordination_cipher": "CIPHER の採点",
     "coordination_leak": "LEAK の採点",
@@ -96,7 +96,7 @@
     "coordination_rotate": "ROTATE による減点",
     "coordination_hint": "ヒントの使用",
     "coordination_deadline": "お題の期限切れ",
-    "coordination_coordination": "バトルの得点変化",
+    "coordination_coordination": "バトルのスコアの変化",
     "coordination_sync": "試合状態とのスコア同期",
     "coordination_duel-hunt": "DUEL と HUNT の精算",
     "coordination_duel-deadline": "DUEL の不戦勝とお題の期限切れ",

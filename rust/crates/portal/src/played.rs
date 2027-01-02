@@ -13,6 +13,8 @@ pub struct Played {
     pub id: StoredValue<String>,
     pub job: StoredValue<String>,
     problem: Memo<Problem>,
+    /// Somebody has an answer ready to hand in.
+    pub answers: RwSignal<bool>,
 }
 
 impl Played {
@@ -30,6 +32,7 @@ impl Played {
             id,
             job,
             problem,
+            answers: RwSignal::new(false),
         };
         provide_context(played);
         played

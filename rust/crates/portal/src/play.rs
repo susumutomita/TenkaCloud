@@ -289,28 +289,35 @@ pub fn End() -> impl IntoView {
             busy=busy
             act=end
         >
-            <p>{t.at("play.stop_about")}</p>
+            <p>{t.at("play.stop_warning")}</p>
         </Confirm>
     }
 }
 
+/// How a run of one's own ended. Its environment is gone by now.
 #[component]
 pub fn Solved() -> impl IntoView {
     let portal = use_portal();
     let t = use_t();
     let score = portal
         .view
-        .with_untracked(|view| view.as_ref().map(|v| v.total_score.to_string()))
+        .with_untracked(|view| view.as_ref().map(|v| v.total_score))
         .unwrap_or_default();
-    let actions = match (local_return(portal), results(portal)) {
-        (Some(back), Some(next)) => {
-            let create = format!("{}/create", back.trim_end_matches("/play"));
-            view! {
-                <Button kind=Kind::Primary press=move |()|browser::open_here(&next)>{t.at("play.next")}</Button>
-                <Button press=move |()|browser::open_here(&create)>{t.at("create.title")}</Button>
-            }.into_any()
+    let create = local_return(portal).map(|back| {
+        let create = format!("{}/create", back.trim_end_matches("/play"));
+        view! {
+            <Button press=move |()| browser::open_here(&create)>{t.at("create.title")}</Button>
         }
-        _ => view! {<Exit />}.into_any(),
+    });
+    let next = match results(portal) {
+        Some(next) => view! {
+            <Button kind=Kind::Primary press=move |()| browser::open_here(&next)>
+                {t.at("play.another")}
+            </Button>
+        }
+        .into_any(),
+        // With no list to go back to, there is still a way out.
+        None => view! { <Exit /> }.into_any(),
     };
     let account = portal
         .view
@@ -322,18 +329,31 @@ pub fn Solved() -> impl IntoView {
             Some(problem.problem_id.clone())
         });
         if let Some(problem) = problem {
-            Kept::Tab.set(&tenkacloud_ui::catalog::solved_in_page(&problem), &score);
+            let key = tenkacloud_ui::catalog::solved_in_page(&problem);
+            Kept::Tab.set(&key, &score.to_string());
         }
     }
+    let more = view! { <p>{t.at("play.cleaned")}</p> }.into_any();
     view! {
-        <crate::answer::Celebration />
-        <crate::answer::Shown middle=true>
-            <article class="won" role="status">
-                <h2>{t.at("play.won")}</h2>
-                <strong class="earned">{t.fill("play.points",[("score",score)])}</strong>
-                {account.map(|account| view! { <crate::answer::Accounted account=account /> })}
-                <div class="row">{actions}</div>
-            </article>
-        </crate::answer::Shown>
+        <crate::answer::Won earned=t.points(score) account=account more=Some(more) fresh=true>
+            {next} {create}
+        </crate::answer::Won>
     }
+}
+
+/// The way back to the list from a run that is over. The list takes it in.
+#[component]
+pub fn Leave() -> impl IntoView {
+    let t = use_t();
+    let portal = use_portal();
+    results(portal).map(|list| {
+        let press = move |()| browser::open_here(&list);
+        view! {
+            <div class="own-clock">
+                <div class="row apart way-back">
+                    <Back text=t.at("play.all_challenges") press=press />
+                </div>
+            </div>
+        }
+    })
 }

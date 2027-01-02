@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use tenkacloud_ui::browser;
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
-use tenkacloud_ui::parts::Menu;
+use tenkacloud_ui::parts::{Confirm, Menu};
 use tenkacloud_ui::router::{Redirect, Router, use_router};
 use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
 
@@ -18,7 +18,7 @@ use crate::news::NewsPage;
 use crate::problem::ProblemPage;
 use crate::problems::Problems;
 use crate::scores::{Scoreboard, Scores};
-use crate::setup::Setup;
+use crate::setup::{Rename, Setup};
 use crate::state::{Portal, use_portal};
 
 pub static TEXTS: Texts = Texts {
@@ -99,7 +99,9 @@ fn step(portal: Portal, router: Router) -> Step {
         // An invitation leads to a further team, so its owner signs in with it first.
         (true, Some(_), "/login") if portal.invited.get() => Step::Login,
         (true, Some(_), "/login") => Step::Go("/"),
-        (true, Some(_), "/setup") => Step::Setup,
+        (true, Some(false), "/setup") => Step::Setup,
+        // Whoever has a name changes it where they are.
+        (true, Some(true), "/setup") => Step::Go("/"),
         (true, Some(false), _) => Step::Go("/setup"),
         (true, Some(true), _) => Step::Inside,
     }
@@ -257,10 +259,41 @@ fn Tools() -> impl IntoView {
     }
 }
 
+/// What the menu of the team asks in front of the page.
+#[derive(Clone, Copy)]
+struct Asks {
+    rename: RwSignal<bool>,
+    leave: RwSignal<bool>,
+}
+
+/// Signing in again takes the key of the team, which this browser does not keep.
+#[component]
+fn Questions(asks: Asks) -> impl IntoView {
+    let t = use_t();
+    let portal = use_portal();
+    let about = if portal.config().keys {
+        "nav.sign_out_key"
+    } else {
+        "nav.sign_out_account"
+    };
+    view! {
+        <Rename open=asks.rename />
+        <Confirm
+            title=t.at("nav.sign_out_ask")
+            open=asks.leave
+            action=t.at("nav.sign_out")
+            act=move |()| portal.leave()
+        >
+            <p>{t.at(about)}</p>
+        </Confirm>
+    }
+}
+
 #[component]
 fn EventTools() -> impl IntoView {
     let t = use_t();
     let portal = use_portal();
+    let asks = expect_context::<Asks>();
     let router = use_router();
     let score = move || {
         portal.view.with(|view| {
@@ -284,8 +317,25 @@ fn EventTools() -> impl IntoView {
         })
     };
     let mark = move || match portal.follows.get() {
-        true => svg::STATUS_POSITIVE,
+        true => svg::STATUS_IN_PROGRESS,
         false => svg::STATUS_STOPPED,
+    };
+    // Whoever asks for the newest state sees when it is there.
+    let fetched = RwSignal::new(false);
+    let fetch = move |()| {
+        portal.refresh();
+        leptos::task::spawn_local(async move {
+            while portal.refreshing.try_get_untracked() == Some(true) {
+                browser::sleep(100).await;
+            }
+            fetched.try_set(true);
+            browser::sleep(2000).await;
+            fetched.try_set(false);
+        });
+    };
+    let fetches = move || match fetched.get() {
+        true => svg::STATUS_POSITIVE,
+        false => svg::REFRESH,
     };
     let team = Signal::derive(move || {
         portal
@@ -296,14 +346,14 @@ fn EventTools() -> impl IntoView {
     let items = Signal::derive(move || {
         let mut items: Vec<(String, Callback<()>)> = Vec::new();
         if !portal.read_only() {
-            let rename = move |()| router.go("/setup");
+            let rename = move |()| asks.rename.set(true);
             items.push((t.text("nav.change_team_name"), Callback::new(rename)));
         }
         if portal.has_teams() {
             let leave = move |()| portal.leave_team();
             items.push((t.text("nav.switch_team"), Callback::new(leave)));
         }
-        let leave = move |()| portal.leave();
+        let leave = move |()| asks.leave.set(true);
         items.push((t.text("nav.sign_out"), Callback::new(leave)));
         items
     });
@@ -318,10 +368,10 @@ fn EventTools() -> impl IntoView {
     view! {
         <LanguageMenu />
         <Tool
-            icon=svg::REFRESH
+            icon=Signal::derive(fetches)
             text=t.at("nav.refresh_latest")
             busy=portal.refreshing
-            press=move |()| portal.refresh()
+            press=fetch
         />
         <Tool
             icon=Signal::derive(mark)
@@ -360,6 +410,11 @@ fn Inside() -> impl IntoView {
     let router = use_router();
     let console = Console::new(portal);
     provide_context(console);
+    let asks = Asks {
+        rename: RwSignal::new(false),
+        leave: RwSignal::new(false),
+    };
+    provide_context(asks);
     portal.follow();
     let shown = Memo::new(move |_| {
         portal.view.with(|value| match value {
@@ -402,6 +457,7 @@ fn Inside() -> impl IntoView {
             tools=|| view! { <Tools /> }
         >
             <Moments also=move || console.trouble(t) />
+            <Questions asks=asks />
             {move || match shown.get() {
                 Screen::Loading => view! {<crate::play::Exit /> <p>{move || t.text(if portal.error.with(Option::is_some) {"play.retry_notice"}else{"app.loading"})}</p>}.into_any(),
                 Screen::Home => view! { <Home /> }.into_any(),

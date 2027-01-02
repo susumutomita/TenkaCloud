@@ -1,4 +1,9 @@
 // The page may run no script of its own, so this file starts the module.
-import start from "./console.js";
+import { begin } from "./begin.js";
 
-start({ module_or_path: new URL("./console_bg.wasm", import.meta.url) });
+async function load() {
+  const { default: start } = await import("./console.js");
+  await start({ module_or_path: new URL("./console_bg.wasm", import.meta.url) });
+}
+
+begin(load, "tenkacloud.application-admin.locale");

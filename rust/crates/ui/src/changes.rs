@@ -68,7 +68,7 @@ fn is_held(changes: &[Change]) -> bool {
     })
 }
 
-/// Accepts newest first. Show a single team in order so each total follows the previous one.
+/// Accepts newest first, and shows them so: what somebody looks for has just come about.
 #[component]
 pub fn Changes(
     changes: Vec<Change>,
@@ -82,13 +82,8 @@ pub fn Changes(
     let t = use_t();
     let count = changes.len().div_ceil(PAGE).max(1);
     let is_several = !teams.is_empty();
-    // The newest change is last for a team and first for the organizer.
-    let page = RwSignal::new(if is_several { 1 } else { count });
+    let page = RwSignal::new(1);
     let is_held = !is_several && is_held(&changes);
-    let mut changes = changes;
-    if !is_several {
-        changes.reverse();
-    }
     let none = changes.is_empty().then(|| {
         let (title, about) = ("score_changes.empty_header", "score_changes.empty_hint");
         view! { <Nothing title=t.text(title) about=t.text(about) /> }.into_any()
@@ -248,7 +243,7 @@ mod tests {
     fn opens_on_the_page_with_the_newest_change() {
         Owner::new().with(|| {
             T::provide(&TEXTS);
-            for (len, rows) in [(20, 20), (21, 1), (40, 20), (41, 1)] {
+            for (len, rows) in [(20, 20), (21, 20), (40, 20), (41, 20)] {
                 let mut changes = vec![change("flag", None, 5); len];
                 changes[0] = change("flag", None, 7);
                 let page = view! { <Changes changes=changes /> }.to_html();
@@ -265,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_teams_totals_in_chronological_order() {
+    fn reads_a_teams_totals_from_the_newest() {
         Owner::new().with(|| {
             T::provide(&TEXTS);
             let changes = vec![after(100, 50), after(-30, -50), after(-20, -20)];
@@ -274,7 +269,7 @@ mod tests {
             let first = page.find("-20\u{a0}pt").expect("first hint");
             let second = page.find("-50\u{a0}pt").expect("second total");
             let award = page.find("+100\u{a0}pt").expect("award");
-            assert!(first < second && second < award);
+            assert!(award < second && second < first);
         });
     }
 

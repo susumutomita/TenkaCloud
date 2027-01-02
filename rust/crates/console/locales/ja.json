@@ -197,7 +197,7 @@
     "empty": "問題がまだ登録されていません。",
     "warning_docker_unreachable": "Docker に接続できないため、Docker を使う問題は選べません。Docker を起動してから、TenkaCloud を起動し直してください。",
     "warning_docker_public": "公開して開催している間は、Docker を使う問題は選べません。",
-    "place_local": "TenkaCloud の中",
+    "place_local": "クラウド不要",
     "status_ready": "出題できます",
     "status_draft": "開発中",
     "status_deprecated": "廃止予定"

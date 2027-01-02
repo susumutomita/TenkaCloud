@@ -24,6 +24,52 @@
     overflow-wrap: anywhere;
   }
 
+  /* Until the first screen is there: see begin.js. */
+  #starting {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 16px;
+    min-height: 100vh;
+    margin: 0;
+    padding: 24px;
+    box-sizing: border-box;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--faint);
+    & > .turns {
+      width: 28px;
+      height: 28px;
+      box-sizing: border-box;
+      border: 3px solid var(--soft);
+      border-block-start-color: var(--link);
+      border-radius: 50%;
+      animation: turns 0.8s linear infinite;
+    }
+    &.failed {
+      color: var(--text);
+      & > .turns {
+        display: none;
+      }
+    }
+    & > button {
+      min-height: 32px;
+      padding: 4px 20px;
+      font: inherit;
+      font-weight: 700;
+      color: var(--link);
+      background: #ffffff;
+      border: 2px solid var(--link);
+      border-radius: 20px;
+      cursor: pointer;
+    }
+  }
+  @keyframes turns {
+    to {
+      rotate: 1turn;
+    }
+  }
+
   /* The pages before signing in have their own styles. */
   :where(.shell, .report) {
     font-size: 14px;
@@ -235,6 +281,30 @@
     background: #ffffff;
     border: 1px solid var(--edge);
     border-radius: 16px;
+  }
+
+  /* It takes the focus after a change of the page, and nobody works in it. */
+  main.content:focus {
+    outline: none;
+  }
+  /* One text in the place of another, without moving anything. */
+  .instead {
+    display: inline-grid;
+    & > * {
+      grid-area: 1 / 1;
+    }
+    & > .off {
+      visibility: hidden;
+    }
+  }
+  /* For whoever hears the page. */
+  .unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   /* Values with a line between the columns. How many there are depends on the room. */
@@ -609,6 +679,13 @@
     }
     & > .bar .tools > :last-child > * {
       margin-inline-end: 16px;
+    }
+    /* A long name of a team ends with dots here. The pages have all of it. */
+    & > .bar .tools button[aria-haspopup="menu"] > span:nth-child(2) {
+      max-width: 11em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     /* The words of all of them are as far from the picture as those of a menu. */
     & > .bar .tools .bare > span:last-child {
@@ -1069,6 +1146,15 @@
 .play-search > h1 + p {
   margin-bottom: 16px;
 }
+/* A thumb needs more room than a pointer. */
+@media (max-width: 688px) {
+  .conditions :is([role="combobox"], [aria-haspopup="listbox"], input):not(#\9) {
+    min-height: 44px;
+  }
+  .catalog-tags .chip:not(#\9) {
+    min-height: 36px;
+  }
+}
 /* "All" is a choice as good as any other, so it looks like one. */
 .conditions [class*="awsui_placeholder_"]:not(#\9):not(#\9) {
   color: inherit;
@@ -1094,19 +1180,21 @@
   }
 }
 .play-location {
+  display: flex;
+  align-items: center;
   margin-inline-start: auto;
   white-space: nowrap;
 }
-.play-location button[aria-haspopup="menu"]::before {
+/* The button draws its focus with its own `::before`. */
+.play-location::before {
   content: "";
+  flex: none;
   background: #ffb852;
-  display: inline-block;
   width: 9px;
   height: 9px;
-  margin-inline-end: 6px;
   border-radius: 50%;
 }
-.play-location.ready button[aria-haspopup="menu"]::before {
+.play-location.ready::before {
   background: #56d88a;
 }
 /* The dot is its picture. The globe is that of the language beside it. */

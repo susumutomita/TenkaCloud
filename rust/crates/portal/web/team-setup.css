@@ -399,18 +399,6 @@
     transform: rotate(360deg);
   }
 }
-.tc-team-setup .skip {
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-.tc-team-setup .skip:hover {
-  color: var(--ink);
-}
-
 .tc-team-setup .changelater {
   margin-top: 22px;
   font-size: 12px;
@@ -458,7 +446,7 @@
   .tc-team-setup .actions {
     flex-wrap: wrap;
   }
-  .tc-team-setup :is(.submit, .skip) {
+  .tc-team-setup .submit {
     flex: 1 1 100%;
     min-height: 44px;
   }
