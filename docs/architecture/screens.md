@@ -137,6 +137,17 @@ A page of the AWS console that a challenge names, such as CloudShell, stands bel
 console, because it opens with the same rights. A challenge that is played on its own web page, in a
 container or in a terminal is not entered through AWS, so its step 1 has its own button.
 
+A server in AWS is entered as on AWS: from the console, with Session Manager in EC2. The page of the
+challenge has no terminal for it, because a shell beside the text does not tell whose it is. Only the
+smaller Simulator, whose console opens no server, still needs one there.
+
+## What happens without anybody pressing anything
+
+Everything renews itself: a run of one's own every 10 seconds, an event every 30, unless somebody
+switches "Auto refresh" off. When services of a challenge stop answering, every page says so with a
+message, because whoever works in the console or reads another page sees no score. The message turns
+into "back" after the next check that finds all of them, and somebody can close it at any time.
+
 ### The actions of a challenge
 
 | Action | Before | Now |

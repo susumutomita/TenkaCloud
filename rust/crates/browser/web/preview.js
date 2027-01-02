@@ -23,10 +23,10 @@ export function previewRoute(address, screen, ownOrigin) {
   }
   if (
     url.origin === ORGANIZER &&
-    url.pathname === "/events" &&
+    url.pathname === "/play" &&
     /^#finish=[a-f0-9]+$/u.test(url.hash)
   ) {
-    return { screen: "organizer", place: `#/events${url.hash}` };
+    return { screen: "organizer", place: `#/play${url.hash}` };
   }
   if (url.origin === ORGANIZER && PLACES.includes(url.pathname) && !url.search && !url.hash)
     return { screen: "organizer", place: `#${url.pathname}` };

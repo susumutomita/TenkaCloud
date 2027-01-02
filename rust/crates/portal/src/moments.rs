@@ -185,7 +185,7 @@ fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
             {t.at("play.ten_minutes")} {(!in_page).then(||view!{<Button off=busy press=extend>{t.at("play.extend")}</Button>})}
         </Notice>})}
         {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
-        {also.run()}
+        <div class="toasts">{also.run()}</div>
     </div></Show>}
 }
 

@@ -18,6 +18,7 @@ use crate::news::NewsPage;
 use crate::problem::ProblemPage;
 use crate::problems::Problems;
 use crate::scores::{Scoreboard, Scores};
+use crate::services::Services;
 use crate::setup::{Rename, Setup};
 use crate::state::{Portal, use_portal};
 
@@ -322,12 +323,16 @@ fn EventTools() -> impl IntoView {
     };
     // Whoever asks for the newest state sees when it is there.
     let fetched = RwSignal::new(false);
+    // What happens by itself leaves the button alone.
+    let asked = RwSignal::new(false);
     let fetch = move |()| {
         portal.refresh();
+        asked.set(true);
         leptos::task::spawn_local(async move {
             while portal.refreshing.try_get_untracked() == Some(true) {
                 browser::sleep(100).await;
             }
+            asked.try_set(false);
             fetched.try_set(true);
             browser::sleep(2000).await;
             fetched.try_set(false);
@@ -370,7 +375,7 @@ fn EventTools() -> impl IntoView {
         <Tool
             icon=Signal::derive(fetches)
             text=t.at("nav.refresh_latest")
-            busy=portal.refreshing
+            busy=asked
             press=fetch
         />
         <Tool
@@ -417,6 +422,7 @@ fn Inside() -> impl IntoView {
     };
     provide_context(asks);
     portal.follow();
+    let services = Services::watch(portal, t);
     let shown = Memo::new(move |_| {
         portal.view.with(|value| match value {
             None if portal.config().local_play => Screen::Loading,
@@ -457,7 +463,7 @@ fn Inside() -> impl IntoView {
             location=|| view! { <RunPlace /> }
             tools=|| view! { <Tools /> }
         >
-            <Moments also=move || console.trouble(t) />
+            <Moments also=move || view! { {services.notices(t)} {console.trouble(t)} } />
             <Questions asks=asks />
             {move || match shown.get() {
                 Screen::Loading => view! {<crate::play::Exit /> <p>{move || t.text(if portal.error.with(Option::is_some) {"play.retry_notice"}else{"app.loading"})}</p>}.into_any(),

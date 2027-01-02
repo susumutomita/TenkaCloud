@@ -369,6 +369,9 @@
     "terminal_input_placeholder": "コマンドを入力して Enter",
     "terminal_exited_with_code": "ターミナルが終わりました (終了コード {code})",
     "terminal_exited_no_code": "ターミナルが終わりました",
+    "terminal_over_expired": "つないでから 8 時間たったので、切れました。「再接続」を押すと、もう一度入れます。",
+    "terminal_over_not_running": "問題の環境が止まったか、作り直されました。動き出してから「再接続」を押してください。",
+    "terminal_over_lost": "接続が切れました。「再接続」を押すと、もう一度入れます。ファイルはそのまま残っています。",
     "terminal_not_running_error": "問題の環境が動いていません。動き出してから、もう一度つないでください。",
     "terminal_connect_failed_error": "つながりませんでした。もう一度試してください。",
     "terminal_error_header": "ターミナルにつながりません",
@@ -579,6 +582,13 @@
     "failed": "問題のパネル「{name}」を表示できませんでした",
     "reload_note": "送信済みの回答は残ります。未送信の入力は消えるため、必要な内容を控えてから再読み込みしてください。",
     "reload": "入力を破棄して再読み込み"
+  },
+  "services": {
+    "down_header": "「{name}」のサービスが応答していません",
+    "down_body": "{total} 件のうち、正常なのは {healthy} 件です。直すと、次の確認のあと、この知らせが「復旧しました」に変わります。",
+    "back_header": "「{name}」のサービスが復旧しました",
+    "back_body": "{total} 件すべてが正常に応答しています。",
+    "open": "問題のページを開く"
   },
   "moments": {
     "started_header": "競技が始まりました",

@@ -480,7 +480,8 @@ fn access_capabilities(
 }
 
 /// Never the flag, nor what only the host itself may read. The template's links to the AWS Console
-/// lead nowhere from a Simulator, and the host adds a link of its own to a page that it relays.
+/// lead nowhere from a Simulator, and the plugin with which the AWS CLI opens a shell does not reach
+/// it. The host adds a link of its own to a page that it relays.
 fn visible_outputs(
     definition: &StackDefinition,
     unit: Option<StackUnit>,
@@ -492,7 +493,7 @@ fn visible_outputs(
         !answers.contains(&key.as_str())
             && definition.web_output_key.as_ref() != Some(key)
             && !private_output_key(key)
-            && !(simulated && key.ends_with("ConsoleUrl"))
+            && !(simulated && (key.ends_with("ConsoleUrl") || key == "SsmStartSessionCommand"))
     };
     outputs
         .into_iter()
@@ -764,7 +765,11 @@ impl RuntimeEngine for CloudFormationEngine {
 
     fn terminal_supported(&self, job: &Job) -> Result<bool> {
         let (connection, _) = self.routes.of_job(job)?;
-        Ok(job.status == JobStatus::Complete && Self::machines(&connection, job)?.is_some())
+        // Participants enter a server as they do on AWS: through the console. Only a Simulator
+        // whose console opens no server needs another way in.
+        let in_console = connection.console.as_ref().is_some_and(|it| it.instance);
+        let complete = job.status == JobStatus::Complete;
+        Ok(complete && !in_console && Self::machines(&connection, job)?.is_some())
     }
 
     async fn open_terminal(

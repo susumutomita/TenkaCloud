@@ -13,15 +13,15 @@ use crate::state::{Portal, about, use_portal};
 const RETURN: &str = "TenkaCloud.return";
 /// The organizers' screen of a page that has the whole host in it.
 const ORGANIZER: &str = "https://organizer.example";
+/// Where the list takes a run back. The page around the screens knows it too, in `preview.js`.
+const FINISH: &str = "/play#finish=";
 
 /// Where a try ends that the screen of the organizers in this same page started. Such a page has
 /// an event for it, and shows it as a computer shows a run of one's own.
 fn page_finish(portal: Portal, event: &str) -> Option<String> {
     let link = Kept::Tab.get(RETURN).filter(|_| portal.config().in_page)?;
     let (kept, address) = link.split_once(' ')?;
-    let finish = address
-        .strip_prefix(ORGANIZER)?
-        .strip_prefix("/play#finish=")?;
+    let finish = address.strip_prefix(ORGANIZER)?.strip_prefix(FINISH)?;
     let plain = !finish.is_empty() && finish.bytes().all(|byte| byte.is_ascii_hexdigit());
     (kept == event && plain).then(|| address.to_owned())
 }
@@ -113,7 +113,7 @@ pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl Into
     let back = StoredValue::new(if local_play {
         format!("{origin}/play")
     } else {
-        format!("{origin}/play#finish={nonce}")
+        format!("{origin}{FINISH}{nonce}")
     });
     let key = StoredValue::new(Some(key.to_owned()));
     let message = move |failure: Failure| {
@@ -363,4 +363,20 @@ pub fn Leave() -> impl IntoView {
             </div>
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page that does not know the address opens it on the network, and the screen is gone.
+    #[test]
+    fn the_page_around_the_screens_knows_the_way_back() {
+        let page = include_str!("../../browser/web/preview.js");
+        let (path, fragment) = FINISH.split_once('#').unwrap();
+        assert!(page.contains(&format!(
+            "url.pathname === \"{path}\" &&\n    /^#{fragment}"
+        )));
+        assert!(page.contains(&format!("\"{ORGANIZER}\"")));
+    }
 }

@@ -27,6 +27,7 @@ mod problem;
 mod problems;
 mod scores;
 mod send;
+mod services;
 mod setup;
 mod state;
 mod terminal;

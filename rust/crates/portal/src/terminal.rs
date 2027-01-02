@@ -327,7 +327,14 @@ pub fn Terminal(#[prop(into)] problem: String) -> impl IntoView {
                 }
                 None => t.text("problem_panel.terminal_exited_no_code"),
             };
-            let reason = reason.map(|reason| view! { <p><code>{reason}</code></p> });
+            // Nobody asked for the end, so the message says why, and what to do.
+            let why = match (reason.as_deref(), code) {
+                (None, Some(_)) => None,
+                (Some("expired"), _) => Some("problem_panel.terminal_over_expired"),
+                (Some("not_running"), _) => Some("problem_panel.terminal_over_not_running"),
+                _ => Some("problem_panel.terminal_over_lost"),
+            };
+            let reason = why.map(|why| view! { <p>{t.text(why)}</p> });
             view! {
                 <Notice tone=Tone::Warning title=title>
                     {reason}

@@ -369,6 +369,9 @@
     "terminal_input_placeholder": "Type a command and press Enter",
     "terminal_exited_with_code": "The shell exited (code {code})",
     "terminal_exited_no_code": "The shell exited",
+    "terminal_over_expired": "It ended 8 hours after you connected. Press “Reconnect” to get in again.",
+    "terminal_over_not_running": "The environment of the problem stopped or was made again. Press “Reconnect” once it runs.",
+    "terminal_over_lost": "The connection ended. Press “Reconnect” to get in again. Your files are still there.",
     "terminal_not_running_error": "The problem environment is not running. Start it, then connect.",
     "terminal_connect_failed_error": "Failed to connect. Try again.",
     "terminal_error_header": "Terminal connection error",
@@ -579,6 +582,13 @@
     "failed": "The panel \"{name}\" of this problem failed",
     "reload_note": "Submitted answers are saved. Copy any unfinished input before reloading; unsent input will be lost.",
     "reload": "Discard input and reload"
+  },
+  "services": {
+    "down_header": "“{name}”: a service does not answer",
+    "down_body": "{healthy} of {total} answer. Once you have fixed it, this message changes to “back” after the next check.",
+    "back_header": "“{name}”: the services are back",
+    "back_body": "All {total} answer.",
+    "open": "Open the problem"
   },
   "moments": {
     "started_header": "The competition has started",
