@@ -30,6 +30,10 @@ place with this page first. The parts are in
 6. **A phone has its own layout.** One column and buttons of 44 px height. Every place of the menu is
    at the top, never behind a button, alone and in an event: in one row, or in two where the names
    need it. The menu goes away with the page, so it covers nothing.
+7. **What just happened is in view.** An answer that was right or wrong, or keys that were issued,
+   come into view by themselves. No part of a page scrolls on its own.
+8. **One word for one thing.** Points are 点 in Japanese, like in the texts of the challenges, and a
+   challenge is solved (解いた), not cleared, completed or finished.
 
 ## Who is there, and what comes next
 
@@ -55,7 +59,7 @@ Title
 What kind it is · where it runs · how hard · how long
 
 What to know and the goal          Worth · Score · Services
-                                   (1) Open environment
+                                   (1) Enter AWS, or Open environment
                                        [ Open SSO Credentials ]
                                        The region and the values that the text needs
                                    (2) Enter the value you found
@@ -70,6 +74,9 @@ Stop this challenge (one's own run only)
 The line with the way back and the clock stays below the bar, and the page goes under it. The story
 of a challenge stands at the beginning of its instructions, so its summary is only on the cards, and
 on a page that is still closed.
+
+A wrong answer changes the score at once. The result of a run accounts for its points: what the
+challenge was worth, and what wrong answers and hints took from it.
 
 After the last answer the filled button is "Choose another challenge" in an event, and the lab
 becomes quieter. One's own run turns into its result: that it is solved, the points, and the next
@@ -111,6 +118,9 @@ What it is for                     What they are for
 Pages that the text names
 ```
 
+( Issue credentials ) turns into the keys: first the button that copies all settings, then each
+value, then how to use them in a terminal, and last how to issue new ones or clear the screen.
+
 Both ways are always there. One that a challenge does not have says so, and why. Keys are issued
 only when somebody asks for them, and their secret parts stay covered until somebody uncovers them.
 From the menu of an event the same screen shows every challenge in a cloud, each under its name.
@@ -134,5 +144,6 @@ container or in a terminal is not entered through AWS, so its step 1 has its own
 | Copy a value of the environment | None: it had to be selected by hand | Beside each value that is typed, in step 1 |
 | Check my answer | "Submit flag", at the right edge, below the hints | In step 2, right below the field and above the hints |
 | Show a hint | A button in a colored message, "Reveal" in one place and "Open" in another | "Show" in step 2, with its price. It asks before points are lost |
+| Refresh | In the bar, and twice more on the home and the score screens | Only in the bar, for everything on the screen |
 | Language | In the bar and again in the menu | Only in the bar |
 | Attack results, endpoints, network | Inside the box of the answer | Parts of their own, below the steps |

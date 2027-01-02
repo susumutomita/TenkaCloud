@@ -1,5 +1,7 @@
 //! What gave a team points and what cost some, for the team itself and for the organizer.
 
+use std::collections::HashMap;
+
 use leptos::prelude::*;
 use serde::Deserialize;
 
@@ -73,6 +75,9 @@ pub fn Changes(
     /// The team of each change.
     #[prop(optional)]
     teams: Vec<String>,
+    /// What the problems are called. Others keep their id.
+    #[prop(optional)]
+    titles: HashMap<String, String>,
 ) -> impl IntoView {
     let t = use_t();
     let count = changes.len().div_ceil(PAGE).max(1);
@@ -98,22 +103,33 @@ pub fn Changes(
         "score_changes.col_reason",
     ];
     let heads = heads.into_iter();
-    let heads = heads.filter(|head| is_several || *head != "score_changes.col_team");
+    // To a team the reason says it all.
+    let organizer = ["score_changes.col_team", "score_changes.col_source"];
+    let heads = heads.filter(|head| is_several || !organizer.contains(head));
     let heads = heads.map(|head| t.text(head)).collect::<Vec<_>>();
     let rows = move || {
         let first = (page.get().clamp(1, count) - 1) * PAGE;
         let shown = changes.iter().enumerate().skip(first).take(PAGE);
-        let shown = shown.map(|(index, change)| row(t, change, teams.get(index)));
+        let shown = shown.map(|(index, change)| {
+            row(t, change, teams.get(index), titles.get(&change.problem_id))
+        });
         shown.collect_view()
     };
     view! {
-        <Table heads=heads rows=rows none=none />
+        <div class:changes=!is_several>
+            <Table heads=heads rows=rows none=none />
+        </div>
         {(count > 1).then(|| view! { <Pages page=page count=count /> })}
         {is_held.then(|| view! { <p class="faint small">{t.at("score_changes.held")}</p> })}
     }
 }
 
-fn row(t: T, change: &Change, team: Option<&String>) -> impl IntoView + use<> {
+fn row(
+    t: T,
+    change: &Change,
+    team: Option<&String>,
+    title: Option<&String>,
+) -> impl IntoView + use<> {
     let (tone, name) = source(change);
     let name = if name.is_empty() {
         change.source.clone()
@@ -134,34 +150,40 @@ fn row(t: T, change: &Change, team: Option<&String>) -> impl IntoView + use<> {
     };
     let when = since(Some(&change.occurred_at), now(), t.locale());
     let at = local(&change.occurred_at);
+    let source = team.map(|_| {
+        view! {
+            <Cell>
+                <Badge tone=tone>{name}</Badge>
+            </Cell>
+        }
+    });
     let team = team.cloned().map(|team| {
         view! { <Cell>{team}</Cell> }
     });
     let total = change.projected_total;
     let total = total.map_or_else(|| "—".into(), |total| t.points(total));
-    let (problem, change) = (
-        change.problem_id.clone(),
-        t.points(format!("{:+}", change.points)),
-    );
+    let problem = match title.cloned() {
+        Some(title) => title.into_any(),
+        None => view! { <code>{change.problem_id.clone()}</code> }.into_any(),
+    };
+    let change = t.points(format!("{:+}", change.points));
     view! {
         <Row>
-            <Cell>
+            <Cell class="when">
                 <span title=at>{when}</span>
             </Cell>
             {team}
-            <Cell>
+            <Cell class="points">
                 <span class=points>{change}</span>
             </Cell>
-            <Cell>{total}</Cell>
-            <Cell>
-                <code>{problem}</code>
+            <Cell class="total">
+                // Where the rows have no room for their heads.
+                <span class="of-total">{t.text("score_changes.col_total")} " "</span>
+                {total}
             </Cell>
-            <Cell>
-                <Badge tone=tone>{name}</Badge>
-            </Cell>
-            <Cell>
-                <span class="faint small">{why}</span>
-            </Cell>
+            <Cell class="problem">{problem}</Cell>
+            {source}
+            <Cell class="why">{why}</Cell>
         </Row>
     }
 }

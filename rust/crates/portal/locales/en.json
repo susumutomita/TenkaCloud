@@ -41,13 +41,15 @@
     "score_total": "Score",
     "rank_label": "Rank",
     "auth_error_backend": "Could not connect to backend",
-    "score_problem_count": "Problems",
     "score_completed_count": "Solved",
     "no_problems_header": "No problems",
     "no_problems_body": "The problems of this team are not ready yet. Please ask the organizer.",
     "quests_quick_link_header": "Solve problems",
-    "quests_quick_link_body": "There are {count}. Start with any of them.",
-    "quests_quick_link_button": "See all problems"
+    "quests_quick_link_body": "Problems to solve: {count}. Start with any of them.",
+    "quests_quick_link_button": "See all problems",
+    "rank": "#{rank}",
+    "rank_of": "of {count} teams",
+    "quests_left": "Problems still to solve: {count}."
   },
   "login": {
     "submit": "Sign in",
@@ -113,13 +115,13 @@
     "filter_all": "All",
     "filter_battle": "Battle",
     "filter_challenge": "Challenge",
-    "filter_label": "Filter by category",
+    "filter_label": "Kind",
     "search_label": "Search problems",
     "search_placeholder": "Search by title, description, or tag",
     "filter_results": "{count} results",
-    "difficulty_filter_label": "Filter by difficulty",
+    "difficulty_filter_label": "Difficulty",
     "difficulty_filter_all": "All difficulties",
-    "answer_status_filter_label": "Filter by progress",
+    "answer_status_filter_label": "Progress",
     "answer_status_filter_all": "Any progress",
     "filter_empty_header": "No problems match these filters",
     "filter_empty_body": "Change the search text or filter selections.",
@@ -283,7 +285,8 @@
     "return": "Back to {name}",
     "console_header": "AWS Console",
     "console_body": "Work in your browser. It opens in a new tab, and you are already signed in.",
-    "console_absent": "This problem has no AWS Console. Use the keys for commands."
+    "console_absent": "This problem has no AWS Console. Use the keys for commands.",
+    "open_problem": "Open the problem"
   },
   "problem_panel": {
     "writeup_heading": "Explanation and remediation",
@@ -568,8 +571,7 @@
     "error_header": "The Result Card could not be generated",
     "error_body": "The browser image renderer was unavailable. Refresh the page and try again.",
     "live_note": "The score at this moment. It is not a final result.",
-    "final_note": "The official score after the end of the event.",
-    "share_unavailable": "This browser cannot share pictures. Save it instead."
+    "final_note": "The official score after the end of the event."
   },
   "problem_panels": {
     "earlier": "This event was created with an earlier version of TenkaCloud, so the panels of this problem cannot be shown. Ask your organizer to create the event again.",
@@ -589,7 +591,7 @@
   "play": {
     "value": "The value",
     "disconnected": "Check that TenkaCloud is running on this computer.",
-    "runs_on": "Runs on: This computer",
+    "runs_on": "On this computer",
     "connected": "Ready",
     "connection_settings": "Open connection settings",
     "step_lab": "Open environment",

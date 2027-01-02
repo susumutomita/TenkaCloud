@@ -93,14 +93,15 @@ impl Card {
         } = self;
         let written = |text: &str| html_escape(text);
         let (event, team) = (short(&self.event, 44), short(&self.team, 28));
-        let state = if self.is_final {
-            "FINAL RESULT"
-        } else {
-            "LIVE RESULT"
+        let state = match (locale, self.is_final) {
+            (Locale::Ja, true) => "最終結果",
+            (Locale::Ja, false) => "途中経過",
+            (Locale::En, true) => "FINAL RESULT",
+            (Locale::En, false) => "LIVE RESULT",
         };
         let [score_label, rank_label, progress_label, made_label] = match locale {
-            Locale::Ja => ["スコア", "順位", "完了", "生成"],
-            Locale::En => ["SCORE", "RANK", "PROGRESS", "GENERATED"],
+            Locale::Ja => ["スコア", "順位", "解いた問題", "作った時刻"],
+            Locale::En => ["SCORE", "RANK", "SOLVED", "MADE"],
         };
         let event_size = size(event.chars().count(), &[(30, 27), (38, 24)], 22);
         let team_size = size(team.chars().count(), &[(20, 52), (24, 44)], 38);
@@ -407,7 +408,7 @@ fn Drawn(card: Memo<Option<Card>>) -> impl IntoView {
             {sharing.then_some(hint)}
             {picture}
             <p class="faint small">{note}</p>
-            <div class="row">
+            <div class="row go">
                 {sharing
                     .then(|| {
                         view! {
@@ -425,10 +426,6 @@ fn Drawn(card: Memo<Option<Card>>) -> impl IntoView {
                     {t.at("result_card.download_button")}
                 </Button>
             </div>
-            {(!sharing)
-                .then(|| {
-                    view! { <p class="faint small">{t.at("result_card.share_unavailable")}</p> }
-                })}
         </Panel>
     }
 }
@@ -461,10 +458,7 @@ mod tests {
             "{picture}"
         );
         assert!(picture.contains(r#"width="265""#), "{picture}");
-        assert!(
-            picture.contains("GENERATED: 2030-03-17 17:46 UTC"),
-            "{picture}"
-        );
+        assert!(picture.contains("MADE: 2030-03-17 17:46 UTC"), "{picture}");
         assert_eq!(
             card.file_name(NOW),
             "tenkacloud-a-b-team-live-20300317T174640Z.png"

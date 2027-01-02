@@ -1,5 +1,7 @@
 //! The ranking, and how points came and went.
 
+use std::collections::HashMap;
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::de::DeserializeOwned;
@@ -108,7 +110,9 @@ fn Ranking(#[prop(into)] title: String, entries: Vec<Rank>) -> impl IntoView {
     let rows = move || entries.iter().cloned().map(row).collect_view();
     view! {
         <Panel title=title.clone()>
-            <Table heads=heads.to_vec() rows=rows label=title none=none />
+            <div class="ranking">
+                <Table heads=heads.to_vec() rows=rows label=title none=none />
+            </div>
         </Panel>
     }
 }
@@ -220,10 +224,15 @@ pub fn Scores() -> impl IntoView {
                 </Panel>
             }
         });
+        let titles = found.entries.iter().filter_map(|change| {
+            let entry = portal.entry(&change.problem_id)?;
+            Some((change.problem_id.clone(), entry.name(t.locale()).to_owned()))
+        });
+        let titles = titles.collect::<HashMap<_, _>>();
         view! {
             {chart}
             <Panel title=t.fill("score_events.history_header", [("count", count)])>
-                <Changes changes=found.entries />
+                <Changes changes=found.entries titles=titles />
             </Panel>
         }
         .into_any()

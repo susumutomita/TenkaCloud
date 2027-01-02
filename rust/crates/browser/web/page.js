@@ -125,7 +125,11 @@ function show(name) {
 /** A screen of the competition, from its own directory. `place` is what it shows first. */
 function load(name, place = "") {
   last += 1;
-  tabs.get(name).frame.src = `./${name}/?${last}${place}`;
+  const { frame } = tabs.get(name);
+  // What was there before, such as the sign-in, is not what comes next.
+  frame.style.visibility = "hidden";
+  frame.addEventListener("load", () => (frame.style.visibility = ""), { once: true });
+  frame.src = `./${name}/?${last}${place}`;
 }
 function tab(name) {
   const button = document.createElement("button");

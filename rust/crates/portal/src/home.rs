@@ -93,7 +93,7 @@ fn Score() -> impl IntoView {
         let view = portal.view.get()?;
         let rank = portal.board.with(|board| {
             let board = board.as_ref()?;
-            Some(format!("{} / {}", board.mine()?.rank, board.entries.len()))
+            Some((board.mine()?.rank, board.entries.len()))
         });
         let total = view.total_score;
         let tone = if total < 0 { "bad" } else { "" };
@@ -101,24 +101,29 @@ fn Score() -> impl IntoView {
         let big = |tone: &str, text: String| {
             view! { <div class=format!("big {tone}")>{text}</div> }.into_any()
         };
+        let solved = format!("{} / {}", solved.count(), view.problems.len());
+        let (place, teams) = rank.map_or_else(
+            || ("—".to_owned(), None),
+            |(rank, teams)| {
+                let teams = [("count", teams.to_string())];
+                let place = t.fill("home.rank", [("rank", rank.to_string())]);
+                (place, Some(t.fill("home.rank_of", teams)))
+            },
+        );
+        let place = view! {
+            {big("", place)}
+            {teams.map(|teams| view! { <div class="small">{teams}</div> })}
+        };
         let items = vec![
             (t.text("home.score_total"), big(tone, t.points(total))),
-            (
-                t.text("home.rank_label"),
-                big("", rank.unwrap_or("—".into())),
-            ),
-            (
-                t.text("home.score_problem_count"),
-                big("", view.problems.len().to_string()),
-            ),
-            (
-                t.text("home.score_completed_count"),
-                big("", solved.count().to_string()),
-            ),
+            (t.text("home.rank_label"), place.into_any()),
+            (t.text("home.score_completed_count"), big("", solved)),
         ];
         Some(view! {
             <Panel title=t.at("home.team_score_header")>
-                <Pairs items=items columns=4 />
+                <div class="figures">
+                    <Pairs items=items columns=3 />
+                </div>
             </Panel>
         })
     }
@@ -142,7 +147,10 @@ pub fn Home() -> impl IntoView {
     let event = t.at(portal.config().title());
     let about = move || t.fill("home.welcome_description", [("eventTitle", event.get())]);
     let count = Memo::new(move |_| {
-        let count = |view: &TeamView| view.problems.len();
+        let count = |view: &TeamView| {
+            let open = view.problems.iter().filter(|problem| !problem.cleared());
+            (view.problems.len(), open.count())
+        };
         portal.view.with(|view| view.as_ref().map(count))
     });
     let stand = Memo::new(move |_| {
@@ -157,7 +165,7 @@ pub fn Home() -> impl IntoView {
             .with(Option::is_none)
             .then(|| view! { <Loading text=t.at("app.loading") /> })
             .into_any(),
-        Some(0) => view! {
+        Some((0, _)) => view! {
             <Panel title=t.at("home.no_problems_header")>
                 <Empty title=t.text("home.no_problems_header") about=t.text("home.no_problems_body")>
                     <Button kind=Kind::Primary press=move |()| router.go("/scoreboard")>
@@ -167,15 +175,20 @@ pub fn Home() -> impl IntoView {
             </Panel>
         }
         .into_any(),
-        Some(count) => view! {
+        Some((all, open)) => view! {
             <Panel title=t.at("home.quests_quick_link_header")>
                 <div class="stack m">
                     <p>
                         {move || {
-                            t.fill("home.quests_quick_link_body", [("count", count.to_string())])
+                            let text = match open {
+                                0 => "quests.empty_unsolved",
+                                _ if open < all => "home.quests_left",
+                                _ => "home.quests_quick_link_body",
+                            };
+                            t.fill(text, [("count", open.to_string())])
                         }}
                     </p>
-                    <div>
+                    <div class="go">
                         <Button kind=Kind::Primary press=move |()| router.go("/problems")>
                             {t.at("home.quests_quick_link_button")}
                         </Button>
@@ -247,7 +260,7 @@ mod tests {
         screen(json!({ "totalScore": 30, "problems": problems }), |shown| {
             shown.portal.board.set(Some(board(json!({}))));
             let html = view! { <Home /> }.to_html();
-            assert!(html.contains("30 点") && html.contains("2 / 2"), "{html}");
+            assert!(html.contains("30 点") && html.contains("1 / 2"), "{html}");
         });
         screen(json!({ "totalScore": -50, "problems": problems }), |_| {
             let html = view! { <Score /> }.to_html();

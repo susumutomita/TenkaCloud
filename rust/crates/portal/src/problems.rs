@@ -5,8 +5,8 @@ use tenkacloud_ui::cloudscape as cs;
 use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{Locale, T, use_t};
 use tenkacloud_ui::parts::{
-    Badge, Button, Challenge, ChallengeCard, Choice, Kind, Line, Loading, Nothing, Panel, Segments,
-    Status, Title, Tone, classes,
+    Badge, Button, Challenge, ChallengeCard, Choice, Field, Kind, Line, Loading, Nothing, Panel,
+    Segments, Status, Title, Tone, classes,
 };
 use tenkacloud_ui::router::use_router;
 
@@ -425,15 +425,24 @@ pub fn Problems() -> impl IntoView {
         });
         let gate_name = gate_name.or(gate.map(str::to_owned)).unwrap_or_default();
         found.with(|found| {
-            let found = found
-                .iter()
-                .filter(|(problem, _)| problem.cleared() == cleared);
+            let found = found.iter();
+            let found = found.filter(|(problem, _)| problem.cleared() == cleared);
+            // Whoever is new here starts with the first one, so the easiest comes first.
+            let mut found = found.collect::<Vec<_>>();
+            found.sort_by_key(|(problem, entry)| {
+                let locks = |it: &Progression| it.locks(&problem.problem_id);
+                let locked = progression.as_ref().is_some_and(locks);
+                (
+                    locked,
+                    entry.as_ref().map_or(u64::MAX, |entry| entry.difficulty),
+                )
+            });
             let card = |(index, (problem, entry)): (usize, &(Problem, Option<Entry>))| {
                 let (entry, progression) = (entry.as_ref(), progression.as_ref());
                 let first = index == 0 && !cleared;
                 card(problem, entry, progression, &gate_name, first, t)
             };
-            found.enumerate().map(card).collect::<Vec<_>>()
+            found.into_iter().enumerate().map(card).collect::<Vec<_>>()
         })
     };
     let grid = move |cards: Vec<AnyView>| view! { <div class="cards">{cards}</div> }.into_any();
@@ -511,35 +520,34 @@ pub fn Problems() -> impl IntoView {
             {kinds}
             <div class=cs::text_filter::ROOT>
                 <div class=cs::text_filter::INPUT>
-                    <Line
+                    <Field label=t.at("quests.search_label")><Line
                         text=RwSignal::new(String::new())
                         kind="search"
-                        label=t.text("quests.search_label")
                         example=t.at("quests.search_placeholder")
                         change=move |text| search.update(|search| search.text = text)
-                    />
+                    /></Field>
                 </div>
                 <span class=classes([cs::text_filter::RESULTS, "found"]) role="status">
                     {results_count}
                 </span>
             </div>
             <div class="fields">
-                <Select
+                <Field label=t.at("quests.difficulty_filter_label")><Select
                     label=t.text("quests.difficulty_filter_label")
                     choices=Signal::derive(levels)
                     choose=move |index: usize| {
                         let level = u64::try_from(index).ok().filter(|level| *level > 0);
                         search.update(|search| search.difficulty = level);
                     }
-                />
-                <Select
+                /></Field>
+                <Field label=t.at("quests.answer_status_filter_label")><Select
                     label=t.text("quests.answer_status_filter_label")
                     choices=Signal::derive(states)
                     choose=move |index: usize| {
                         let progress = index.checked_sub(1).and_then(|index| PROGRESS.get(index));
                         search.update(|search| search.progress = progress.copied());
                     }
-                />
+                /></Field>
             </div>
         </div>
         {results}

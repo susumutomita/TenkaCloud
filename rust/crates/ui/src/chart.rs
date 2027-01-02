@@ -231,7 +231,10 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
             </span>
         }
     };
-    let ends = apart(ends.collect()).into_iter().map(end).collect_view();
+    // One line alone is what the heading says.
+    let alone = lines.len() == 1;
+    let ends = if alone { vec![] } else { apart(ends.collect()) };
+    let ends = ends.into_iter().map(end).collect_view();
     let lines = StoredValue::new(lines);
     let point = move |event: PointerEvent| {
         let Some(area) = plot.get_untracked() else {
@@ -263,7 +266,7 @@ pub fn Steps(#[prop(into)] label: String, lines: Vec<Line>) -> impl IntoView {
         })
     };
     Some(view! {
-        <figure class="chart" role="img" aria-label=label>
+        <figure class="chart" class:alone=alone role="img" aria-label=label>
             <div class="levels">{levels}</div>
             <div
                 class="plot"

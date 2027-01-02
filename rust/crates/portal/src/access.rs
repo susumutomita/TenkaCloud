@@ -451,15 +451,17 @@ fn Issued(
     let left = Memo::new(move |_| (ends - now.get()).max(0) / 1000);
     let expired = Memo::new(move |_| left.get() == 0);
     let state = move || {
-        if expired.get() {
+        // Only `left`: something that depends on both would not hear of every second.
+        let left = left.get();
+        if left == 0 {
             view! {
                 <Status tone=Tone::Bad>{t.text("sso_credentials.cli.expired_note")}</Status>
             }
             .into_any()
         } else {
             let left = [
-                ("minutes", (left.get() / 60).to_string()),
-                ("seconds", format!("{:02}", left.get() % 60)),
+                ("minutes", (left / 60).to_string()),
+                ("seconds", format!("{:02}", left % 60)),
             ];
             let text = t.fill("sso_credentials.cli.ttl_remaining", left);
             view! { <p class="small">{text}</p> }.into_any()
@@ -576,7 +578,12 @@ pub fn AccessPage(job: Option<String>) -> impl IntoView {
         // The way back already names the problem that somebody came from.
         let heading = (!alone).then(|| {
             let to = crate::problems::address(&job);
-            view! { <h2 class="of"><Link to=to>{title}</Link></h2> }
+            view! {
+                <div class="row of">
+                    <h2>{title}</h2>
+                    <Link to=to>{t.at("sso_credentials.open_problem")}</Link>
+                </div>
+            }
         });
         let ways = if problem.provider() == "aws" {
             view! { <Aws problem=problem console=console /> }.into_any()

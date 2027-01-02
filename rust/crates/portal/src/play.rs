@@ -6,7 +6,6 @@ use tenkacloud_ui::browser::{self, Kept};
 use tenkacloud_ui::http::{Call, Failure, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{Back, Button, Confirm, Kind, Loading, Notice, Panel, Tone};
-use tenkacloud_ui::points::Points;
 
 use crate::model::{Gate, Problem, TeamView};
 use crate::state::{Portal, about, use_portal};
@@ -313,30 +312,16 @@ pub fn Solved() -> impl IntoView {
         }
         _ => view! {<Exit />}.into_any(),
     };
-    // Why it is not all that there was to get.
-    let account = move || {
-        let view = portal.view.get_untracked()?;
-        let (worth, lost) = view.problems.first()?.account()?;
-        let part = |key: &str, points: Points| {
-            (points > Points::default()).then(|| {
-                let text = t.fill(key, [("points", points.to_string())]);
-                view! { <span>{text}</span> }
-            })
-        };
-        Some(view! {
-            <p class="row account">
-                {part("play.worth", worth)} {part("play.lost_wrong", lost.wrong)}
-                {part("play.lost_hints", lost.hints)}
-            </p>
-        })
-    };
+    let account = portal
+        .view
+        .with_untracked(|view| view.as_ref()?.problems.first()?.account());
     view! {
         <crate::answer::Celebration />
         <crate::answer::Shown middle=true>
             <article class="won" role="status">
                 <h2>{t.at("play.won")}</h2>
                 <strong class="earned">{t.fill("play.points",[("score",score)])}</strong>
-                {account()}
+                {account.map(|account| view! { <crate::answer::Accounted account=account /> })}
                 <div class="row">{actions}</div>
             </article>
         </crate::answer::Shown>

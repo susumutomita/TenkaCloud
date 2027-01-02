@@ -430,7 +430,7 @@ impl Scoring {
 }
 
 /// Points that a problem no longer gave.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Lost {
     pub wrong: Points,
     pub hints: Points,

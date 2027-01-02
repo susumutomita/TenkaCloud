@@ -35,6 +35,14 @@ impl Played {
         played
     }
 
+    /// A run of one's own, and not an event.
+    pub fn is_own(self) -> bool {
+        let own = |view: &Option<crate::model::TeamView>| {
+            view.as_ref().is_some_and(|view| view.local_play)
+        };
+        self.portal.view.with_untracked(own)
+    }
+
     pub fn part<T: PartialEq + Send + Sync + 'static>(
         self,
         part: impl Fn(&Problem) -> T + Send + Sync + 'static,

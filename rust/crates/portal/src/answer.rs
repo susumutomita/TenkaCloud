@@ -22,7 +22,7 @@ use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::use_router;
 
 use crate::failure::explain;
-use crate::model::{Flag, Hint, Submission};
+use crate::model::{Flag, Hint, Lost, Submission};
 use crate::played::use_played;
 use crate::state::Portal;
 
@@ -259,12 +259,17 @@ pub fn Hints(
     /// Hints can be opened in any order.
     any_order: bool,
     #[prop(optional, into)] solved: Signal<bool>,
+    /// What they cost stands beside them.
+    #[prop(optional)]
+    accounted: bool,
 ) -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let busy = RwSignal::new(None::<String>);
     let error = RwSignal::new(None::<String>);
     let asked = RwSignal::new(None::<(usize, Hint)>);
+    // The one that was just paid for comes into view, once.
+    let opened = StoredValue::new(None::<String>);
     let reveal = move |id: String| {
         if busy.with_untracked(Option::is_some) {
             return;
@@ -278,7 +283,10 @@ pub fn Hints(
                 "portal", "me", "problems", &problem, "hints", &id, "reveal",
             ]));
             match portal.check(portal.api().send::<Value>(call).await) {
-                Ok(_) => portal.refresh(),
+                Ok(_) => {
+                    let _ = opened.try_set_value(Some(id));
+                    portal.refresh();
+                }
                 Err(failure) => {
                     let _ = error.try_set(Some(explain(t, &failure)));
                 }
@@ -291,13 +299,17 @@ pub fn Hints(
         if hint.revealed {
             let content = hint.content(t.locale()).cloned().unwrap_or_default();
             let label = hint_number(t, "problem_panel.hint_label", index);
-            return view! {
+            let text = view! {
                 <div class="hint">
                     <strong>{label}</strong>
                     <Markdown source=content />
                 </div>
+            };
+            if opened.with_value(|opened| opened.as_ref() == Some(&hint.id)) {
+                opened.set_value(None);
+                return view! { <Shown>{text}</Shown> }.into_any();
             }
-            .into_any();
+            return text.into_any();
         }
         let label = hint_number(t, "problem_panel.hint_label", index);
         if solved {
@@ -381,18 +393,14 @@ pub fn Hints(
             [("revealed", revealed.to_string()), ("total", total)],
         )
     };
-    let own = played
-        .portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
+    let accounted = accounted || played.is_own();
     let paid = move || {
         let opened = |hints: &Vec<Hint>| {
             let opened = hints.iter().filter(|hint| hint.revealed);
             opened.map(|hint| hint.penalty).sum::<Points>()
         };
         let penalty = hints.with(opened);
-        // The result of a run of one's own accounts for it.
-        (solved.get() && !own && penalty > 0).then(|| {
+        (solved.get() && !accounted && penalty > 0).then(|| {
             let penalty = [("penalty", penalty.to_string())];
             view! { <p class="warning">{t.fill("problem_panel.hint_penalty_total", penalty)}</p> }
         })
@@ -449,17 +457,32 @@ pub fn Hints(
     }
 }
 
+/// Why it is not all that there was to get.
+#[component]
+pub(crate) fn Accounted(account: (Points, Lost)) -> impl IntoView {
+    let t = use_t();
+    let (worth, lost) = account;
+    let part = |key: &str, points: Points| {
+        (points > Points::default()).then(|| {
+            let text = t.fill(key, [("points", points.to_string())]);
+            view! { <span>{text}</span> }
+        })
+    };
+    view! {
+        <p class="row account">
+            {part("play.worth", worth)} {part("play.lost_wrong", lost.wrong)}
+            {part("play.lost_hints", lost.hints)}
+        </p>
+    }
+}
+
 /// What comes next after the last answer of a problem in an event. A run of one's own ends with
 /// its result instead.
 #[component]
 fn Onward() -> impl IntoView {
     let t = use_t();
     let router = use_router();
-    let portal = use_played().portal;
-    let own = portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
-    (!own).then(|| {
+    (!use_played().is_own()).then(|| {
         view! {
             <div>
                 <Button kind=Kind::Primary press=move |()| router.go("/problems")>
@@ -510,6 +533,16 @@ pub fn OneAnswer() -> impl IntoView {
         }
     };
     let browser_catalog = played.portal.config().browser_catalog;
+    // The result of a run of one's own has it already. Before the answer counts it would be wrong.
+    let account = played.part(|problem| {
+        let lost = |(_, lost): &(Points, Lost)| *lost != Lost::default();
+        let account = problem.cleared().then(|| problem.account()).flatten();
+        account.filter(lost)
+    });
+    let account = move || {
+        let account = account.get().filter(|_| !played.is_own())?;
+        Some(view! { <Accounted account=account /> })
+    };
     let cleared = move || {
         let (title, body) = match sender.verdict.get() {
             Some(Verdict::Ok {
@@ -533,6 +566,7 @@ pub fn OneAnswer() -> impl IntoView {
         let news = view! {
             <Notice tone=Tone::Good title=title>
                 {body}
+                {account}
             </Notice>
             <Onward />
             {browser_catalog.then(|| view! { <tenkacloud_ui::author::CreateLink /> })}
@@ -569,7 +603,7 @@ pub fn OneAnswer() -> impl IntoView {
     view! {
         {move || solved.get().then(cleared)}
         {move || (!solved.get()).then(form)}
-        <Hints hints=hints any_order=any_order solved=solved />
+        <Hints hints=hints any_order=any_order solved=solved accounted=true />
     }
 }
 
@@ -1072,11 +1106,13 @@ mod tests {
             "kind": "flag", "points": 100, "flagSubmitted": true,
             "hints": [hint("a", true), hint("b", false)],
         });
-        played(problem("p", json!({ "scoring": scoring })), |shown| {
+        let solved = problem("p", json!({ "scoring": scoring, "score": 85 }));
+        played(solved, |shown| {
             let html = view! { <OneAnswer /> }.to_html();
-            let paid = [("penalty", "10".to_owned())];
-            let paid = shown.t.fill("problem_panel.hint_penalty_total", paid);
-            assert!(html.contains(&paid), "{html}");
+            for (key, points) in [("play.lost_hints", "10"), ("play.lost_wrong", "5")] {
+                let lost = shown.t.fill(key, [("points", points.to_owned())]);
+                assert!(html.contains(&lost), "{html}");
+            }
             let unopened = shown.t.text("problem_panel.hint_left_unopened");
             assert!(
                 html.contains(&unopened) && !html.contains("<form"),

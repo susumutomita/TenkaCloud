@@ -92,7 +92,7 @@
     "wait_connection": "Reconnect the missing lab component, then continue.",
     "nav": "Play",
     "host": "Host an event",
-    "runs_on": "Runs on: This computer",
+    "runs_on": "On this computer",
     "first": "New here? Start with this one",
     "own": "Your own challenge",
     "empty": "No matching challenges. Try another search or clear the filters.",

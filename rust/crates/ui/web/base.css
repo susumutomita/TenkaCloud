@@ -180,6 +180,14 @@
     }
   }
 
+  /* Japanese has no spaces, so a line breaks between phrases and not inside of a word. */
+  .content {
+    word-break: auto-phrase;
+  }
+  .content :is(h1, h2, h3) {
+    text-wrap: balance;
+  }
+
   /* Things beside each other where there is room. */
   .fields {
     display: grid;
@@ -468,6 +476,9 @@
     display: flex;
     align-items: center;
     gap: 4px;
+    & > .copy {
+      flex: none;
+    }
     & > code {
       min-width: 0;
       padding-block: 2px;
@@ -922,6 +933,10 @@
     }
   }
 
+  .chart.alone :is(.plot, .moments) {
+    margin-right: 12px;
+  }
+
   /* On paper there is nothing to press. */
   @media print {
     .shell > :is(.bar, .phone-bar),
@@ -996,8 +1011,6 @@
   max-width: 100%;
 }
 .play-hero .catalog-tags .row {
-  flex-wrap: nowrap;
-  overflow-x: auto;
   padding-block: 4px;
 }
 .play-hero .catalog-tags .chip {
@@ -1026,9 +1039,23 @@
   flex: 1 1 180px;
   min-width: 0;
 }
-@media (max-width: 620px) {
+@media (max-width: 688px) {
   .play-list .play-hero {
     gap: 10px;
+  }
+  /* The kinds stay together below the search. */
+  .play-search .row > :first-child {
+    flex-basis: 100%;
+  }
+  .play-search .chip {
+    min-height: 36px;
+    padding-inline: 16px;
+  }
+  /* The one thing to do in a card is as wide as the card. */
+  :is(.card > div, .go) > button:not(#\9):not(.chip) {
+    min-height: 44px;
+    width: 100%;
+    text-align: center;
   }
 }
 .play-location {

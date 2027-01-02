@@ -41,13 +41,15 @@
     "score_total": "スコア",
     "rank_label": "順位",
     "auth_error_backend": "サーバーに接続できませんでした",
-    "score_problem_count": "問題の数",
     "score_completed_count": "解いた問題",
     "no_problems_header": "問題がありません",
     "no_problems_body": "このチームの問題は、まだ用意されていません。主催者に問い合わせてください。",
     "quests_quick_link_header": "問題を解く",
     "quests_quick_link_body": "問題は {count} つあります。どれからでも始められます。",
-    "quests_quick_link_button": "問題一覧を開く"
+    "quests_quick_link_button": "問題一覧を開く",
+    "rank": "{rank} 位",
+    "rank_of": "{count} チーム中",
+    "quests_left": "まだ解いていない問題が {count} つあります。"
   },
   "login": {
     "submit": "サインイン",
@@ -113,13 +115,13 @@
     "filter_all": "すべて",
     "filter_battle": "Battle",
     "filter_challenge": "Challenge",
-    "filter_label": "カテゴリで絞り込み",
+    "filter_label": "種類",
     "search_label": "問題を検索",
     "search_placeholder": "問題名・説明・タグで検索",
     "filter_results": "{count} 件",
-    "difficulty_filter_label": "難易度で絞り込み",
+    "difficulty_filter_label": "難易度",
     "difficulty_filter_all": "すべての難易度",
-    "answer_status_filter_label": "進み具合で絞り込み",
+    "answer_status_filter_label": "進み具合",
     "answer_status_filter_all": "すべての進み具合",
     "filter_empty_header": "条件に一致する問題はありません",
     "filter_empty_body": "検索語や絞り込み条件を変更してください。",
@@ -179,7 +181,7 @@
   },
   "score_events": {
     "title": "得点の履歴",
-    "description": "チームのスコアが動いた記録です。新しい 100 件を、古い順に並べています。",
+    "description": "チームのスコアが動いた記録です。古い順に、新しい 100 件まで並びます。",
     "cumulative_header": "スコアの移り変わり",
     "cumulative_series_label": "スコア",
     "chart_aria_label": "スコアの移り変わりのグラフ",
@@ -283,7 +285,8 @@
     "return": "{name} に戻る",
     "console_header": "AWS の画面",
     "console_body": "ブラウザーで操作します。サインイン済みの画面が、新しいタブで開きます。",
-    "console_absent": "この問題では、AWS の画面は使えません。コマンド用の鍵を使ってください。"
+    "console_absent": "この問題では、AWS の画面は使えません。コマンド用の鍵を使ってください。",
+    "open_problem": "問題のページを開く"
   },
   "problem_panel": {
     "writeup_heading": "解説と対策",
@@ -568,8 +571,7 @@
     "error_header": "結果カードを作れませんでした",
     "error_body": "ブラウザの画像生成機能を利用できませんでした。画面を更新して、もう一度お試しください。",
     "live_note": "いまの時点のスコアです。最終結果ではありません。",
-    "final_note": "競技が終わったあとの正式なスコアです。",
-    "share_unavailable": "このブラウザーからは共有できません。画像を保存して使ってください。"
+    "final_note": "競技が終わったあとの正式なスコアです。"
   },
   "problem_panels": {
     "earlier": "この大会は、TenkaCloud の前の版で作られました。この問題の専用の画面は表示できません。主催者に、大会の作り直しを相談してください。",
@@ -589,7 +591,7 @@
   "play": {
     "value": "見つけた値",
     "disconnected": "この PC で TenkaCloud が動いているか確認してください。",
-    "runs_on": "動かす場所：この PC",
+    "runs_on": "この PC で動作",
     "connected": "利用できます",
     "connection_settings": "動かす場所の設定",
     "step_lab": "環境を開く",
