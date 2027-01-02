@@ -191,6 +191,8 @@
   "problem_detail": {
     "deploy_missing_header": "この問題は、あなたのチームに用意されていません",
     "deploy_missing_body": "開いた問題 ({jobId}) が、あなたのチームの問題一覧にありません。問題一覧から選び直すか、主催者に問い合わせてください。",
+    "over_header": "答えの受け付けは終わりました",
+    "over_body": "問題文と、見たヒントは、このまま読めます。",
     "scoring_not_started_header": "競技開始前です",
     "scoring_not_started_body": "この問題は、競技が始まるまで開けません。問題文、ヒント、回答欄は、始まると表示されます。主催者の合図を待ってください。",
     "scoring_not_started_starts_at_label": "開始予定",
@@ -572,7 +574,7 @@
     "started_header": "競技が始まりました",
     "started_body": "問題に取り組めるようになりました。",
     "started_until": "{endsAt} まで問題に取り組めます。",
-    "late_header": "終了まであと 10 分です",
+    "late_header": "まもなく競技が終わります",
     "late_body": "答えの提出を忘れずに。終了後の答えは採点されません。AWS の画面も開けなくなります。",
     "over_header": "競技が終了しました",
     "over_body": "チームの得点は {score} pt です。これ以降の答えは採点されません。"
@@ -591,7 +593,7 @@
     "remaining": "のこり",
     "end": "終わる",
     "extend": "30 分延ばす",
-    "ten_minutes": "のこり 10 分です",
+    "ten_minutes": "まもなく時間切れです",
     "nav": "遊ぶ",
     "host": "大会を開く",
     "all_challenges": "すべての問題",

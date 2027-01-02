@@ -117,6 +117,8 @@ enum Lock {
     Waits(Option<String>, String),
     /// The points for solving it first, and whether others wait for it.
     First(i64, bool),
+    /// The event is over. What there is to read stays.
+    Over,
     None,
 }
 
@@ -128,6 +130,9 @@ impl Lock {
             };
             if let Some(Gate::ScoringNotStarted { starts_at, .. }) = &view.event_gate {
                 return Self::NotStarted(starts_at.clone());
+            }
+            if view.event_gate == Some(Gate::ScoringEnded) {
+                return Self::Over;
             }
             let Some(progression) = &view.progression else {
                 return Self::None;
@@ -159,6 +164,10 @@ impl Lock {
     fn notice(self, t: T) -> Option<AnyView> {
         let (title, body) = match self {
             Self::None => return None,
+            Self::Over => {
+                let body = t.text("problem_detail.over_body");
+                ("problem_detail.over_header", body.into_any())
+            }
             Self::NotStarted(at) => {
                 let at = at.map(|at| {
                     let label = t.text("problem_detail.scoring_not_started_starts_at_label");
@@ -242,7 +251,7 @@ fn Known(played: Played, children: Children) -> impl IntoView {
         {move || lock.get().notice(t)}
         <ReadOnly />
         <Show when=move || !closed.get()>
-            <Open entry=entry />
+            <Open entry=entry over=Memo::new(move |_| lock.with(|lock| *lock == Lock::Over)) />
         </Show>
         {local.then(|| view! { <crate::play::End /> })}
     }
@@ -252,7 +261,11 @@ fn Known(played: Played, children: Children) -> impl IntoView {
 /// the way into the environment, the answer, and then what there is to look up. One's own run and
 /// an event have the same page.
 #[component]
-fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
+fn Open(
+    entry: Memo<Option<Entry>>,
+    /// Nothing counts any more, so nothing asks for anything.
+    over: Memo<bool>,
+) -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let now = clock(30_000);
@@ -270,11 +283,11 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
     let lab = lab(played);
     let opens = Memo::new(move |_| {
         let waits = |endpoints: Endpoints| writes && !endpoints.waiting().is_empty();
-        lab.get() || endpoints.is_some_and(waits)
+        !over.get() && (lab.get() || endpoints.is_some_and(waits))
     });
     let status = played.part(|problem| problem.status);
     let asked = played.part(asked_for);
-    let asks = Memo::new(move |_| running.get() && asked.get() != Asked::Nothing);
+    let asks = Memo::new(move |_| !over.get() && running.get() && asked.get() != Asked::Nothing);
     let second = Signal::derive(move || opens.get().then_some(2));
     let first = Signal::derive(move || asks.get().then_some(1));
     let about = played.part(move |problem| {
@@ -290,7 +303,7 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
     let about = move || about.get().unwrap_or_default();
     // A terminal and an editor need the whole width of the page, and the score alone needs no column.
     let narrow = played.part(|problem| !problem.terminal && asked_for(problem) != Asked::Editor);
-    let beside = Memo::new(move |_| narrow.get() && (opens.get() || asks.get()));
+    let beside = Memo::new(move |_| narrow.get() && (opens.get() || asks.get() || over.get()));
     // What runs without trouble needs no word about it.
     let state = move || {
         let status = status.get();
@@ -305,6 +318,9 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
             </div>
             <div class="stack do">
                 <Facts />
+                <Show when=move || over.get()>
+                    <crate::answer::ReviewedAnswers />
+                </Show>
                 <Show when=move || opens.get()>
                     <Step
                         number=first
@@ -337,10 +353,12 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
             </div>
         </div>
         {panels.map(|entry| view! { <Panels entry=entry endpoints=endpoints /> })}
-        {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}
+        <Show when=move || !over.get()>
+            {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}
+        </Show>
         <Writeup />
         <Attacks />
-        <Show when=move || network.get() && running.get()>
+        <Show when=move || !over.get() && network.get() && running.get()>
             <CompetitionNetwork />
         </Show>
         <Details now=now />
@@ -1098,6 +1116,33 @@ mod tests {
                 html.contains("/problems/job-gate") && html.contains("First"),
                 "{html}"
             );
+            assert!(!html.contains("<form"), "{html}");
+        });
+    }
+
+    #[test]
+    fn asks_for_nothing_when_the_event_is_over() {
+        let added = json!({
+            "scoring": { "kind": "flag", "points": 70, "hints": [
+                { "id": "a", "penalty": 20, "revealed": true, "content": "Look **there**." },
+                { "id": "b", "penalty": 30, "revealed": false },
+            ] },
+            "instructions": "Open **it**.",
+            "consoleLink": true, "awsAccountId": "1", "access": ["console"],
+        });
+        let gate = json!({ "eventGate": { "kind": "scoring_ended", "endsAt": "x" } });
+        shown(added, gate, |html, t| {
+            assert!(
+                html.contains(&t.text("problem_detail.over_header")),
+                "{html}"
+            );
+            // The text, the score and the hints that were paid for stay.
+            assert!(html.contains("<strong>it</strong>"), "{html}");
+            assert!(html.contains("70 pt"), "{html}");
+            assert!(html.contains("<strong>there</strong>"), "{html}");
+            for gone in ["play.step_lab", "play.step_answer"] {
+                assert!(!html.contains(&t.text(gone)), "{gone}: {html}");
+            }
             assert!(!html.contains("<form"), "{html}");
         });
     }

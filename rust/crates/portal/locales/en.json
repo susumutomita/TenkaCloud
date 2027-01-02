@@ -191,6 +191,8 @@
   "problem_detail": {
     "deploy_missing_header": "This problem is not prepared for your team",
     "deploy_missing_body": "The problem you opened ({jobId}) is not in your team's list. Choose one from the list, or ask the organizer.",
+    "over_header": "Answers are closed",
+    "over_body": "The text and the hints that you opened stay here to read.",
     "scoring_not_started_header": "Competition not started yet",
     "scoring_not_started_body": "This problem opens when the competition starts. Its instructions, hints and answer fields appear then. Please wait for the organizer's signal.",
     "scoring_not_started_starts_at_label": "Starts at",
@@ -572,7 +574,7 @@
     "started_header": "The competition has started",
     "started_body": "You can work on the problems now.",
     "started_until": "You can work on the problems until {endsAt}.",
-    "late_header": "10 minutes left",
+    "late_header": "The competition ends soon",
     "late_body": "Submit what you have. After the end, answers no longer count, and the AWS console no longer opens.",
     "over_header": "The competition has ended",
     "over_body": "Your team has {score} pt. Answers no longer count."
@@ -591,7 +593,7 @@
     "remaining": "Time left",
     "end": "End",
     "extend": "Add 30 minutes",
-    "ten_minutes": "10 minutes left",
+    "ten_minutes": "Time is almost up",
     "nav": "Play",
     "host": "Host an event",
     "all_challenges": "All challenges",

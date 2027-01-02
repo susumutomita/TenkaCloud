@@ -73,6 +73,10 @@ After the last answer the filled button is "Choose another challenge" in an even
 becomes quieter. One's own run turns into its result: that it is solved, the points, and the next
 one. What there is to learn stays below.
 
+When an event is over, the steps go, because nothing in them counts any more. The text, the score,
+the answers that were right and the hints that were opened stay, under a word that answers are
+closed.
+
 The texts of the challenges name some headings and buttons, such as "Deployment outputs (details)",
 "Access URLs" and "Start scoring". Keep these words, or change the texts first.
 

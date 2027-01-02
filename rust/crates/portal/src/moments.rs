@@ -106,11 +106,15 @@ pub fn Moments(
     also: ViewFn,
 ) -> impl IntoView {
     let portal = use_portal();
-    move || {
-        if portal
+    // Every refresh brings a new view. Only a change of kind may begin anew, or the word of the
+    // end would be gone with the refresh that follows it.
+    let own = Memo::new(move |_| {
+        portal
             .view
             .with(|view| view.as_ref().is_some_and(|view| view.local_play))
-        {
+    });
+    move || {
+        if own.get() {
             view! {<LocalMoments also=also.clone() />}.into_any()
         } else {
             view! {<EventMoments also=also.clone() />}.into_any()
