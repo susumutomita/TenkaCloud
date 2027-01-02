@@ -91,9 +91,19 @@ pub fn public_metadata(metadata: &Record, shown: &Shown) -> Record {
     js::insert_some(&mut public, "interTeamCoordination", coordination);
     let endpoints = raw.get("endpoints").and_then(public_endpoints);
     js::insert_some(&mut public, "endpoints", endpoints);
-    let english = raw.get("i18n").and_then(|i18n| i18n.get("en")?.as_object());
-    let english = english.map(|english| picked(english, &["name", "shortDescription"]));
-    public.insert("i18n".into(), json!({ "en": english.unwrap_or_default() }));
+    let mut translations = Record::new();
+    translations.insert("en".into(), json!({}));
+    if let Some(texts) = raw.get("i18n").and_then(Value::as_object) {
+        for (code, fields) in texts {
+            if let Some(fields) = fields.as_object() {
+                translations.insert(
+                    code.clone(),
+                    picked(fields, &["name", "shortDescription"]).into(),
+                );
+            }
+        }
+    }
+    public.insert("i18n".into(), translations.into());
     public
 }
 
@@ -124,8 +134,10 @@ fn catalog_entry(public: &Record) -> Record {
     let hint = hint.map(|hint| picked(hint, &["name", "description"]));
     js::insert_some(&mut entry, "interTeamCoordination", hint);
     let i18n = public.get("i18n").filter(|i18n| {
-        let english = i18n.get("en").and_then(Value::as_object);
-        english.is_some_and(|english| !english.is_empty())
+        i18n.as_object().is_some_and(|all| {
+            all.values()
+                .any(|v| v.as_object().is_some_and(|o| !o.is_empty()))
+        })
     });
     js::insert_some(&mut entry, "i18n", i18n.cloned());
     let runtime = |key: &str, fallback: &str| {

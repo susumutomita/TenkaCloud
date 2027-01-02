@@ -5,6 +5,11 @@ One Rust executable (`rust/`) hosts events locally (SQLite), on Cloudflare Worke
 `problems/` is generated. Problems belong to the repositories named in `catalog-sources.json`; change them there.
 
 English is the default for docs, UI and code. `*.ja.*` files and `ja.json` are translations: change both in one PR.
+For other languages, batch translations before a release. Missing or outdated translations do not block a PR or release.
+Run `cargo run --manifest-path rust/Cargo.toml -p tenkacloud-ui --example translations -- es` to list missing and changed UI keys.
+In each app and shared UI, mirror the keys of `locales/en.json` in `locales/es.json`. Each leaf holds `{"source": "English at translation time", "text": "Translation"}`.
+For problems, keep `metadata.json` unchanged. Put the complete translation of `i18n.en` in `i18n/es.json` and its English copy in `i18n/es.source.json`.
+Append problem directories to the same command to check their texts too. Keep both files private. Never serve raw problem files.
 
 ## Keep
 

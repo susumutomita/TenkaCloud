@@ -365,7 +365,7 @@ fn Round(played: Played, entry: Entry, endpoints: Option<Endpoints>, run: String
             };
             let mut props =
                 known.with(|problem| props(view, &entry, problem, &addresses, ends_at.as_deref()));
-            props["locale"] = t.locale().code().into();
+            props["locale"] = t.locale().panel_code().into();
             props["nowIso"] = started.clone().into();
             props.to_string()
         })

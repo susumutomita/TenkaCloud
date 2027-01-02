@@ -10,6 +10,8 @@ use tenkacloud_core::{fail, js};
 use crate::digest::read_json;
 use crate::io_fault;
 
+mod translations;
+
 pub(crate) const CATEGORIES: [&str; 2] = ["challenges", "battles"];
 
 /// `challenges/*` then `battles/*`, each in name order.
@@ -57,7 +59,9 @@ pub(crate) fn directory_name(directory: &Path) -> &str {
 
 /// `metadata.json` of one problem, in the vocabulary the host uses.
 pub fn read_metadata(directory: &Path) -> Result<Map<String, Value>> {
-    Ok(catalog_metadata(read_raw_metadata(directory)?))
+    let mut metadata = catalog_metadata(read_raw_metadata(directory)?);
+    translations::load(directory, &mut metadata)?;
+    Ok(metadata)
 }
 
 pub(crate) fn read_raw_metadata(directory: &Path) -> Result<Map<String, Value>> {

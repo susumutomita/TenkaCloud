@@ -27,14 +27,26 @@ const NOTICE_EN: &str = "> In competition mode, the organizer starts and stops y
 const DEMAND_JA: &str = "> この問題は必要なときに起動できます。停止しても保存済みの作業は残り、再開できます。メモリ上だけの状態は停止で失われます。\n\n";
 const DEMAND_EN: &str = "> Start this environment when needed. Stop preserves its container data for resume, but in-memory state is lost.\n\n";
 
-/// Keeps only the English translation, edited.
-fn with_english(problem: &mut View, edit: impl FnOnce(&mut View)) -> Result<()> {
-    let Some(translations) = problem.get("i18n").filter(|value| !value.is_null()) else {
+/// Apply the same disclosure rules to every translation. Never forward raw sidecars.
+fn edit_translations(problem: &mut View, edit: impl Fn(&mut View)) -> Result<()> {
+    let Some(translations) = problem.get("i18n").filter(|v| !v.is_null()) else {
         return Ok(());
     };
-    let mut english = object(object(Some(translations))?.get("en"))?.clone();
-    edit(&mut english);
-    problem.insert("i18n".into(), json!({ "en": english }));
+    let mut shown = View::new();
+    for (code, value) in object(Some(translations))? {
+        let mut fields = object(Some(value))?.clone();
+        fields.retain(|key, _| {
+            matches!(
+                key.as_str(),
+                "name" | "instructions" | "shortDescription" | "writeup"
+            )
+        });
+        edit(&mut fields);
+        if !fields.is_empty() || code == "en" {
+            shown.insert(code.clone(), fields.into());
+        }
+    }
+    problem.insert("i18n".into(), shown.into());
     Ok(())
 }
 
@@ -82,16 +94,16 @@ fn participant_problem(
     if !revealed {
         problem.remove("writeup");
     }
-    with_english(&mut problem, |english| {
+    edit_translations(&mut problem, |translation| {
         if runtime == Runtime::Docker {
             prepend(
-                english,
+                translation,
                 "instructions",
                 if demand { DEMAND_EN } else { NOTICE_EN },
             );
         }
         if !revealed {
-            english.remove("writeup");
+            translation.remove("writeup");
         }
     })?;
     if matches!(gate, Gate::NotStarted { .. }) {
@@ -649,6 +661,29 @@ mod tests {
             "http://http://192.0.2.1:5200 https://127.0.0.1:19080"
         );
         assert_eq!(rewrite("plain"), "plain");
+    }
+
+    #[test]
+    fn translations_follow_the_same_gate() -> Result<()> {
+        let mut raw = View::new();
+        raw.insert(
+            "scoring".into(),
+            json!({"kind":"flag","flagSubmitted":false}),
+        );
+        for code in ["es", "fr", "en"] {
+            raw.entry("i18n").or_insert(json!({}))[code] = json!({"name":code,"writeup":"lesson","checks":[{"writeup":"extra"}],"hints":[{"content":"extra"}]});
+        }
+        let playing = participant_problem(&raw, Runtime::Submission, &Gate::Ok, false, false)?;
+        raw["scoring"]["flagSubmitted"] = true.into();
+        let solved = participant_problem(&raw, Runtime::Submission, &Gate::Ok, false, false)?;
+        for code in ["es", "fr", "en"] {
+            assert_eq!(playing["i18n"][code], json!({"name":code}));
+            assert_eq!(
+                solved["i18n"][code],
+                json!({"name":code,"writeup":"lesson"})
+            );
+        }
+        Ok(())
     }
 
     #[test]

@@ -7,40 +7,51 @@ use serde_json::Value;
 
 use crate::browser::{Kept, window};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Locale {
-    Ja,
-    En,
+macro_rules! languages {
+    ($($id:ident, $code:literal, $name:literal, $time:expr;)+) => {
+        #[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
+        pub enum Locale { $($id,)+ }
+        impl Locale {
+            const ALL:&[Self]=&[$(Self::$id,)+];
+            pub fn code(self)->&'static str {match self { $(Self::$id=>$code,)+ }}
+            pub fn name(self)->&'static str {match self { $(Self::$id=>$name,)+ }}
+            pub(crate) fn time(self)->[&'static str;7] {match self { $(Self::$id=>$time,)+ }}
+        }
+    }
+}
+
+// Unscored, now, seconds, minutes, hours, days, hours and minutes.
+languages! {
+    En,"en","English",["Not scored yet","just now","{} s ago","{} min ago","{} h ago","{} d ago","{} h {} min ago"];
+    Ja,"ja","日本語",["未採点","今","{} 秒前","{} 分前","{} 時間前","{} 日前","{} 時間 {} 分前"];
+    Es,"es","Español",["Sin puntuación","ahora","hace {} s","hace {} min","hace {} h","hace {} d","hace {} h {} min"];
 }
 
 impl Locale {
-    pub const ALL: [Self; 2] = [Self::En, Self::Ja];
-
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Ja => "ja",
-            Self::En => "en",
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Ja => "日本語",
-            Self::En => "English",
-        }
-    }
-
     fn known(code: &str) -> Option<Self> {
-        let code = code.to_ascii_lowercase();
-        Self::ALL
-            .into_iter()
-            .find(|locale| code.starts_with(locale.code()))
+        Self::ALL.iter().copied().find(|locale| {
+            let tag = locale.code();
+            code.eq_ignore_ascii_case(tag)
+                || code
+                    .get(..tag.len())
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(tag))
+                    && code.as_bytes().get(tag.len()) == Some(&b'-')
+        })
     }
-
-    /// What someone chose here before, or else what their browser speaks. English for everybody else.
-    fn first(kept: Option<String>, speaks: Option<String>) -> Self {
-        let known = |code: Option<String>| Self::known(&code?);
-        known(kept).or_else(|| known(speaks)).unwrap_or(Self::En)
+    fn first(kept: Option<String>, speaks: Option<String>, ready: &Value) -> Self {
+        [kept, speaks]
+            .into_iter()
+            .flatten()
+            .filter_map(|s| Self::known(&s))
+            .find(|l| l.available(ready))
+            .unwrap_or(Self::En)
+    }
+    fn available(self, ready: &Value) -> bool {
+        matches!(self, Self::En | Self::Ja) || ready.get(self.code()).is_some()
+    }
+    /// Existing problem-owned panels only implement these two languages.
+    pub fn panel_code(self) -> &'static str {
+        if self == Self::Ja { "ja" } else { "en" }
     }
 }
 
@@ -53,6 +64,7 @@ pub struct Texts {
 }
 
 struct Dictionary {
+    ready: Value,
     ja: [Value; 2],
     en: [Value; 2],
 }
@@ -95,12 +107,14 @@ pub struct T {
 impl T {
     /// Offers the texts to every part of the screen.
     pub fn provide(texts: &'static Texts) -> Self {
-        DICTIONARY.get_or_init(|| Dictionary {
+        let dictionary = DICTIONARY.get_or_init(|| Dictionary {
+            ready: parse(include_str!(concat!(env!("OUT_DIR"), "/languages.json")))[texts.kept_as]
+                .take(),
             ja: [parse(texts.ja), parse(SHARED.ja)],
             en: [parse(texts.en), parse(SHARED.en)],
         });
         let speaks = window().and_then(|window| window.navigator().language());
-        let locale = Locale::first(Kept::Always.get(texts.kept_as), speaks);
+        let locale = Locale::first(Kept::Always.get(texts.kept_as), speaks, &dictionary.ready);
         let t = Self {
             locale: RwSignal::new(locale),
             kept_as: texts.kept_as,
@@ -114,6 +128,13 @@ impl T {
         });
         provide_context(t);
         t
+    }
+
+    pub fn languages(self) -> impl Iterator<Item = Locale> {
+        Locale::ALL
+            .iter()
+            .copied()
+            .filter(|l| DICTIONARY.get().is_some_and(|d| l.available(&d.ready)))
     }
 
     pub fn locale(self) -> Locale {
@@ -135,7 +156,11 @@ impl T {
         };
         let chosen = match self.locale() {
             Locale::Ja => find(&dictionary.ja, key),
-            Locale::En => None,
+            locale => dictionary
+                .ready
+                .get(locale.code())
+                .and_then(|texts| texts.get(key))
+                .and_then(Value::as_str),
         };
         let found = chosen.or_else(|| find(&dictionary.en, key));
         found.unwrap_or(key).to_owned()
@@ -172,7 +197,7 @@ impl T {
     pub fn either<'a>(self, japanese: &'a str, english: Option<&'a str>) -> &'a str {
         match self.locale() {
             Locale::Ja => japanese,
-            Locale::En => english.unwrap_or(japanese),
+            _ => english.unwrap_or(japanese),
         }
     }
 }
@@ -291,11 +316,17 @@ mod tests {
         assert_eq!(Locale::known("JA"), Some(Locale::Ja));
         assert_eq!(Locale::known("fr"), None);
         let first = |kept: Option<&str>, speaks: Option<&str>| {
-            Locale::first(kept.map(Into::into), speaks.map(Into::into))
+            Locale::first(kept.map(Into::into), speaks.map(Into::into), &Value::Null)
         };
         assert_eq!(first(None, Some("ja-JP")), Locale::Ja);
         assert_eq!(first(Some("en"), Some("ja-JP")), Locale::En);
         assert_eq!(first(None, Some("fr-CA")), Locale::En);
+        assert_eq!(first(None, Some("es-MX")), Locale::En);
+        assert_eq!(
+            Locale::first(None, Some("es-ES".into()), &serde_json::json!({"es":{}})),
+            Locale::Es
+        );
+        assert_eq!(Locale::Es.panel_code(), "en");
         assert_eq!(first(None, None), Locale::En);
     }
 }
