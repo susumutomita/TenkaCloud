@@ -261,6 +261,17 @@ impl Problem {
         self.provider() == "aws" && self.access_capabilities.as_ref().is_none_or(listed)
     }
 
+    /// Only move the terminal already available for a running AWS exercise.
+    pub fn lab_terminal(&self) -> bool {
+        self.terminal
+            && self.provider() == "aws"
+            && self.status == Deployment::Complete
+            && self
+                .container_session
+                .as_ref()
+                .is_none_or(|s| s.status == "running")
+    }
+
     pub fn in_simulator(&self) -> bool {
         self.console_kind.as_deref() == Some("simulator")
     }

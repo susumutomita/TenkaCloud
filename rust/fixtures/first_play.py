@@ -3,6 +3,7 @@
 Run with python3 rust/fixtures/first_play.py /path/to/tenkacloud in a checkout
 with the generated catalog. Requires Playwright for Python, pexpect and Docker.
 Uses private, temporary host data and the two real exercise runtimes.
+Append --require-battle to fail if the machine lacks a VM runtime.
 """
 
 import json
@@ -24,7 +25,7 @@ PRIMARY = 'button[class*="variant-primary"]:visible'
 
 
 @contextmanager
-def start(executable, directory):
+def start(executable, directory, *, aws_battle=False):
     # Include a Docker exercise with a public, non-destructive test action.
     exercises = directory / "catalog" / "challenges"
     exercises.mkdir(parents=True)
@@ -46,7 +47,8 @@ def start(executable, directory):
     source = store / "snapshots" / trusted["digest"] / trusted["problemsRoot"]
     battles = directory / "competition" / "battles"
     battles.mkdir(parents=True)
-    shutil.copytree(source / "battles/crypto-battle", battles / "crypto-battle")
+    name = "hello-world-battle" if aws_battle else "crypto-battle"
+    shutil.copytree(source / "battles" / name, battles / name)
     catalog = directory / "catalog-sources.json"
     catalog.write_text(json.dumps({"schemaVersion": 1, "sources": [
         {"path": "catalog"}, {"path": "competition", "code": True},
@@ -164,6 +166,67 @@ def battle(page):
     print("Crypto Battle  1 click, ended, cleaned up")
 
 
+def battle_instance(page, *, required):
+    """Check the actual participant's console, with no administrator credentials."""
+    card = page.locator("article").filter(has_text="Hello World Battle").first
+    card.wait_for()
+    if "この問題には仮想マシンが必要です" in card.inner_text():
+        if required:
+            raise RuntimeError("Hello World Battle needs a VM-capable host")
+        print("SKIP Hello World Battle: no VM runtime; EC2 and terminal not tested")
+        return
+    if os.environ.get("TEST_SIMULATOR"):
+        raise RuntimeError("Use a binary carrying the Simulator for the EC2 check")
+    ids = set()
+
+    def remember_own_instance(response):
+        if response.ok and urlsplit(response.url).path == "/api/portal/me":
+            for problem in response.json()["problems"]:
+                if problem["problemId"] == "hello-world-battle":
+                    instance = problem.get("stackOutputs", {}).get("InstanceId")
+                    if instance:
+                        ids.add(instance)
+
+    page.on("response", remember_own_instance)
+    card.get_by_role("button", name="この問題で遊ぶ", exact=True).click()
+    page.wait_for_url("**/problems/*", timeout=150_000)
+    try:
+        with page.context.expect_page() as opened:
+            page.get_by_role("button", name="AWS の画面を開く", exact=True).click()
+        console = opened.value
+        console.get_by_text("EC2", exact=True).first.click()
+        console.get_by_text(re.compile("^(Instances|インスタンス)$")).first.click()
+        table = console.get_by_role("table").filter(has_text=re.compile("Instance ID|インスタンス ?ID")).first
+        instance_id = re.compile(r"\bi-[0-9a-f]{8,17}\b")
+        table.get_by_text(instance_id).first.wait_for()
+        assert len(ids) == 1
+        assert set(instance_id.findall(table.inner_text())) == ids
+        console.close()
+        print("Hello World Battle: participant sees the assigned instance")
+        page.get_by_role("button", name="環境を開く", exact=True).click()
+        page.get_by_role("button", name="切断", exact=True).click()
+        print("Hello World Battle: terminal connected and disconnected")
+    finally:
+        page.remove_listener("response", remember_own_instance)
+        page.get_by_role("button", name="終わる", exact=True).click()
+        page.wait_for_url("**/play?result=*", timeout=90_000)
+        page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
+
+
+def check_battle_binary(executable, *, required):
+    # Use a separate host so the Battle cannot change the recommended order.
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
+        with start(executable, Path(folder), aws_battle=True) as address:
+            browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
+            try:
+                page = browser.new_context(locale="ja-JP").new_page()
+                page.set_default_timeout(65_000)
+                page.goto(address)
+                battle_instance(page, required=required)
+            finally:
+                browser.close()
+
+
 def main():
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as playwright:
         with start(sys.argv[1], Path(folder)) as address:
@@ -181,3 +244,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    check_battle_binary(sys.argv[1], required="--require-battle" in sys.argv[2:])

@@ -239,7 +239,7 @@ fn lines(text: &str) -> String {
 }
 
 #[component]
-pub fn Terminal(#[prop(into)] problem: String) -> impl IntoView {
+pub fn Terminal(#[prop(into)] problem: String, #[prop(optional)] lab: bool) -> impl IntoView {
     let t = use_t();
     let portal = crate::state::use_portal();
     let shell = Shell::new();
@@ -356,7 +356,7 @@ pub fn Terminal(#[prop(into)] problem: String) -> impl IntoView {
                     view! {
                         <div>
                             <Button kind=Kind::Primary press=connect>
-                                {t.at("problem_panel.terminal_connect_button")}
+                                {t.at(if lab {"play.open_lab"}else{"problem_panel.terminal_connect_button"})}
                             </Button>
                         </div>
                     }

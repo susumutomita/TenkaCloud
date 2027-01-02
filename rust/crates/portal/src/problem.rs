@@ -210,6 +210,58 @@ fn Known(played: Played, children: Children) -> impl IntoView {
     }
 }
 
+/// The catalog also describes the hosted environment. Keep shared instructions
+/// while skipping only explicitly labelled AWS paragraphs and sections.
+fn local_steps(text: &str) -> String {
+    if !text.lines().any(|line| {
+        matches!(
+            line.trim(),
+            "**AWS で動いているとき**" | "**If the problem runs on AWS**"
+        )
+    }) {
+        return text.to_owned();
+    }
+    let mut remote = false;
+    let mut fence = None;
+    text.lines()
+        .filter(|line| {
+            let label = line.trim();
+            if let Some(marker) = fence {
+                if label.starts_with(marker) {
+                    fence = None;
+                }
+                return !remote;
+            }
+            if let Some(marker) = ["```", "~~~"]
+                .into_iter()
+                .find(|marker| label.starts_with(marker))
+            {
+                fence = Some(marker);
+            } else if matches!(
+                label,
+                "**AWS で動いているとき**" | "**If the problem runs on AWS**"
+            ) {
+                remote = true;
+            } else if label.starts_with('#') || (label.starts_with("**") && label.ends_with("**")) {
+                remote = false;
+            } else if label.starts_with("AWS では、") || label.starts_with("On AWS, ") {
+                return false;
+            }
+            !remote
+        })
+        .map(|line| match line {
+            "問題のページの「ターミナル」で「接続」を押します。" => {
+                "「ターミナル」で「環境を開く」を押します。"
+            }
+            r#"Press "Connect" under "Terminal" on the page of this problem."# => {
+                r#"Press "Open the lab" under "Terminal"."#
+            }
+            _ => line,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Everything of a problem that is not closed.
 #[component]
 fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
@@ -230,7 +282,15 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         .view
         .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     if local {
-        let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
+        let instructions = played.part(move |problem| {
+            problem.instructions(t.locale()).map(|text| {
+                if problem.in_simulator() && problem.terminal {
+                    local_steps(text)
+                } else {
+                    text.clone()
+                }
+            })
+        });
         return view! {
             {move ||instructions.get().map(|text|view!{<More title=t.at("play.instructions")><Markdown source=text /></More>})}
             <Panel title=t.at("play.step_lab")>
@@ -730,8 +790,11 @@ fn asked(problem: &Problem) -> Asked {
 fn Running(#[prop(optional)] local: bool) -> impl IntoView {
     let played = use_played();
     let network = played.part(|problem| problem.competition_network);
-    let terminal =
-        played.part(|problem| problem.terminal && problem.status == Deployment::Complete);
+    let terminal = played.part(move |problem| {
+        problem.terminal
+            && problem.status == Deployment::Complete
+            && !(local && problem.lab_terminal())
+    });
     let asked = played.part(asked);
     view! {
         <Show when=move || network.get()>
@@ -838,6 +901,62 @@ mod tests {
             let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
             test(&html, shown.t);
         });
+    }
+
+    #[test]
+    fn local_terminal_opens_in_the_first_step_and_keeps_the_console_separate() {
+        for allowed in [true, false] {
+            let task = problem(
+                "demo",
+                json!({
+                    "terminal":true,"consoleKind":"simulator","awsAccountId":"demo",
+                    "accessCapabilities":if allowed{vec!["console"]}else{vec![]}
+                }),
+            );
+            screen(json!({"localPlay":true,"problems":[task]}), |shown| {
+                provide_context(crate::access::Console::new(shown.portal));
+                let html = view! {<ProblemPage job="job-demo".to_owned()/>}.to_html();
+                let t = shown.t;
+                let terminal = t.text("problem_panel.terminal_header");
+                assert_eq!(html.matches(&terminal).count(), 1);
+                assert!(html.find(&terminal).unwrap() < html.find("id=\"activity\"").unwrap());
+                assert!(html.contains(&t.text("play.open_lab")));
+                assert_eq!(html.contains(&t.text("play.aws")), allowed);
+            });
+        }
+    }
+
+    #[test]
+    fn local_simulator_keeps_the_local_paragraphs_in_both_languages() {
+        for (prefix, section) in [
+            ("AWS では、", "**AWS で動いているとき**"),
+            ("On AWS, ", "**If the problem runs on AWS**"),
+        ] {
+            let steps = format!(
+                "## One\n\n{prefix}remote.\n\nLocal step.\n\n{section}\n\nRemote steps.\n\n## Two\n\nLast step."
+            );
+            for simulator in [true, false] {
+                shown(
+                    json!({"terminal":true,"consoleKind":if simulator{"simulator"}else{"aws"},"instructions":steps}),
+                    json!({"localPlay":true}),
+                    |html, _| {
+                        assert!(html.contains("Local step.") && html.contains("Last step."));
+                        assert_eq!(html.contains("Remote steps."), !simulator);
+                        assert_eq!(html.contains("remote."), !simulator);
+                    },
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_explicit_alternatives_are_hidden() {
+        let original = "On AWS, use this example.\n";
+        assert_eq!(local_steps(original), original);
+        let both = "**AWS で動いているとき**\n\nRemote\n\n**主催者のパソコンで動いているとき**\n\n問題のページの「ターミナル」で「接続」を押します。\n\n```\nAWS では、example\n```";
+        let local = local_steps(both);
+        assert!(!local.contains("Remote"));
+        assert!(local.contains("環境を開く") && local.contains("AWS では、example"));
     }
 
     #[test]
