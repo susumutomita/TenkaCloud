@@ -99,9 +99,13 @@ fn Review() -> impl IntoView {
     view! {
         <Title text=title />
         <crate::play::Solved />
-        <Writeup />
-        <crate::answer::ReviewedAnswers />
-        {move ||instructions.get().map(|text|view!{<Markdown source=text />})}
+        <div class="task">
+            <div class="stack read">
+                <Writeup />
+                <crate::answer::ReviewedAnswers />
+                {move || instructions.get().map(|text| view! { <Markdown source=text /> })}
+            </div>
+        </div>
     }
 }
 
@@ -205,13 +209,19 @@ fn Known(played: Played, children: Children) -> impl IntoView {
     let entry = Memo::new(move |_| portal.entry(&played.id.read_value()));
     let title =
         played.part(move |problem| entry.with(|entry| name(problem, entry.as_ref(), t.locale())));
-    let about = move || {
-        let about = entry.with(|entry| Some(entry.as_ref()?.about(t.locale()).to_owned()));
-        about.unwrap_or_default()
-    };
+    // The instructions begin with the same story, so it is told only where there are none, or where
+    // they are still closed.
+    let told = played.part(move |problem| problem.instructions(t.locale()).is_some());
     let people = played.part(move |problem| entry.with(|entry| authors(problem, entry.as_ref())));
     let lock = Memo::new(move |_| Lock::of(played, t));
     let closed = Memo::new(move |_| lock.with(Lock::closes));
+    let about = move || {
+        if told.get() && !closed.get() {
+            return String::new();
+        }
+        let about = entry.with(|entry| Some(entry.as_ref()?.about(t.locale()).to_owned()));
+        about.unwrap_or_default()
+    };
     let local = portal
         .view
         .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
@@ -636,15 +646,27 @@ fn Details(now: ReadSignal<i64>) -> impl IntoView {
             };
             items.push((t.text(label), region));
         }
+        items
+    };
+    // The texts of the problems name this heading.
+    let outputs = move || {
         let output =
             |(name, value): (String, String)| (name, view! { <code>{value}</code> }.into_any());
-        items.extend(outputs.get().into_iter().map(output));
-        items
+        let items: Vec<_> = outputs.get().into_iter().map(output).collect();
+        (!items.is_empty()).then(|| {
+            view! {
+                <div class="stack s outputs">
+                    <h3>{t.text("problem_panel.stack_outputs_header")}</h3>
+                    <Pairs items=items columns=1 />
+                </div>
+            }
+        })
     };
     view! {
         <section class="part stack s">
             <h2>{t.at("play.lab_details")}</h2>
             {move || view! { <Pairs items=items() columns=3 /> }}
+            {outputs}
             <Container stop=true />
         </section>
     }
@@ -1039,13 +1061,20 @@ mod tests {
             "stackOutputs": { "Url": "http://127.0.0.1:4400/", "Bucket": "b-1" },
         });
         shown(added, json!({}), |html, t| {
+            // The instructions tell the whole story, so its summary does not stand above them.
             assert!(
-                html.contains("短い説明") && html.contains("<strong>it</strong>"),
+                !html.contains("短い説明") && html.contains("<strong>it</strong>"),
                 "{html}"
             );
             assert!(html.contains("href=\"http://127.0.0.1:4400/\""), "{html}");
             assert!(html.contains("b-1") && html.contains("70 pt"), "{html}");
             assert!(html.contains(&t.text("problem_panel.kind_flag")), "{html}");
+            // The texts of the problems send people to this heading.
+            let outputs = html.find(&t.text("problem_panel.stack_outputs_header"));
+            assert!(outputs < html.find("b-1"), "{html}");
+        });
+        shown(json!({}), json!({}), |html, _| {
+            assert!(html.contains("短い説明"), "{html}");
         });
     }
 

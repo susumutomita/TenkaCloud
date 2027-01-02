@@ -27,7 +27,7 @@ place with this page first. The parts are in
    A list that opens from its field is part of that field.
 5. **A scale for everything.** The title of the page is 24 px, a step or a part 18 px, and text 14 px,
    or 15 px where somebody reads a whole task. Space is 8, 12, 20 or 24 px.
-6. **A phone has its own layout.** One column, buttons of at least 32 px height and the menu in one row. The
+6. **A phone has its own layout.** One column, buttons of 44 px height and the menu in one row. The
    menu goes away with the page, so it covers nothing.
 
 ## Who is there, and what comes next
@@ -52,7 +52,6 @@ One's own run and an event have the same page. Only the menu and the bar at the 
 ← All challenges                                  Time left 00:41:10
 Title
 What kind it is · where it runs · how hard · how long
-The story in one sentence
 
 What to know and the goal          Worth · Score · Services
                                    (1) Open the lab
@@ -65,6 +64,17 @@ What there is to learn, once it is solved
 Lab details
 Stop this challenge (one's own run only)
 ```
+
+The line with the way back and the clock stays below the bar, and the page goes under it. The story
+of a challenge stands at the beginning of its instructions, so its summary is only on the cards, and
+on a page that is still closed.
+
+After the last answer the filled button is "Choose another challenge" in an event, and the lab
+becomes quieter. One's own run turns into its result: that it is solved, the points, and the next
+one. What there is to learn stays below.
+
+The texts of the challenges name some headings and buttons, such as "Deployment outputs (details)",
+"Access URLs" and "Start scoring". Keep these words, or change the texts first.
 
 On a phone the right column follows the left one. A challenge with a terminal or an editor has one
 column everywhere, because both need the width.
@@ -82,6 +92,6 @@ column everywhere, because both need the width.
 | Start or resume a container | In a box with the details | In step 1 |
 | Stop a container | Beside starting it | With the lab details |
 | Check my answer | "Submit flag", at the right edge, below the hints | In step 2, right below the field and above the hints |
-| Show a hint | A button in a colored message | In step 2, with its price. It asks before points are lost |
+| Show a hint | A button in a colored message, "Reveal" in one place and "Open" in another | "Show" in step 2, with its price. It asks before points are lost |
 | Language | In the bar and again in the menu | Only in the bar |
 | Attack results, endpoints, network | Inside the box of the answer | Parts of their own, below the steps |

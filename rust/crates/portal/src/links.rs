@@ -45,6 +45,7 @@ pub fn Launch() -> impl IntoView {
     let t = use_t();
     let console = use_context::<Console>();
     let lab = played.part(Problem::lab_terminal);
+    let cleared = played.part(Problem::cleared);
     let target = played.part(|problem| {
         let page = page(problem);
         let action = next(Stage::Problem {
@@ -64,7 +65,8 @@ pub fn Launch() -> impl IntoView {
                     console.open(t, &played.job.get_value())
                 }
             };
-            let kind = if lab.get() {
+            // After the answer there is something else to do next.
+            let kind = if lab.get() || cleared.get() {
                 Kind::Normal
             } else {
                 Kind::Primary

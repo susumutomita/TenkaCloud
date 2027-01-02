@@ -19,6 +19,7 @@ use tenkacloud_ui::parts::{
     Area, Button, Check, Dialog, Field, Foot, Kind, Line, Notice, Panel, Subtitle, Tone,
 };
 use tenkacloud_ui::points::Points;
+use tenkacloud_ui::router::use_router;
 use tenkacloud_ui::time::{now, since};
 
 use crate::failure::explain;
@@ -367,13 +368,11 @@ pub fn Hints(
     };
     let header = move || {
         let revealed = hints.with(|hints| hints.iter().filter(|hint| hint.revealed).count());
-        let key = if solved.get() {
-            "problem_panel.hint_header_solved"
-        } else {
-            "problem_panel.hint_header"
-        };
         let total = hints.with(Vec::len).to_string();
-        t.fill(key, [("revealed", revealed.to_string()), ("total", total)])
+        t.fill(
+            "problem_panel.hint_header",
+            [("revealed", revealed.to_string()), ("total", total)],
+        )
     };
     let paid = move || {
         let opened = |hints: &Vec<Hint>| {
@@ -423,10 +422,7 @@ pub fn Hints(
                     open=Signal::derive(move || asked.with(Option::is_some))
                     close=move |()| asked.set(None)
                 >
-                    <div class="stack xs">
-                        <p>{question}</p>
-                        <p class="faint small">{t.at("problem_panel.hint_confirm_footer")}</p>
-                    </div>
+                    <p>{question}</p>
                     <Foot>
                         <Button kind=Kind::Plain off=working press=move |()| asked.set(None)>
                             {t.at("problem_panel.hint_confirm_cancel")}
@@ -439,6 +435,27 @@ pub fn Hints(
             }
         })
     }
+}
+
+/// What comes next after the last answer of a problem in an event. A run of one's own ends with
+/// its result instead.
+#[component]
+fn Onward() -> impl IntoView {
+    let t = use_t();
+    let router = use_router();
+    let portal = use_played().portal;
+    let own = portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
+    (!own).then(|| {
+        view! {
+            <div>
+                <Button kind=Kind::Primary press=move |()| router.go("/problems")>
+                    {t.at("play.another")}
+                </Button>
+            </div>
+        }
+    })
 }
 
 /// A problem with one answer.
@@ -506,6 +523,7 @@ pub fn OneAnswer() -> impl IntoView {
             <Notice tone=Tone::Good title=title>
                 {body}
             </Notice>
+            <Onward />
             {browser_catalog.then(|| view! { <tenkacloud_ui::author::CreateLink /> })}
         }
     };
@@ -655,9 +673,19 @@ pub fn ReviewedAnswers() -> impl IntoView {
                 view! {<SolvedFlag flag=flag />}
             })
             .collect_view();
+        // Hints that nobody opened have nothing to say here.
+        let hints = scoring.hints.iter().any(|hint| hint.revealed).then(|| {
+            view! {
+                <Hints
+                    hints=Signal::stored(scoring.hints.clone())
+                    any_order=false
+                    solved=Signal::stored(true)
+                />
+            }
+        });
         Some(view! {
             {flags}
-            <Hints hints=Signal::stored(scoring.hints) any_order=false solved=Signal::stored(true) />
+            {hints}
         })
     }
 }
@@ -819,6 +847,7 @@ pub fn Answers(#[prop(optional_no_strip)] make: Option<Maker>) -> impl IntoView 
                 <Notice tone=tone title=title>
                     {t.text(body)}
                 </Notice>
+                {all.then(|| view! { <Onward /> })}
             }
         })
     };
@@ -931,7 +960,11 @@ pub fn Study() -> impl IntoView {
         </div>
         {move || {
             if accepted.get() {
-                view! { <Notice tone=Tone::Good>{t.at("study.accepted")}</Notice> }.into_any()
+                view! {
+                    <Notice tone=Tone::Good>{t.at("study.accepted")}</Notice>
+                    <Onward />
+                }
+                .into_any()
             } else {
                 form().into_any()
             }

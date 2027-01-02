@@ -163,8 +163,8 @@ fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
             .view
             .with(|view| view.as_ref().is_some_and(|v| !v.local_play_finished))
     };
-    view! {<Show when=active><div class="stack s">
-        <div class="row apart">
+    view! {<Show when=active><div class="own-clock">
+        <div class="row apart way-back">
             <crate::play::Exit />
             {move ||left.get().map(|left|view!{<Badge tone=if left <= LATE {Tone::Warning} else {Tone::Info}>{t.at("play.remaining")} " " {time::countdown(left.max(0))}</Badge>})}
         </div>

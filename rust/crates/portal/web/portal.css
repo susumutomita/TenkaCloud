@@ -1,9 +1,39 @@
 /* What only the screens of participants have. */
 @layer page {
-  .play-hero .earned {
-    font-size: 2rem;
-    line-height: 1.2;
-    font-variant-numeric: tabular-nums;
+  /* The result of a run is the first thing that somebody sees after the last answer. */
+  .won {
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    padding: 40px 20px;
+    text-align: center;
+    background: #f0f7ff;
+    border: 2px solid var(--link);
+    border-radius: 16px;
+    & > * {
+      animation: appear 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+    }
+    & h2 {
+      font-size: 28px;
+      line-height: 36px;
+    }
+    & .earned {
+      font-size: 72px;
+      line-height: 80px;
+      font-variant-numeric: tabular-nums;
+      animation-delay: 0.15s;
+    }
+    & .row {
+      justify-content: center;
+      margin-block-start: 8px;
+      animation-delay: 0.3s;
+    }
+  }
+  @keyframes appear {
+    from {
+      scale: 0.6;
+      opacity: 0;
+    }
   }
 
   .countdown {
@@ -19,9 +49,46 @@
   }
   /* The page of a problem: what it is about on the left, what there is to do on the right. On a
      phone one comes after the other. */
-  .content:has(> .way-back) > .countdown {
-    /* On the same line as the way back. */
-    margin-block-end: -56px;
+  .content:has(> .way-back, > .own-clock) {
+    display: flex;
+    flex-direction: column;
+    & > * {
+      min-width: 0;
+    }
+    /* The way back and the clock are one line. It stays below the bar, and the page goes under it. */
+    & > .countdown,
+    & .way-back {
+      position: sticky;
+      inset-block-start: var(--top);
+      z-index: 3;
+      box-sizing: border-box;
+      min-height: 40px;
+      margin: 0;
+      background: #ffffff;
+    }
+    & > .countdown {
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      justify-content: flex-end;
+    }
+    & > .way-back {
+      z-index: 4;
+      align-self: flex-start;
+      margin-block-start: -60px;
+      background: none;
+    }
+  }
+  .own-clock {
+    display: contents;
+  }
+  .shell {
+    --top: var(--bar);
+  }
+  @media (max-width: 688px) {
+    .shell:has(> .phone-bar):not(:has(.play-tabs)) {
+      --top: calc(var(--bar) + 41px);
+    }
   }
   .task {
     display: grid;
@@ -69,9 +136,9 @@
       gap: 40px;
       & > .do {
         position: sticky;
-        inset-block-start: calc(var(--bar) + 16px);
+        inset-block-start: calc(var(--top) + 60px);
         align-self: start;
-        max-height: calc(100vh - var(--bar) - 32px);
+        max-height: calc(100vh - var(--top) - 76px);
         overflow-y: auto;
       }
     }
@@ -82,6 +149,23 @@
     & h3 {
       font-size: 15px;
       line-height: 20px;
+    }
+  }
+  .outputs h3 {
+    font-size: 16px;
+  }
+  /* A thumb needs more room than a pointer. */
+  @media (max-width: 688px) {
+    :is(.step, .won) button {
+      min-height: 44px;
+    }
+    .way-back > button {
+      min-height: 40px;
+    }
+    .step > div > button,
+    .step form button,
+    .won .row > button {
+      width: 100%;
     }
   }
 
@@ -199,6 +283,9 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .won > * {
+      animation: none;
+    }
     .celebration {
       display: none;
     }

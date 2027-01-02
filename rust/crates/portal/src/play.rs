@@ -314,7 +314,7 @@ pub fn Solved() -> impl IntoView {
     };
     view! {
         <crate::answer::Celebration />
-        <article class="card stack play-hero" role="status">
+        <article class="won" role="status">
             <h2>{t.at("play.won")}</h2>
             <strong class="earned">{t.fill("play.points",[("score",score)])}</strong>
             <div class="row">{actions}</div>
