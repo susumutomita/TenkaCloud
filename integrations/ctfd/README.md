@@ -8,6 +8,22 @@ existing on-demand Docker environment through TenkaCloud's participant API.
 The plugin runs inside CTFd and uses its existing `Challenges.connection_info`
 column for the TenkaCloud problem ID. For imported events two tables map challenge IDs to checkpoints and accounts to teams. Neither contains keys or session tokens.
 
+## Try the sample
+
+Use a disposable single-user Linux machine with the build tools listed below, Python 3.11, Chromium and Docker Compose. Extract [CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) next to this checkout. Use a clean source tree with its original configuration. Leave loopback ports 5174, 5175 and 8097 free. Run from the TenkaCloud root.
+
+Install `make` and Python 3.11 with `venv`. For this trial install only the prerequisites below. Do not run `make local` first, as it would occupy the required ports. Omit `--interactive` on a machine without a display.
+
+```sh
+make local-build
+python3.11 -m venv /tmp/ctfd-trial
+. /tmp/ctfd-trial/bin/activate
+python -m pip install -r ../CTFd-3.8.9/requirements.txt pexpect playwright
+python rust/fixtures/ctfd_local.py rust/target/local/tenkacloud ../CTFd-3.8.9 --interactive
+```
+
+The last command starts both services, imports one sample, signs in with CTFd test accounts and opens the exercise. Press Enter in the terminal within an hour to submit the sample answer and clean up. Keep the challenge dialog open. Drop `--interactive` for a headless run. This uses CTFd’s test setup with known test users. Never use it on a shared host or with real data. The build, Python environment and Docker image cache remain available for another run.
+
 ## Start on Linux
 
 Install [Docker Engine with Compose](https://docs.docker.com/engine/install/), Git, a C compiler and [rustup](https://rustup.rs). Use this branch of TenkaCloud. Release v3.3.0 predates the import file. Run `make local` from the checkout root and use the organizer screen that opens. See [building from source](../../CONTRIBUTING.md).

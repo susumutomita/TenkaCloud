@@ -512,7 +512,7 @@ pub fn Overview() -> impl IntoView {
                 .get()
                 .then(|| view! { <Notice>{t.at("local_host.ctfd_scoring_detail")}</Notice> })
         }}
-        {move || (phase.get() == Phase::Running).then(|| view! { <super::Scoreboard /> })}
+        {move || (phase.get() == Phase::Running && !elsewhere.get()).then(|| view! { <super::Scoreboard /> })}
         {move || file.get().map(|contents|{
             let ready=contents["startsAt"].is_string() && contents["endsAt"].is_string();
             let save=move |()|browser::download("event.json","application/json",&contents.to_string());

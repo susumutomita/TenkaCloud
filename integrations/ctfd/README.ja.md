@@ -4,6 +4,22 @@
 
 CTFd で参加者の登録と採点、順位表示を行い、TenkaCloud でチームごとの Docker 環境を用意して答えを判定します。CTFd 3.8.2 と 3.8.9 でプラグインを試験しています。実際の LAN 大会での通し確認はまだです。
 
+## まず試す
+
+自分だけが使う使い捨ての Linux で、下記のビルド環境、Python 3.11、Chromium、Docker Compose を用意します。[CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) を TenkaCloud と同じ親フォルダーに展開し、設定は変えずに使います。ループバックの 5174、5175、8097 を空けて、TenkaCloud のルートで実行します。
+
+`make` と Python 3.11 の `venv` も必要です。試用時は下記のツールの導入だけを行い、同じポートを使う `make local` は実行しないでください。画面のない環境では `--interactive` を省きます。
+
+```sh
+make local-build
+python3.11 -m venv /tmp/ctfd-trial
+. /tmp/ctfd-trial/bin/activate
+python -m pip install -r ../CTFd-3.8.9/requirements.txt pexpect playwright
+python rust/fixtures/ctfd_local.py rust/target/local/tenkacloud ../CTFd-3.8.9 --interactive
+```
+
+最後のコマンドが両サービスを起動し、見本 1 問を取り込み、テスト用アカウントで問題を開きます。問題のダイアログを開いたまま 1 時間以内に端末で Enter を押すと、見本の回答を提出して片付けます。`--interactive` を省くとブラウザーを表示せず自動で実行します。CTFd の試験用初期設定と既知のテストユーザーを使うため、共有ホストや実データでは使わないでください。再実行用にビルド、Python 環境、Docker のイメージキャッシュは残ります。
+
 ## 初めての Linux で用意するもの
 
 [Docker Engine と Compose](https://docs.docker.com/engine/install/)、Git、C コンパイラー、[rustup](https://rustup.rs) を用意します。公開版 v3.3.0 にはこのファイルの読み込みはありません。TenkaCloud のこのブランチを取得し、ルートで `make local` を実行して、開いたブラウザーで主催者として開始してください。[ソースから起動する手順](../../CONTRIBUTING.md)も参照できます。

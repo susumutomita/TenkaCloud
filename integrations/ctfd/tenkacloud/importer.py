@@ -125,6 +125,8 @@ def roster():
 
 
 def register(app, model):
+    # CTFd loads plugins after its own schema initialization. Only create our two tables.
+    db.metadata.create_all(bind=db.engine, tables=[Mapping.__table__, Enrollment.__table__], checkfirst=True)
     board = Blueprint("event_import", __name__, template_folder="templates")
 
     @board.route("/admin/plugins/tenkacloud", methods=["GET", "POST"])
