@@ -6,19 +6,19 @@ CTFd で参加者の登録と採点、順位表示を行い、TenkaCloud でチ�
 
 ## まず試す
 
-自分だけが使う使い捨ての Linux で、下記のビルド環境、Python 3.11、Chromium、Docker Compose を用意します。[CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) を TenkaCloud と同じ親フォルダーに展開し、設定は変えずに使います。ループバックの 5174、5175、8097 を空けて、TenkaCloud のルートで実行します。
-
-`make` と Python 3.11 の `venv` も必要です。試用時は下記のツールの導入だけを行い、同じポートを使う `make local` は実行しないでください。画面のない環境では `--interactive` を省きます。
+自分だけが使う使い捨ての Linux に、下記のツールと `make`、Python 3.11 の `venv`、Chromium を入れます。Docker は同じ Linux で動かし、ホストのネットワークを共有できる必要があります。ループバックの 5174、5175、8097 を空け、先に `make local` は実行しないでください。TenkaCloud のルートで実行します。画面のない環境では `--interactive` を省きます。
 
 ```sh
 make local-build
 python3.11 -m venv /tmp/ctfd-trial
 . /tmp/ctfd-trial/bin/activate
-python -m pip install -r ../CTFd-3.8.9/requirements.txt pexpect playwright
-python rust/fixtures/ctfd_local.py rust/target/local/tenkacloud ../CTFd-3.8.9 --interactive
+python -m pip install requests pexpect playwright
+python rust/fixtures/ctfd_local.py rust/target/local/tenkacloud --image 3.8.9 --interactive
 ```
 
-最後のコマンドが両サービスを起動し、見本 1 問を取り込み、テスト用アカウントで問題を開きます。問題のダイアログを開いたまま 1 時間以内に端末で Enter を押すと、見本の回答を提出して片付けます。`--interactive` を省くとブラウザーを表示せず自動で実行します。CTFd の試験用初期設定と既知のテストユーザーを使うため、共有ホストや実データでは使わないでください。再実行用にビルド、Python 環境、Docker のイメージキャッシュは残ります。
+最後のコマンドが両サービスを起動し、見本 1 問を取り込み、テスト用アカウントで問題を開きます。問題のダイアログを開いたまま 1 時間以内に端末で Enter を押すと、見本の回答を提出して片付けます。再実行用にビルド、Python 環境、Docker のイメージキャッシュは残ります。
+
+旧版は `--image 3.8.2` で試せます。指定した版の公式イメージにプラグインを加え、非公開の参加者 API に接続するためホストのネットワークを共有します。待ち受けはループバックのみです。CTFd の試験用初期設定と既知のテストユーザーを使うため、共有ホストや実データでは使わないでください。CTFd を直接動かす場合は、未設定の [CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) を隣に展開し、`python -m pip install -r ../CTFd-3.8.9/requirements.txt` を実行して、`--image 3.8.9` を `../CTFd-3.8.9` に置き換えます。
 
 ## 初めての Linux で用意するもの
 

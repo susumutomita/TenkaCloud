@@ -10,19 +10,19 @@ column for the TenkaCloud problem ID. For imported events two tables map challen
 
 ## Try the sample
 
-Use a disposable single-user Linux machine with the build tools listed below, Python 3.11, Chromium and Docker Compose. Extract [CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) next to this checkout. Use a clean source tree with its original configuration. Leave loopback ports 5174, 5175 and 8097 free. Run from the TenkaCloud root.
-
-Install `make` and Python 3.11 with `venv`. For this trial install only the prerequisites below. Do not run `make local` first, as it would occupy the required ports. Omit `--interactive` on a machine without a display.
+Use a disposable, single-user Linux machine. Install the tools listed below, `make`, Python 3.11 with `venv`, and Chromium. The Docker daemon must run locally and support sharing the Linux host network. Leave loopback ports 5174, 5175 and 8097 free. Do not start `make local` first. Run these commands from the TenkaCloud root. Omit `--interactive` on a machine without a display.
 
 ```sh
 make local-build
 python3.11 -m venv /tmp/ctfd-trial
 . /tmp/ctfd-trial/bin/activate
-python -m pip install -r ../CTFd-3.8.9/requirements.txt pexpect playwright
-python rust/fixtures/ctfd_local.py rust/target/local/tenkacloud ../CTFd-3.8.9 --interactive
+python -m pip install requests pexpect playwright
+python rust/fixtures/ctfd_local.py rust/target/local/tenkacloud --image 3.8.9 --interactive
 ```
 
-The last command starts both services, imports one sample, signs in with CTFd test accounts and opens the exercise. Press Enter in the terminal within an hour to submit the sample answer and clean up. Keep the challenge dialog open. Drop `--interactive` for a headless run. This uses CTFd’s test setup with known test users. Never use it on a shared host or with real data. The build, Python environment and Docker image cache remain available for another run.
+The last command starts both services, imports one sample, signs in with CTFd test accounts and opens the exercise. Keep the challenge dialog open. Press Enter in the terminal within an hour to submit the sample answer and clean up. The build, Python environment and Docker image cache remain for another run.
+
+Use `--image 3.8.2` to test the older version. The trial builds from the pinned official image, adds this plugin and shares the Linux host network so CTFd can reach the private participant API. It binds only to loopback and uses CTFd’s test setup with known users. Never use it on a shared host or with real data. For a native run, extract an unconfigured [CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) next to the checkout, install its dependencies with `python -m pip install -r ../CTFd-3.8.9/requirements.txt` and replace `--image 3.8.9` with `../CTFd-3.8.9`.
 
 ## Start on Linux
 

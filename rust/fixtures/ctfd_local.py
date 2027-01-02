@@ -6,6 +6,7 @@ Only the browser and this test process handle the generated team key.
 
 import argparse
 import hashlib
+import inspect
 import json
 import os
 import shutil
@@ -33,7 +34,7 @@ def serve():
     from CTFd.utils import set_config
     from tests.helpers import create_ctfd, register_user
 
-    TestingConfig.LOG_FOLDER = TestingConfig.UPLOAD_FOLDER = os.getcwd()
+    TestingConfig.LOG_FOLDER = TestingConfig.UPLOAD_FOLDER = "/tmp" if os.getcwd() == "/opt/CTFd" else os.getcwd()
     TestingConfig.SECRET_KEY = secrets.token_hex(32)
     app = create_ctfd(enable_plugins=True)
     register_user(app)
@@ -44,6 +45,49 @@ def serve():
         set_config("user_mode", "users")
         set_config("verify_emails", False)
     app.run(host="127.0.0.1", port=8097, debug=False, use_reloader=False)
+
+
+IMAGES = {
+    "3.8.2": "870e396fddf8dd1273252bae5842bda96e45d5ebbe83d1d737ef76c513055619",
+    "3.8.9": "84aff1e50b6a6f931b5da90c6f5b7c623ba4583217a9b00e9d4c1b7c53b9739f",
+}
+
+
+def wait_for_board(process=None):
+    for _ in range(120):
+        if process is not None and process.poll() is not None:
+            raise RuntimeError("CTFd fixture failed to start. Check its Python dependencies.")
+        try:
+            socket.create_connection(("127.0.0.1", 8097), timeout=1).close()
+            return
+        except OSError:
+            time.sleep(0.25)
+    raise TimeoutError("Waiting for CTFd on the same host loopback")
+
+
+@contextmanager
+def image_board(version, event):
+    # No host mounts, Docker socket or forwarding. Both services bind only to loopback.
+    base = f"ctfd/ctfd:{version}@sha256:{IMAGES[version]}"
+    recipe = f"""FROM {base}
+COPY --chown=1001:1001 . /opt/CTFd/CTFd/plugins/tenkacloud
+"""
+    plugin = HERE.parents[1] / "integrations/ctfd/tenkacloud"
+    image = subprocess.check_output(
+        ["docker", "build", "--network", "none", "--quiet", "-f", "-", str(plugin)],
+        input=recipe, text=True).strip()
+    command = "import os\n" + inspect.getsource(serve) + "\nserve()"
+    container = subprocess.check_output([
+        "docker", "run", "--detach", "--rm", "--network", "host", "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges", "--env", "TENKACLOUD_EVENT_ID=" + event,
+        "--env", "TENKACLOUD_PARTICIPANT_URL=http://127.0.0.1:5175/api",
+        "--entrypoint", "python", image, "-c", command,
+    ], text=True).strip()
+    try:
+        wait_for_board()
+        yield
+    finally:
+        subprocess.run(["docker", "stop", container], check=True, stdout=subprocess.DEVNULL)
 
 
 @contextmanager
@@ -66,16 +110,7 @@ def board(source, work, event):
     process = subprocess.Popen([sys.executable, "sample.py", "--serve"], cwd=root,
                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(120):
-            if process.poll() is not None:
-                raise RuntimeError("CTFd fixture failed to start. Check its Python dependencies.")
-            try:
-                socket.create_connection(("127.0.0.1", 8097), timeout=1).close()
-                break
-            except OSError:
-                time.sleep(0.25)
-        else:
-            raise TimeoutError("Waiting for CTFd")
+        wait_for_board(process)
         yield
     finally:
         process.terminate()
@@ -187,7 +222,9 @@ def play(browser, data, key, interactive):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
-    parser.add_argument("ctfd_source", type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("ctfd_source", type=Path, nargs="?")
+    source.add_argument("--image", choices=IMAGES)
     parser.add_argument("--interactive", action="store_true")
     opts = parser.parse_args()
     for port in (5174, 5175, 8097):
@@ -199,7 +236,9 @@ def main():
         browser = driver.chromium.launch(executable_path=shutil.which("chromium"),
                                          headless=not opts.interactive)
         with exercise(opts.executable.resolve(), work) as (data, key):
-            with board(opts.ctfd_source.resolve(), work, data["eventId"]):
+            server = (image_board(opts.image, data["eventId"]) if opts.image else
+                      board(opts.ctfd_source.resolve(), work, data["eventId"]))
+            with server:
                 play(browser, data, key, opts.interactive)
     print("Teardown complete.")
 
