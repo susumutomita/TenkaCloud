@@ -4,126 +4,154 @@ CTFd._internal.challenge.preRender = () => {
   // The CTFd template renderer owns the challenge markup.
 };
 CTFd._internal.challenge.render = null;
+
+function exerciseView(state, ja) {
+  const text = (en, jp) => (ja ? jp : en);
+  switch (state) {
+    case "key":
+      return { key: true, action: "read", label: text("Continue", "次へ") };
+    case "assigned":
+      return {
+        key: true,
+        action: "read",
+        label: text("Try again", "もう一度"),
+        message: text(
+          "This key or account is already linked. Ask the organizer.",
+          "このキーまたはアカウントは登録済みです。主催者に確認してください。",
+        ),
+      };
+    case "stopped":
+      return { action: "start", label: text("Start environment", "環境を起動する") };
+    case "accepted":
+    case "starting":
+    case "stopping":
+      return { poll: true, message: text("Preparing…", "準備しています") };
+    case "running":
+      return { ready: true, label: text("Open environment", "環境を開く") };
+    case "error":
+      return {
+        action: "start",
+        label: text("Try again", "もう一度"),
+        message: text("The environment could not start.", "環境を起動できませんでした。"),
+      };
+    default:
+      return {
+        action: "read",
+        label: text("Try again", "もう一度"),
+        message: text("The environment is unavailable.", "環境を利用できません。"),
+      };
+  }
+}
+
+function showEntries(links, view, data) {
+  if (view.ready) {
+    for (const item of data.links || []) {
+      const url = new URL(item.url);
+      if (!["http:", "https:"].includes(url.protocol)) continue;
+      const link = document.createElement("a");
+      link.className = links.childElementCount ? "btn btn-link" : "btn btn-primary";
+      link.textContent = data.links.length > 1 ? item.name : view.label;
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      links.append(link);
+    }
+  }
+}
 function bindTenkaCloudRuntime() {
   const root = document.getElementById("tenkacloud-runtime");
   if (!root || root.dataset.bound) return;
   root.dataset.bound = "true";
-  const key = root.querySelector("#tenkacloud-key");
-  const status = root.querySelector("#tenkacloud-status");
-  const links = root.querySelector("#tenkacloud-links");
-  const buttons = root.querySelectorAll("[data-tenka-action]");
-  let busy = false;
+  const ja = (document.documentElement.lang || navigator.language).startsWith("ja");
+  const field = root.querySelector("[data-key]");
+  const input = field.querySelector("input");
+  const status = root.querySelector("[role=status]");
+  const links = root.querySelector("[data-links]");
+  const action = root.querySelector("[data-action]");
+  const stop = root.querySelector("[data-stop]");
+  const modal = root.closest(".modal");
+  const answer = modal?.querySelector("#challenge-input");
+  const send = modal?.querySelector("#challenge-submit");
+  field.querySelector("label").textContent = ja
+    ? "チームのキー（主催者から受け取ったもの）"
+    : "Team key from the organizer";
+  stop.textContent = ja ? "環境を停止する" : "Stop environment";
   let timer;
-  let generation = 0;
-  const originalSubmit = CTFd.pages?.challenge?.submitChallenge;
+  let closed = false;
+  let legacy = false;
+  const original = CTFd.pages?.challenge?.submitChallenge;
   const submit = (id, submission, preview) => {
-    if (String(id) !== root.dataset.challengeId) return originalSubmit(id, submission, preview);
+    if (String(id) !== root.dataset.challengeId) return original(id, submission, preview);
     return submitTenkaCloud(id, submission, preview);
   };
-  if (originalSubmit) CTFd.pages.challenge.submitChallenge = submit;
+  if (original) CTFd.pages.challenge.submitChallenge = submit;
   const clear = () => {
-    generation += 1;
+    closed = true;
     clearTimeout(timer);
-    key.value = "";
-    links.replaceChildren();
+    input.value = "";
     if (CTFd.pages?.challenge?.submitChallenge === submit)
-      CTFd.pages.challenge.submitChallenge = originalSubmit;
+      CTFd.pages.challenge.submitChallenge = original;
   };
-  const modal = root.closest(".modal");
   modal?.addEventListener("hidden.bs.modal", clear, { once: true });
-  // Deprecated theme uses Bootstrap 4 jQuery events; core uses Bootstrap 5 native events.
   CTFd.lib.$(modal).off("hidden.bs.modal.tenkacloud").on("hidden.bs.modal.tenkacloud", clear);
-  function showLinks(entries) {
-    for (const link of entries) {
-      const url = new URL(link.url);
-      if (!["http:", "https:"].includes(url.protocol)) continue;
-      const item = document.createElement("li");
-      const anchor = document.createElement("a");
-      anchor.textContent = link.name;
-      anchor.href = url.href;
-      anchor.target = "_blank";
-      anchor.rel = "noopener noreferrer";
-      item.append(anchor);
-      links.append(item);
-    }
+  function render(state, data = {}) {
+    if (closed || !root.isConnected) return;
+    const view = exerciseView(state, ja);
+    field.hidden = !view.key;
+    action.hidden = !view.action;
+    action.textContent = view.label || "";
+    action.onclick = () => perform(view.action);
+    stop.hidden = !view.ready;
+    for (const control of [answer, send]) if (control) control.hidden = !view.ready;
+    status.textContent = view.message || "";
+    links.replaceChildren();
+    showEntries(links, view, data);
+    if (view.poll) timer = setTimeout(() => perform("read"), 1500);
   }
-  async function callRuntime(action) {
-    const response = await CTFd.fetch(
-      `/plugins/tenkacloud/runtime/${root.dataset.challengeId}/${action}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ team_key: key.value }),
-      },
-    );
-    const result = await response.json();
-    if (!response.ok || !result.success)
-      throw new Error(result.message || "Environment request failed.");
-    return result.data;
-  }
-  function showState(data) {
-    showLinks(data.links || []);
-    if (data.accessError) {
-      // Running without a usable link is not ready; keep retrying at a slower pace.
-      status.textContent =
-        "Environment: running, but its link is unavailable. Retrying; ask the organizer if this persists.";
-      timer = setTimeout(() => {
-        void perform("read");
-      }, 5000);
+  function receive(response, result, body) {
+    if (response.status === 400 && !result.code && !body.team_key) legacy = true;
+    if (!legacy) input.value = "";
+    if (!response.ok || !result.success) {
+      render(result.code || (legacy ? "key" : "unavailable"));
       return;
     }
-    status.textContent = data.message
-      ? `Environment: ${data.status}. ${data.message}`
-      : `Environment: ${data.status}`;
-    if (["accepted", "starting", "stopping"].includes(data.status)) {
-      timer = setTimeout(() => {
-        void perform("read");
-      }, 1500);
-    }
+    const data = result.data;
+    render(data.accessError ? "unavailable" : data.status, data);
   }
-  const visible = (current) => root.isConnected && current === generation;
-  async function perform(action) {
-    if (busy || !root.isConnected) return;
-    const current = generation;
-    busy = true;
+  async function perform(operation) {
+    if (closed || !root.isConnected) return;
     clearTimeout(timer);
-    links.replaceChildren();
-    buttons.forEach((button) => {
-      button.disabled = true;
-    });
-    status.textContent = "Checking environment…";
+    const body = input.value ? { team_key: input.value } : {};
+    render("starting");
+    clearTimeout(timer);
     try {
-      const data = await callRuntime(action);
-      if (!visible(current)) return;
-      showState(data);
-    } catch (error) {
-      if (visible(current)) {
-        status.textContent = error instanceof Error ? error.message : "Environment request failed.";
-      }
-    } finally {
-      busy = false;
-      buttons.forEach((button) => {
-        button.disabled = false;
-      });
+      const response = await CTFd.fetch(
+        `/plugins/tenkacloud/runtime/${root.dataset.challengeId}/${operation}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      const result = await response.json();
+      if (closed) return;
+      receive(response, result, body);
+    } catch {
+      render("unavailable");
     }
   }
-  buttons.forEach((button) => {
-    button.addEventListener("click", () => {
-      void perform(button.dataset.tenkaAction);
-    });
-  });
+  stop.onclick = () => perform("stop");
+  void perform("read");
 }
 CTFd._internal.challenge.postRender = () => {
-  // Core's Alpine template is committed after postRender; deprecated renders synchronously.
   setTimeout(bindTenkaCloudRuntime, 0);
 };
-CTFd._internal.challenge.submit = (preview) => {
-  return submitTenkaCloud(
+CTFd._internal.challenge.submit = (preview) =>
+  submitTenkaCloud(
     Number(CTFd.lib.$("#challenge-id").val()),
     CTFd.lib.$("#challenge-input").val(),
     preview,
   );
-};
 async function submitTenkaCloud(id, submission, preview) {
   const response = await CTFd.fetch(
     `/api/v1/challenges/attempt${preview || CTFd.config.preview ? "?preview=true" : ""}`,
@@ -133,7 +161,7 @@ async function submitTenkaCloud(id, submission, preview) {
       body: JSON.stringify({
         challenge_id: id,
         submission,
-        team_key: document.getElementById("tenkacloud-key")?.value,
+        team_key: document.getElementById("tenkacloud-key")?.value || undefined,
       }),
     },
   );
@@ -143,11 +171,10 @@ async function submitTenkaCloud(id, submission, preview) {
     : {
         success: true,
         data: {
-          // CTFd's non-attempt response category; keep the actual failure reason in message.
           status: "ratelimited",
-          message:
-            result.message ||
-            "Flag verification is unavailable. Retry after checking the environment.",
+          message: (document.documentElement.lang || navigator.language).startsWith("ja")
+            ? "採点できません。もう一度お試しください。"
+            : "Unable to check this answer. Please try again.",
         },
       };
 }

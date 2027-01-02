@@ -468,6 +468,19 @@ pub trait RuntimeEngine {
         ))
     }
 
+    /// Only an engine with a checkpoint-aware verifier may judge multipart submissions.
+    async fn evaluate_checkpoint(
+        &self,
+        _job: &Job,
+        _submission: &str,
+        _checkpoint: &str,
+    ) -> Result<bool> {
+        Err(refuse(
+            409,
+            "This runtime does not support checkpoint evaluation.",
+        ))
+    }
+
     /// The loopback origin of the exercise's own Web entry.
     fn surface(&self, job: &Job) -> Result<String>;
     /// Every named entry; `None` means only `Web` at [`RuntimeEngine::surface`].

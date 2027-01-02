@@ -89,6 +89,8 @@ pub struct Problem {
     #[serde(default)]
     pub supports_ctfd: bool,
     #[serde(default)]
+    pub supports_external: bool,
+    #[serde(default)]
     content: Content,
     #[serde(default)]
     metadata: Metadata,

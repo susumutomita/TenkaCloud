@@ -103,6 +103,10 @@ jobs:
       - name: Lint
         run: make lint
 
+      - name: Test the CTFd plugin on both supported versions
+        if: github.event_name == 'pull_request'
+        run: sh integrations/ctfd/verify-local.sh
+
   # Stable required check: fail when any surviving gate fails or is skipped.
   ci:
     needs: [gates, rust-lint, rust-tests, actions-lock]

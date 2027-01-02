@@ -467,6 +467,16 @@ impl RuntimeEngine for CompetitionEngine {
     async fn evaluate(&self, job: &Job, submission: &str) -> Result<bool> {
         self.docker().evaluate(job, submission).await
     }
+    async fn evaluate_checkpoint(
+        &self,
+        job: &Job,
+        submission: &str,
+        checkpoint: &str,
+    ) -> Result<bool> {
+        self.docker()
+            .evaluate_checkpoint(job, submission, checkpoint)
+            .await
+    }
 
     fn surface(&self, job: &Job) -> Result<String> {
         match job.kind()? {

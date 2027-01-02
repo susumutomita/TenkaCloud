@@ -1,0 +1,151 @@
+"""Organizer-only import. CTFd remains authoritative for edits and solves."""
+
+import json
+import os
+import re
+from datetime import datetime
+
+from flask import Blueprint, render_template, request
+from CTFd.cache import clear_challenges, clear_config, clear_standings
+from CTFd.models import Configs, Hints, Solutions, Teams, Users, db
+from CTFd.plugins import register_admin_plugin_menu_bar
+from CTFd.utils import config, get_config
+from CTFd.utils.decorators import admins_only
+from .runtime import PROBLEM_ID
+
+
+class Mapping(db.Model):
+    __tablename__ = "event_exercises"
+    challenge_id = db.Column(db.Integer, db.ForeignKey("challenges.id", ondelete="CASCADE"), primary_key=True)
+    event = db.Column(db.String(26), nullable=False)
+    problem = db.Column(db.String(128), nullable=False)
+    checkpoint = db.Column(db.String(128), nullable=False)
+    __table_args__ = (db.UniqueConstraint("event", "problem", "checkpoint"),)
+
+
+class Enrollment(db.Model):
+    __tablename__ = "event_enrollments"
+    event = db.Column(db.String(26), primary_key=True)
+    team = db.Column(db.String(128), primary_key=True)
+    account = db.Column(db.Integer, nullable=False)
+    mode = db.Column(db.String(8), nullable=False)
+    __table_args__ = (db.UniqueConstraint("event", "mode", "account"),)
+
+
+def require(condition):
+    if not condition:
+        raise ValueError()
+
+
+def timestamp(text):
+    require(isinstance(text, str))
+    instant = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    require(instant.tzinfo is not None)
+    return int(instant.timestamp())
+
+
+def validate(data, language):
+    require(isinstance(data, dict) and data.get("version") == 1)
+    event = data["eventId"]
+    require(isinstance(event, str) and re.fullmatch("[0-9A-Z]{26}", event))
+    require(event == os.environ.get("TENKACLOUD_EVENT_ID"))
+    start, end = timestamp(data["startsAt"]), timestamp(data["endsAt"])
+    require(0 < start < end)
+    rows = data[language]
+    require(isinstance(rows, list) and rows)
+    identities = set()
+    for row in rows:
+        require(isinstance(row, dict))
+        for key in ("problemId", "name", "category", "instructions"):
+            require(isinstance(row[key], str) and row[key].strip())
+        require(PROBLEM_ID.fullmatch(row["problemId"]))
+        checkpoint = row["checkpointId"]
+        require(checkpoint is None or isinstance(checkpoint, str) and 0 < len(checkpoint) <= 128)
+        identity = row["problemId"], checkpoint
+        require(identity not in identities)
+        identities.add(identity)
+        require(max(len(row["name"]), len(row["category"])) <= 80)
+        require(type(row["points"]) is int and 0 <= row["points"] <= 2147483647)
+        require(isinstance(row["hints"], list))
+        for hint in row["hints"]:
+            require(isinstance(hint["content"], str))
+            require(type(hint["cost"]) is int and 0 <= hint["cost"] <= 2147483647)
+        require(row["writeup"] is None or isinstance(row["writeup"], str))
+    return event, rows, {"start":start, "end":end}
+
+
+def import_event(data, language, model):
+    event, rows, times = validate(data, language)
+    require(not Mapping.query.filter(Mapping.event != event).first())
+    created = 0
+    for row in rows:
+        identity = dict(event=event, problem=row["problemId"], checkpoint=row["checkpointId"] or "")
+        if Mapping.query.filter_by(**identity).first():
+            continue
+        challenge = model(name=row["name"], category=row["category"], description=row["instructions"],
+                          value=row["points"], state="visible", connection_info=row["problemId"])
+        db.session.add(challenge)
+        db.session.flush()
+        db.session.add(Mapping(challenge_id=challenge.id, **identity))
+        previous = None
+        for item in row["hints"]:
+            hint = Hints(challenge_id=challenge.id, content=item["content"], cost=item["cost"],
+                         requirements={"prerequisites":[previous]} if previous else None)
+            db.session.add(hint)
+            db.session.flush()
+            previous = hint.id
+        if row["writeup"]:
+            db.session.add(Solutions(challenge_id=challenge.id, content=row["writeup"], state="solved"))
+        created += 1
+    for key, value in times.items():
+        setting = Configs.query.filter_by(key=key).first()
+        if setting is None:
+            setting = Configs(key=key)
+            db.session.add(setting)
+        setting.value = str(value)
+    db.session.commit()
+    clear_challenges()
+    clear_standings()
+    clear_config()
+    return created
+
+
+def roster():
+    event = os.environ.get("TENKACLOUD_EVENT_ID")
+    if not event or not Mapping.query.filter_by(event=event).first():
+        return []
+    teams = config.is_teams_mode()
+    model = Teams if teams else Users
+    accounts = db.session.query(model.id, model.name).filter_by(banned=False)
+    if not teams:
+        accounts = accounts.filter_by(type="user")
+    mode = "teams" if teams else "users"
+    linked = {row.account for row in Enrollment.query.filter_by(event=event, mode=mode)}
+    return [(name, account in linked) for account, name in accounts.order_by(model.name)]
+
+
+def register(app, model):
+    board = Blueprint("event_import", __name__, template_folder="templates")
+
+    @board.route("/admin/plugins/tenkacloud", methods=["GET", "POST"])
+    @admins_only
+    def setup():
+        language = "ja" if str(get_config("default_locale")).startswith("ja") else "en"
+        count, error = None, None
+        if request.method == "POST":
+            try:
+                raw = request.files["event"].stream.read(4 * 1024 * 1024 + 1)
+                require(len(raw) <= 4 * 1024 * 1024)
+                data = json.loads(raw)
+                version = data.get("version") if isinstance(data, dict) else None
+                if type(version) is int and version != 1:
+                    error = "plugin" if version > 1 else "host"
+                else:
+                    count = import_event(data, language, model)
+            except (ValueError, KeyError, TypeError, OverflowError):
+                db.session.rollback()
+                error = "file"
+        return render_template("event_import.html", ja=language == "ja", count=count, error=error, roster=roster()), 400 if error else 200
+
+    app.register_blueprint(board)
+    register_admin_plugin_menu_bar("TenkaCloud", "/admin/plugins/tenkacloud")

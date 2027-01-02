@@ -288,15 +288,16 @@ impl HostingDomain {
         Ok(json!({ "flags": { "challengePrerequisiteGate": self.store.prerequisite_gate()? } }))
     }
 
-    /// Whether CTFd can ask this host if an answer to `problem` is right.
-    fn supports_ctfd(&self, problem: &Problem) -> Result<bool> {
+    /// Whether an external scoreboard can ask this host if an answer to `problem` is right.
+    fn supports_external(&self, problem: &Problem, multi: bool) -> Result<bool> {
         if !self.engine.supports_on_demand() || !self.engine.supports_evaluate() {
             return Ok(false);
         }
         let definition: Value = serde_json::from_str(&problem.definition)?;
         let kind = definition.pointer("/problem/scoring/kind");
         let is_docker = definition_kind(&problem.definition)? == DefinitionKind::Compose;
-        Ok(is_docker && kind.is_some_and(|kind| kind == "verify"))
+        Ok(is_docker
+            && kind.is_some_and(|kind| kind == "verify" || (multi && kind == "multi-verify")))
     }
 
     fn host_catalog(&self) -> Result<Value> {
@@ -315,7 +316,10 @@ impl HostingDomain {
             if supports_divisions(problem)? {
                 item.insert("supportsDivisions".into(), true.into());
             }
-            if self.supports_ctfd(problem)? {
+            if self.supports_external(problem, true)? {
+                item.insert("supportsExternal".into(), true.into());
+            }
+            if self.supports_external(problem, false)? {
                 item.insert("supportsCtfd".into(), true.into());
             }
             if registered(&problem.problem_id) {
@@ -808,12 +812,15 @@ impl HostingDomain {
         let Some(authority) = authority else {
             return Ok(());
         };
-        if authority != "ctfd" {
+        if authority != "ctfd" && authority != "external" {
             bail!(400, "Invalid scoring authority.");
         }
         let mut supported = true;
         for problem in problems {
-            supported &= self.supports_ctfd(problem)?;
+            supported &= self.supports_external(problem, authority == "external")?;
+        }
+        if !supported && authority == "external" {
+            bail!(422, "External scoring requires on-demand Docker exercises.");
         }
         if !supported {
             bail!(
@@ -1077,7 +1084,7 @@ impl HostingDomain {
             progression_gate: None,
             container_mode: demand.then(|| "on-demand".to_owned()),
             network_isolation_version: None,
-            scoring_authority: authority.map(|_| "ctfd".to_owned()),
+            scoring_authority: authority.and_then(Value::as_str).map(str::to_owned),
             divisions,
             extra: Map::new(),
         };
@@ -1234,10 +1241,36 @@ impl HostingDomain {
         Ok(view)
     }
 
-    pub(crate) fn event_detail(&self, event: &HostedEvent, query: &Query) -> Result<Value> {
+    pub(crate) fn event_detail(
+        &self,
+        event: &HostedEvent,
+        query: &Query,
+        can_export: bool,
+    ) -> Result<Value> {
         let teams = self.store.teams(&event.event_id)?;
         let jobs = self.store.event_jobs(&event.event_id)?;
         let mut detail = self.event_summary(event)?;
+        if can_export && event.scoring_authority.as_deref() == Some("external") {
+            let sources = event
+                .problems
+                .iter()
+                .map(|p| serde_json::from_str::<crate::external::Definition>(&p.definition))
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            let contents = |english| {
+                sources
+                    .iter()
+                    .flat_map(|source| source.challenges(english))
+                    .collect::<Vec<_>>()
+            };
+            detail.insert(
+                "scoreboardFile".into(),
+                json!({
+                    "version":1,"eventId":event.event_id,"name":event.name,
+                    "startsAt":event.starts_at,"endsAt":event.ends_at,
+                    "en":contents(true),"ja":contents(false)
+                }),
+            );
+        }
         let local = self
             .settings
             .account_connection

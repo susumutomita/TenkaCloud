@@ -174,7 +174,7 @@ impl HostingDomain {
         crate::rules::progression::edit_gate(
             self.store.prerequisite_gate()?,
             event.status,
-            event.scored_by_ctfd(),
+            event.externally_scored(),
             remove,
         )?;
         let config = if remove {

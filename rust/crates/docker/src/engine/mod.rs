@@ -513,6 +513,30 @@ impl RuntimeEngine for DockerHostingEngine {
             .correct)
     }
 
+    async fn evaluate_checkpoint(
+        &self,
+        job: &Job,
+        submission: &str,
+        checkpoint: &str,
+    ) -> Result<bool> {
+        self.0.assert_running_guard(job)?;
+        let Some(started) = self.0.running(&job.job_id) else {
+            bail!(409, "No running verifier.")
+        };
+        if !matches!(&started.problem.scoring, Scoring::MultiVerify{checks,..} if checks.iter().any(|check| check.id==checkpoint))
+        {
+            bail!(400, "Choose a checkpoint in this exercise.");
+        }
+        self.0.owned(job, true).await?;
+        let request = Submission {
+            text: submission,
+            team_id: &job.team_id,
+            problem_id: &job.problem_id,
+            checkpoint: Some(checkpoint),
+        };
+        Ok(verify(&started.problem.verify_url, &request).await?.correct)
+    }
+
     fn surface(&self, job: &Job) -> Result<String> {
         let started = self.0.entry(job)?;
         Ok(origin(&web_origin(&started.problem)?))

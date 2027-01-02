@@ -386,7 +386,11 @@ impl HostingDomain {
             })?;
             let event = self.current_event(event_id)?;
             self.tick_match(&event, false)?;
-            return Ok(ApiResponse::ok(self.event_detail(&event, &request.query)?));
+            return Ok(ApiResponse::ok(self.event_detail(
+                &event,
+                &request.query,
+                principal.require(OrganizerPermission::RunEvents).is_ok(),
+            )?));
         }
         principal.require(match parts.first() {
             Some(&"teams") => OrganizerPermission::RevealTeamKeys,

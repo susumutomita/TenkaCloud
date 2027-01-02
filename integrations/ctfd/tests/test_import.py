@@ -1,0 +1,111 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from CTFd.config import TestingConfig
+from CTFd.models import Challenges, Hints, Solutions, db
+from CTFd.plugins.tenkacloud import TenkaCloudChallenge
+from CTFd.plugins.tenkacloud.importer import Mapping, import_event
+from CTFd.utils import get_config
+from tests.helpers import create_ctfd, gen_team, login_as_user, register_user
+
+EVENT = "1" * 26
+
+
+def fixture():
+    rows = []
+    for group, points in enumerate([[100], [20,30,30,20], [50,50,50,50]]):
+        for index, value in enumerate(points):
+            rows.append(dict(problemId=f"example-{group}", name=f"Task {index}", category=f"Group {group}",
+                             instructions="Read the example", points=value,
+                             hints=[dict(content="Example hint",cost=1)], writeup="Explanation",
+                             checkpointId=str(index) if len(points)>1 else None))
+    return dict(version=1, eventId=EVENT, en=rows, ja=rows, startsAt="2027-01-01T01:00:00Z",
+                endsAt="2027-01-01T02:00:00Z")
+
+
+class ImportTest(unittest.TestCase):
+    mode = "users"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory()
+        TestingConfig.LOG_FOLDER = cls.directory.name
+        TestingConfig.UPLOAD_FOLDER = cls.directory.name
+        cls.app = create_ctfd(enable_plugins=True)
+        cls.admin = login_as_user(cls.app, "admin")
+        if cls.mode == "teams":
+            from CTFd.utils import set_config
+            with cls.app.app_context():
+                set_config("user_mode", cls.mode)
+                name = gen_team(db, member_count=2).members[0].name
+        else:
+            register_user(cls.app)
+            name = "user"
+        cls.user = login_as_user(cls.app, name)
+
+    @classmethod
+    def tearDownClass(cls):
+        with cls.app.app_context():
+            db.session.remove()
+            db.engine.dispose()
+
+    @patch.dict(os.environ, {"TENKACLOUD_EVENT_ID": EVENT})
+    def test_normal_import_and_extension(self):
+        self.assertEqual(self.admin.get("/admin/plugins/tenkacloud").status_code, 200)
+        self.assertEqual(self.user.get("/api/v1/challenges").json["data"], [])
+        with self.app.app_context():
+            data = fixture()
+            self.assertEqual(import_event(data, "en", TenkaCloudChallenge), 9)
+            self.assertEqual(Mapping.query.count(), 9)
+            self.assertEqual(Hints.query.count(), 9)
+            self.assertEqual(Solutions.query.filter_by(state="solved").count(), 9)
+            items = Challenges.query.filter_by(type="tenkacloud").all()
+            self.assertEqual(sum(item.value for item in items), 400)
+            items[0].value = 120
+            items[0].description = "Edited by organizer"
+            db.session.commit()
+            end = int(get_config("end"))
+            data["endsAt"] = "2027-01-01T03:00:00Z"
+            self.assertEqual(import_event(data, "en", TenkaCloudChallenge), 0)
+            self.assertEqual(items[0].value, 120)
+            self.assertEqual(items[0].description, "Edited by organizer")
+            self.assertEqual(int(get_config("end")), end + 3600)
+        from CTFd.utils import set_config
+        from CTFd.models import Solves
+        with self.app.app_context():
+            set_config("start", None)
+            set_config("end", None)
+            set_config("user_mode", self.mode)
+            imported = [(m.challenge_id, m.problem, m.checkpoint) for m in Mapping.query.all()]
+        self.assertEqual(len(self.user.get("/api/v1/challenges").json["data"]), 9)
+        self.assertIn(b"Waiting", self.admin.get("/admin/plugins/tenkacloud").data)
+        key = "a" * 43
+        def serve(method, path, credential, body=None):
+            if path == "/portal/session":
+                self.assertEqual(credential, key)
+                return {"token":"synthetic"}
+            self.assertEqual(credential, "synthetic")
+            if path.endswith("/evaluate"):
+                self.assertEqual(body.get("checkpointId", ""), checkpoint)
+                return {"correct":body["submission"] == "example"}
+            return {"eventGate":{"kind":"ok"}, "team":{"eventId":EVENT, "teamId":"one"},
+                    "problems":[{"problemId":problem, "containerSession":{"status":"running"}}]}
+        with patch("CTFd.plugins.tenkacloud.runtime.request_host", side_effect=serve) as host:
+            for i, (challenge, problem, checkpoint) in enumerate(imported):
+                result = self.user.post(f"/plugins/tenkacloud/runtime/{challenge}/read",
+                                        json={"team_key":key} if not i else {})
+                self.assertEqual(result.status_code, 200, result.json)
+                result = self.user.post("/api/v1/challenges/attempt", json={
+                    "challenge_id":challenge, "submission":"example"
+                })
+                self.assertEqual(result.json["data"]["status"], "correct", result.json)
+            self.assertEqual(sum(c.args[1] == "/portal/session" for c in host.call_args_list), 1)
+        with self.app.app_context():
+            self.assertEqual(Solves.query.count(), 9)
+        self.assertIn(b"Linked", self.admin.get("/admin/plugins/tenkacloud").data)
+
+
+class TeamImportTest(ImportTest):
+    mode = "teams"

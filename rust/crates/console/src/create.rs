@@ -94,6 +94,7 @@ struct Plan {
     undividable: Vec<String>,
     /// Some problem of this server can be judged by CTFd.
     offers_ctfd: bool,
+    external: bool,
     /// Names of problems that CTFd cannot judge.
     not_for_ctfd: Vec<String>,
 }
@@ -104,7 +105,9 @@ impl Plan {
         let mut clouds: BTreeSet<_> = problems.iter().flat_map(|one| one.clouds()).collect();
         let limits = catalog.limits;
         let undividable = problems.iter().filter(|one| !one.supports_divisions);
-        let not_for_ctfd = problems.iter().filter(|one| !one.supports_ctfd);
+        let not_for_ctfd = problems
+            .iter()
+            .filter(|one| !one.supports_ctfd && !one.supports_external);
         Self {
             max_teams: limits
                 .max_teams
@@ -118,7 +121,11 @@ impl Plan {
             clouds: clouds.into_iter().collect(),
             shared: problems.iter().filter(|one| one.is_shared()).count(),
             undividable: undividable.map(|one| one.name(t)).collect(),
-            offers_ctfd: catalog.items.iter().any(|one| one.supports_ctfd),
+            external: !problems.is_empty() && problems.iter().all(|one| one.supports_external),
+            offers_ctfd: catalog
+                .items
+                .iter()
+                .any(|one| one.supports_ctfd || one.supports_external),
             not_for_ctfd: not_for_ctfd.map(|one| one.name(t)).collect(),
         }
     }
@@ -366,7 +373,7 @@ impl Draft {
             .with(|problems| problems.iter().map(problem).collect());
         let mut body = json!({ "name": self.name.get(), "teams": teams, "problems": problems });
         if self.ctfd.get() {
-            body["scoringAuthority"] = json!("ctfd");
+            body["scoringAuthority"] = json!(if plan.external { "external" } else { "ctfd" });
         }
         if self.divided.get() {
             let trimmed = |text: RwSignal<String>| text.with(|text| text.trim().to_owned());

@@ -6,7 +6,7 @@ use crate::{
     score::projected_score,
 };
 pub(crate) fn local_score(event: &HostedEvent) -> Result<()> {
-    if event.scored_by_ctfd() {
+    if event.externally_scored() {
         bail!(409, "Submit answers and request hints in CTFd.");
     }
     Ok(())
@@ -33,7 +33,7 @@ pub(crate) fn scored(
 }
 
 pub(crate) fn external_score(event: &HostedEvent) -> Result<()> {
-    if !event.scored_by_ctfd() {
+    if !event.externally_scored() {
         bail!(409, "External evaluation requires a CTFd-scored event.");
     }
     Ok(())

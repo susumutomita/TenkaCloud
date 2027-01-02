@@ -1,0 +1,36 @@
+{% extends "admin/base.html" %}
+{% block content %}
+<div class="jumbotron"><div class="container"><h1>TenkaCloud</h1></div></div>
+<main class="container">
+  {% if count is not none %}
+  <p class="alert alert-success">{{ count }} {{ "問を追加し、競技時刻を更新しました。" if ja else "challenges added. Event times updated." }}</p>
+  <a href="/admin/challenges" class="btn btn-primary">{{ "問題を確認する" if ja else "Review challenges" }}</a>
+  {% else %}
+  <p><a href="http://127.0.0.1:5174/events/new/ctfd">{{ "この PC で大会を作る" if ja else "Create an event on this computer" }}</a></p>
+  <p>{{ "大会の開始と終了を設定し、概要からファイルを保存してください。ヒントと解説は主催者だけで保管してください。" if ja else "Set start and end times and download the file from the event overview. Keep its hints and solutions private." }}</p>
+  {% if error == "plugin" %}
+  <p class="alert alert-danger">{{ "CTFd のプラグインを更新してください。" if ja else "Update the CTFd plugin." }}</p>
+  {% elif error == "host" %}
+  <p class="alert alert-danger">{{ "TenkaCloud を更新し、ファイルを保存し直してください。" if ja else "Update TenkaCloud and export the file again." }}</p>
+  {% elif error %}<p class="alert alert-danger">{{ "大会 ID と時刻、ファイルの版を確認してください。対応する版は 1 です。" if ja else "Check the event ID, times and file version. This plugin accepts version 1." }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="nonce" value="{{ session.nonce }}">
+    <label for="event">{{ "大会ファイル" if ja else "Event file" }}</label>
+    <input class="form-control mb-3" type="file" name="event" id="event" accept=".json" required>
+    <p>{{ "CTFd 全体の競技時刻を更新します。既存の問題と配点は変更しません。" if ja else "This updates competition times for all of CTFd. Existing challenges and points stay unchanged." }}</p>
+    <button class="btn btn-primary" type="submit">{{ "問題と時刻を読み込む" if ja else "Import challenges and times" }}</button>
+  </form>
+  {% endif %}
+  {% if roster %}
+  <h2 class="mt-4">{{ "キーの入力状況" if ja else "Team key status" }}</h2>
+  <table class="table">
+    <thead><tr><th scope="col">{{ "名前" if ja else "Name" }}</th><th scope="col">{{ "状態" if ja else "Status" }}</th></tr></thead>
+    <tbody>
+    {% for name, linked in roster %}
+      <tr><th scope="row">{{ name }}</th><td>{{ ("入力済み" if ja else "Linked") if linked else ("未入力" if ja else "Waiting") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</main>
+{% endblock %}
