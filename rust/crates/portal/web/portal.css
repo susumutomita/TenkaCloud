@@ -94,6 +94,8 @@
   }
   .shell {
     --top: var(--bar);
+    /* What the panels of a problem keep in view stands below the way back. */
+    --below-bar: calc(var(--top) + 44px);
   }
   .task {
     display: grid;
@@ -126,6 +128,10 @@
       }
       & img {
         max-width: 100%;
+      }
+      /* Its words are about as large as those of the text below it. */
+      & figure img {
+        max-width: min(100%, 560px);
       }
       &:empty {
         display: none;

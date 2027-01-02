@@ -278,6 +278,7 @@ fn Open(
     let endpoints = has_endpoints.then(|| Endpoints::follow(played, t));
     let writes = !untrack(|| played.portal.read_only());
     let panels = known.filter(|entry| writes && !entry.dashboard_slots.is_empty());
+    let has_panels = panels.is_some();
     let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
     let network = played.part(|problem| problem.competition_network);
     let running = played.part(is_running);
@@ -336,7 +337,7 @@ fn Open(
                 {move || instructions.get().map(|text| view! { <Markdown source=text /> })}
             </div>
             <div class="stack do" node_ref=side>
-                <Facts now=now />
+                <Facts now=now beside_panels=has_panels />
                 <Show when=move || over.get()>
                     <crate::answer::ReviewedAnswers />
                 </Show>
@@ -594,7 +595,11 @@ fn Writeup() -> impl IntoView {
 
 /// The points so far and whether the services of the team answer.
 #[component]
-fn Facts(now: ReadSignal<i64>) -> impl IntoView {
+fn Facts(
+    now: ReadSignal<i64>,
+    /// The problem draws the score in panels of its own.
+    beside_panels: bool,
+) -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let facts = played.part(|problem| {
@@ -615,6 +620,9 @@ fn Facts(now: ReadSignal<i64>) -> impl IntoView {
     });
     move || {
         let (score, worth, health, scored) = facts.get();
+        if beside_panels && worth.is_none() && health.is_none() && scored.is_none() {
+            return None;
+        }
         let mut items = vec![];
         if let Some(worth) = worth {
             let worth = t.points(worth).into_any();
@@ -641,7 +649,7 @@ fn Facts(now: ReadSignal<i64>) -> impl IntoView {
             let scored = since(scored.as_deref(), now.get(), t.locale()).into_any();
             items.push((t.text("problem_panel.last_scored_label"), scored));
         }
-        view! { <div class="facts"><Pairs items=items columns=3 /></div> }
+        Some(view! { <div class="facts"><Pairs items=items columns=3 /></div> })
     }
 }
 
