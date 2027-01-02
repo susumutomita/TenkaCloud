@@ -240,6 +240,10 @@
   /* Values with a line between the columns. How many there are depends on the room. */
   .columns {
     container-type: inline-size;
+    /* The name of a region or a number reads as one word. */
+    &:not([data-columns="1"]) code {
+      white-space: nowrap;
+    }
     & > * {
       display: grid;
       grid-template-columns: repeat(var(--now, 1), minmax(0, 1fr));
