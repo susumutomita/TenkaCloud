@@ -546,6 +546,9 @@ fn Supply(asked: RwSignal<Option<Moment>>) -> impl IntoView {
     let watched = use_watched();
     let environments = use_environments();
     let automatic = watched.console.config().organizations;
+    let external = watched.of(|event| {
+        event.scoring_authority.as_deref() == Some("external") && event.ends_at.is_some()
+    });
     let status = watched.of(|event| event.status);
     let deployable = watched.of(|event| {
         !event.teams.is_empty()
@@ -611,11 +614,13 @@ fn Supply(asked: RwSignal<Option<Moment>>) -> impl IntoView {
             <div class="row">{deploy}</div>
         </Fact>
         {move || {
-            (automatic && !matches!(status.get(), Status::Teardown | Status::Archived))
+            ((automatic || external.get()) && !matches!(status.get(), Status::Teardown | Status::Archived))
                 .then(|| view! { <Automatic moment=Moment::Teardown asked=asked /> })
         }}
         <Fact label=t.at("local_host.teardown_label")>
-            <p class="faint small">{t.at(by_hand)}</p>
+            <p class="faint small">{move || if external.get() {
+                t.text("local_host.external_cleanup")
+            } else { t.text(by_hand) }}</p>
             <div class="row">
                 <Button
                     off=Signal::derive(move || watched.off().get() || !removable.get())

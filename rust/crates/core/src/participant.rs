@@ -560,12 +560,17 @@ impl HostingDomain {
         }
         let problem_id = problem_route(&request.path).map_or("", |(problem, _)| problem);
         let body = object(request.body.as_ref())?;
+        let checkpoint = match body.get("checkpointId") {
+            None => None,
+            Some(Value::String(id)) if !id.is_empty() && id.len() <= 512 => Some(id.as_str()),
+            _ => bail!(400, "Invalid checkpoint."),
+        };
         let submission = body
             .get("submission")
             .and_then(Value::as_str)
             .filter(|submission| {
                 submission.len() <= 64 * 1024
-                    && body.len() == 1
+                    && body.len() == 1 + usize::from(checkpoint.is_some())
                     && valid_problem_id(problem_id)
                     && request.method == "POST"
                     && request.query.is_empty()
@@ -586,7 +591,14 @@ impl HostingDomain {
         if !self.engine.supports_evaluate() {
             bail!(409, "This runtime does not support external scoring.");
         }
-        let correct = self.engine.evaluate(&job, submission).await?;
+        let correct = match checkpoint {
+            Some(id) => {
+                self.engine
+                    .evaluate_checkpoint(&job, submission, id)
+                    .await?
+            }
+            None => self.engine.evaluate(&job, submission).await?,
+        };
         let current = resolve()?;
         if current.job_id != job.job_id || current.unit != job.unit {
             bail!(409, "The environment changed during evaluation.");

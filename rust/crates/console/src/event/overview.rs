@@ -498,15 +498,30 @@ pub fn Progress() -> impl IntoView {
 pub fn Overview() -> impl IntoView {
     let phase = use_watched().phase;
     let t = use_t();
-    let elsewhere = use_watched().of(|event| event.scoring_authority.as_deref() == Some("ctfd"));
+    let elsewhere = use_watched().of(|event| {
+        matches!(
+            event.scoring_authority.as_deref(),
+            Some("ctfd" | "external")
+        )
+    });
+    let missing = use_watched().of(|event| event.external_capacity_shortfall.unwrap_or_default());
+    let file = use_watched().of(|event| event.scoreboard_file.clone());
     view! {
         <PhaseNotice />
+        {move || (missing.get()>0).then(||view! {
+            <Notice tone=Tone::Warning>{t.fill("local_host.external_shortfall",[("count",missing.get().to_string())])}</Notice>
+        })}
         {move || {
             elsewhere
                 .get()
                 .then(|| view! { <Notice>{t.at("local_host.ctfd_scoring_detail")}</Notice> })
         }}
-        {move || (phase.get() == Phase::Running).then(|| view! { <super::Scoreboard /> })}
+        {move || (phase.get() == Phase::Running && !elsewhere.get()).then(|| view! { <super::Scoreboard /> })}
+        {move || file.get().map(|contents|{
+            let ready=contents["startsAt"].is_string() && contents["endsAt"].is_string();
+            let save=move |()|browser::download("event.json","application/json",&contents.to_string());
+            view!{<Notice>{t.at("local_host.scoreboard_file")} <Button off=Signal::derive(move || !ready) press=save>{t.at("local_host.download_scoreboard")}</Button></Notice>}
+        })}
         <Summary />
         {move || (phase.get() != Phase::Running).then(|| view! { <Way /> })}
         <Progress />

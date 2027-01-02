@@ -138,7 +138,7 @@ fn succeed(job: &mut Job, status: JobStatus) {
 
 /// Ports and gateway slots.
 impl HostingDomain {
-    fn slots(&self) -> i64 {
+    pub(crate) fn slots(&self) -> i64 {
         self.settings
             .gateway_ports
             .map_or(MAX_JOBS as i64, PortRange::slots)
@@ -704,6 +704,52 @@ impl HostingDomain {
 
 /// Preparing an event.
 impl HostingDomain {
+    /// Append only stopped, on-demand jobs. Existing jobs, including retained state,
+    /// are never fed back into the planner or rewritten.
+    pub(crate) async fn add_external_problems(
+        &self,
+        event: &HostedEvent,
+        body: &Map<String, Value>,
+        token: &str,
+    ) -> Result<ApiResponse> {
+        let teams = self.store.teams(&event.event_id)?;
+        let additions = self.external_additions(event, body, teams.len())?;
+        let mut plan = HostedEvent {
+            problems: additions,
+            ..event.clone()
+        };
+        self.serial(SLOT_QUEUE, async {
+            let jobs = self.plan_deployment(&mut plan, &teams, &[], false).await?;
+            if jobs.iter().any(|job| job.status != JobStatus::Stopped)
+                || plan.network_isolation_version != event.network_isolation_version
+            {
+                bail!(
+                    409,
+                    "These exercises require a new event with different environment settings."
+                );
+            }
+            self.store.transaction(|| {
+                self.store
+                    .authenticate_admin(token, self.now())?
+                    .require(OrganizerPermission::RunEvents)?;
+                self.assert_idle(&event.event_id)?;
+                let mut current = self.current_event(&event.event_id)?;
+                if current != *event || self.event_busy(&event.event_id)? {
+                    bail!(409, "Wait for changes to finish and reload this event.");
+                }
+                current.problems.extend(plan.problems);
+                for job in &jobs {
+                    self.store.put_job(job)?;
+                }
+                self.save_event(&mut current)?;
+                Ok(ApiResponse::ok(
+                    json!({"problemCount":current.problems.len()}),
+                ))
+            })
+        })
+        .await
+    }
+
     pub(crate) async fn deploy_event(
         &self,
         event: &mut HostedEvent,

@@ -11,11 +11,13 @@ from CTFd.utils.decorators import authed_only, require_verified_emails
 from CTFd.utils.decorators.visibility import check_challenge_visibility
 from CTFd.utils.user import get_current_team, get_current_user, is_admin
 
+from . import participation
+from .importer import register, Mapping
 from .runtime import RuntimeErrorResponse, evaluate, runtime
 
 
 class TenkaCloudChallenge(Challenges):
-    # Single-table inheritance: no new database or mapping/credential table.
+    # Use the standard challenge table. Imported exercises have a separate ID mapping.
     __mapper_args__ = {"polymorphic_identity": "tenkacloud"}
 
 
@@ -35,6 +37,15 @@ class TenkaCloudChallengeType(CTFdStandardChallenge):
 
     @classmethod
     def attempt(cls, challenge, request):
+        mapping = Mapping.query.filter_by(challenge_id=challenge.id).first()
+        if mapping:
+            accessible_challenge(challenge.id)
+            data = request.form or request.get_json(silent=True) or {}
+            try:
+                correct = participation.attempt(mapping, data.get("submission"))
+            except RuntimeErrorResponse as error:
+                abort(error.status, description="Please try again.")
+            return correct, "Correct" if correct else "Incorrect"
         if Flags.query.filter_by(challenge_id=challenge.id).count():
             return super().attempt(challenge, request)
         data = request.form or request.get_json(silent=True) or {}
@@ -78,6 +89,20 @@ def load(app):
     def environment(challenge_id, action):
         challenge = accessible_challenge(challenge_id)
         body = request.get_json(silent=True)
+        mapping = Mapping.query.filter_by(challenge_id=challenge.id).first()
+        if mapping and isinstance(body, dict) and not set(body) - {"team_key"}:
+            try:
+                data = participation.environment(mapping, body.get("team_key"), action)
+                response = jsonify(success=True, data=data)
+                response.headers["Cache-Control"] = "no-store"
+                return response
+            except RuntimeErrorResponse as error:
+                code = "assigned" if error.message == "assigned" else "unavailable"
+                if error.message in ("wait", "capacity", "team_limit"):
+                    code = error.message
+                if error.status in (400, 401, 403):
+                    code = "key"
+                return jsonify(success=False, code=code), error.status
         if not isinstance(body, dict) or set(body) != {"team_key"}:
             return jsonify(success=False, message="Supply only a team login key."), 400
         try:
@@ -89,3 +114,5 @@ def load(app):
             return jsonify(success=False, message=error.message), error.status
 
     app.register_blueprint(blueprint)
+    register(app, TenkaCloudChallenge)
+    app.before_request(participation.sync_extension)

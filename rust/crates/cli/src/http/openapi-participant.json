@@ -695,6 +695,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "checkpointId": {
+                    "type": "string",
+                    "description": "For multi-verify only. The checkpoint declared by the running exercise."
+                  },
                   "submission": {
                     "type": "string",
                     "format": "password",

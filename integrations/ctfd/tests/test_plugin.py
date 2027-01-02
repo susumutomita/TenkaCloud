@@ -178,6 +178,18 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(client.request.call_args.args[1], "http://127.0.0.1:5185/api/portal/me")
 
     @patch("CTFd.plugins.tenkacloud.runtime.requests.Session")
+    def test_start_reports_capacity_without_relaying_host_details(self, session):
+        response = session.return_value.__enter__.return_value.request.return_value.__enter__.return_value
+        response.status_code = 409
+        for kind, public in (("host_container_limit", "capacity"),
+                             ("host_container_memory_limit", "capacity"),
+                             ("team_container_limit", "team_limit")):
+            response.iter_content.return_value = [b'{"kind":"' + kind.encode() + b'","message":"local"}']
+            with self.assertRaises(RuntimeErrorResponse) as caught:
+                request_host("POST", "/portal/me/problems/sample/container/start", SESSION)
+            self.assertEqual(caught.exception.message, public)
+
+    @patch("CTFd.plugins.tenkacloud.runtime.requests.Session")
     def test_transport_bounds_response_and_rejects_invalid_json(self, session):
         response = session.return_value.__enter__.return_value.request.return_value.__enter__.return_value
         response.status_code = 200

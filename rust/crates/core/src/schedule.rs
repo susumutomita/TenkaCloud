@@ -106,14 +106,29 @@ pub(crate) fn assert_order(event: &HostedEvent, body: &Map<String, Value>, now: 
 }
 
 impl HostingDomain {
-    /// Native hosting checks only its explicitly marked Play records, never ordinary events.
-    /// Preparing and removing environments reuse the existing durable schedule operations.
+    /// Handle local Play and external scoreboard deadlines without changing normal events.
+    /// External events keep their results after removal and never auto-start or archive.
     pub fn local_play_tick(&self) -> Result<()> {
-        if self.shared() || !self.settings.local_play {
+        if self.shared() {
             return Ok(());
         }
-        for record in self.store.events()? {
-            if !record.local_play || record.status == EventStatus::Archived {
+        for mut record in self.store.events()? {
+            if record.scoring_authority.as_deref() == Some("external") {
+                if matches!(
+                    record.status,
+                    EventStatus::Ready | EventStatus::Ended | EventStatus::Teardown
+                ) && due(record.teardown_at.as_ref(), self.now()) == Some(true)
+                    && (record.status != EventStatus::Teardown
+                        || self.teardown_status(&record.event_id)? != "complete")
+                {
+                    self.keep_schedule(&mut record, &mut Next::default())?;
+                }
+                continue;
+            }
+            if !self.settings.local_play
+                || !record.local_play
+                || record.status == EventStatus::Archived
+            {
                 continue;
             }
             let mut event = self.current_event(&record.event_id)?;

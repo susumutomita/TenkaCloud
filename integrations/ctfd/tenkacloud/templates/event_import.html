@@ -1,0 +1,59 @@
+{% extends "admin/base.html" %}
+{% block content %}
+<div class="jumbotron"><div class="container"><h1>TenkaCloud</h1></div></div>
+<main class="container">
+  {% if imported and start and end %}
+  <p><strong>{{ "CTFd の競技時刻" if ja else "CTFd schedule" }}</strong><br>
+    {{ "開始" if ja else "Start" }} · {{ start }}<br>
+    {{ "終了" if ja else "End" }} · {{ end }}</p>
+  <p>{{ "接続が切れている間は延長が反映されません。終了時刻が違う場合は、大会の概要から最新のファイルを保存し、ここで取り込み直してください。" if ja else "CTFd keeps its last deadline while disconnected. If the end time differs, download and import the latest file from the event overview." }}</p>
+  {% endif %}
+  {% if count is not none %}
+  <p class="alert alert-success">{{ count }} {{ "問を追加し、競技時刻を更新しました。" if ja else "challenge added. Event times updated." if count == 1 else "challenges added. Event times updated." }}</p>
+  <a href="/admin/challenges" class="btn {{ 'btn-link' if sample else 'btn-primary' }}">{{ "問題を確認する" if ja else "Review challenges" }}</a>
+  {% else %}
+  {% if imported %}
+  <p class="alert alert-info">{{ "この大会は取り込み済みです。" if ja else "This event has been imported." }}</p>
+  <p><a href="http://127.0.0.1:5174/events/{{ imported.event }}">{{ "大会の概要を開く" if ja else "Open the event overview" }}</a></p>
+  <p>{{ "問題を追加したら、概要から新しいファイルを保存し、ここで取り込み直してください。" if ja else "After adding a challenge, download the updated file from the overview and import it here." }}</p>
+  {% else %}
+  <p><a href="http://127.0.0.1:5174/events/new/ctfd">{{ "この PC で大会を作る" if ja else "Create an event on this computer" }}</a></p>
+  <p>{{ "大会の開始と終了を設定し、概要からファイルを保存してください。ヒントと解説は主催者だけで保管してください。" if ja else "Set start and end times and download the file from the event overview. Keep its hints and solutions private." }}</p>
+  {% endif %}
+  {% if error == "plugin" %}
+  <p class="alert alert-danger">{{ "CTFd のプラグインを更新してください。" if ja else "Update the CTFd plugin." }}</p>
+  {% elif error == "host" %}
+  <p class="alert alert-danger">{{ "TenkaCloud を更新し、ファイルを保存し直してください。" if ja else "Update TenkaCloud and export the file again." }}</p>
+  {% elif error %}<p class="alert alert-danger">{{ "大会 ID と時刻、ファイルの版を確認してください。対応する版は 1 です。" if ja else "Check the event ID, times and file version. This plugin accepts version 1." }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="nonce" value="{{ session.nonce }}">
+    <label for="event">{{ "大会ファイル" if ja else "Event file" }}</label>
+    <input class="form-control mb-3" type="file" name="event" id="event" accept=".json" required>
+    <p>{{ "CTFd 全体の競技時刻を更新します。既存の問題と配点は変更しません。" if ja else "This updates competition times for all of CTFd. Existing challenges and points stay unchanged." }}</p>
+    <button class="btn {{ 'btn-outline-secondary' if sample else 'btn-primary' }}" type="submit">{{ "問題と時刻を読み込む" if ja else "Import challenges and times" }}</button>
+  </form>
+  {% endif %}
+  {% if before_start %}
+  <h2 class="mt-4">{{ "主催者の試遊" if ja else "Organizer rehearsal" }}</h2>
+  <p>{{ "プレビューする問題" if ja else "Challenge to preview" }} · {{ imported.name }}</p>
+  {% if sample %}
+  <p>{{ "試遊用の別大会が開始済みであることを確認し、その大会だけのキーを入力してください。試遊の結果は順位に入りません。" if ja else "Confirm the separate rehearsal event is running. Use the separate rehearsal key. Preview submissions do not count toward standings." }}</p>
+  <a href="/admin/challenges/preview/{{ sample.challenge_id }}" class="btn btn-primary">{{ "開始前に試す" if ja else "Try before the start" }}</a>
+  {% else %}
+  <p>{{ "同じ問題を使う 1 チームの試遊用大会を別に作って開始します。本番用の設定は変えず、試遊用の大会 ID を CTFd の TENKACLOUD_REHEARSAL_ID に設定して再起動してください。" if ja else "Start a separate one-team event with this challenge. Keep the scheduled event configured. Set TENKACLOUD_REHEARSAL_ID to the separate event ID and restart CTFd." }}</p>
+  {% endif %}
+  {% endif %}
+  {% if roster %}
+  <h2 class="mt-4">{{ "キーの入力状況" if ja else "Team key status" }}</h2>
+  <table class="table">
+    <thead><tr><th scope="col">{{ "名前" if ja else "Name" }}</th><th scope="col">{{ "状態" if ja else "Status" }}</th></tr></thead>
+    <tbody>
+    {% for name, linked, conflict, failed in roster %}
+      <tr><th scope="row">{{ name }}</th><td>{{ ("入力済み" if ja else "Linked") if linked else ("未入力" if ja else "Waiting") }}{% if conflict %} · {{ "キーの重複を確認してください" if ja else "Check duplicate assignment" }}{% endif %}
+      {% if failed %} · {{ "環境の起動失敗。対象の問題を確認してください" if ja else "Environment failed. Check the problem" }} ({{ failed }}){% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</main>
+{% endblock %}

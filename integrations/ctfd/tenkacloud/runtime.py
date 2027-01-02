@@ -55,6 +55,19 @@ def request_host(method, path, credential, body=None):
                     status = response.status_code
                     if status in (401, 403):
                         raise RuntimeErrorResponse(status, "The team key was rejected by TenkaCloud.")
+                    if status == 409 and method == "POST" and path.endswith("/container/start"):
+                        # Only explicit capacity errors permit a retry. Never relay host text.
+                        chunk = next(iter(response.iter_content(4096)), b"")
+                        try:
+                            detail = json.loads(chunk)
+                        except ValueError:
+                            detail = None
+                        if isinstance(detail, dict):
+                            kind = detail.get("kind")
+                            if kind in ("host_container_limit", "host_container_memory_limit"):
+                                raise RuntimeErrorResponse(409, "capacity")
+                            if kind == "team_container_limit":
+                                raise RuntimeErrorResponse(409, "team_limit")
                     if status in (404, 409, 429):
                         raise RuntimeErrorResponse(status, "Environment unavailable or busy; refresh or ask the organizer.")
                     raise RuntimeErrorResponse(502, "TenkaCloud could not complete the request.")
@@ -89,15 +102,21 @@ def open_session(key):
 def owned_problem(problem_id, key, links):
     if not isinstance(key, str) or not TEAM_KEY.fullmatch(key):
         raise RuntimeErrorResponse(400, "Enter the existing TenkaCloud team login key.")
+    return inspect_problem(problem_id, links, key=key)[:3]
+
+
+def inspect_problem(problem_id, links, *, key=None, session=None, event_id=None):
     if not isinstance(problem_id, str) or not PROBLEM_ID.fullmatch(problem_id):
         raise RuntimeErrorResponse(503, "The organizer must set a valid TenkaCloud problem ID.")
-    event_id = os.environ.get("TENKACLOUD_EVENT_ID", "")
+    if event_id is None:
+        event_id = os.environ.get("TENKACLOUD_EVENT_ID", "")
     if not re.fullmatch(r"[0-9A-Z]{26}", event_id):
         raise RuntimeErrorResponse(503, "The organizer must configure the TenkaCloud event ID.")
     # Problem-scoped: the whole-team view would issue a link for every running environment.
     # Readiness checks use `/state`, which issues none.
     path = f"/portal/me/problems/{problem_id}" + ("" if links else "/state")
-    session = open_session(key)
+    if session is None:
+        session = open_session(key)
     data = request_host("GET", path, session)
     if not isinstance(data, dict) or not isinstance(data.get("problems"), list):
         raise RuntimeErrorResponse(502, "TenkaCloud returned an invalid problem list.")
@@ -118,13 +137,19 @@ def owned_problem(problem_id, key, links):
         "stopped", "starting", "running", "stopping", "error"
     ):
         raise RuntimeErrorResponse(409, "This challenge requires an on-demand Docker environment.")
-    return session, problem, state
+    return session, problem, state, team.get("teamId")
 
 
 def runtime(problem_id, key, action):
     if action not in ("read", "start", "stop"):
         raise RuntimeErrorResponse(404, "Unknown environment action.")
     session, problem, state = owned_problem(problem_id, key, links=action == "read")
+    return operate(problem_id, action, session, problem, state)
+
+
+def operate(problem_id, action, session, problem, state):
+    if action not in ("read", "start", "stop"):
+        raise RuntimeErrorResponse(404, "Unknown environment action.")
     if action != "read":
         request_host("POST", f"/portal/me/problems/{problem_id}/container/{action}", session)
         return {"status": "accepted"}
@@ -155,9 +180,18 @@ def evaluate(problem_id, key, submission):
         raise RuntimeErrorResponse(400, "The flag submission is invalid or too large.")
     submission = submission.strip()
     session, _, state = owned_problem(problem_id, key, links=False)
+    return judge(problem_id, session, state, submission)
+
+
+def judge(problem_id, session, state, submission, checkpoint=None):
+    if not isinstance(submission, str) or len(submission.encode("utf-8")) > 60 * 1024:
+        raise RuntimeErrorResponse(400, "The answer is invalid or too large.")
     if state["status"] != "running":
         raise RuntimeErrorResponse(409, "Start your environment before submitting a flag.")
-    verdict = request_host("POST", f"/portal/me/problems/{problem_id}/evaluate", session, {"submission": submission})
+    body = {"submission": submission.strip()}
+    if checkpoint:
+        body["checkpointId"] = checkpoint
+    verdict = request_host("POST", f"/portal/me/problems/{problem_id}/evaluate", session, body)
     if not isinstance(verdict, dict) or type(verdict.get("correct")) is not bool:
         raise RuntimeErrorResponse(502, "TenkaCloud returned an invalid verdict.")
     return verdict["correct"]

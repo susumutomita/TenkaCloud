@@ -386,7 +386,11 @@ impl HostingDomain {
             })?;
             let event = self.current_event(event_id)?;
             self.tick_match(&event, false)?;
-            return Ok(ApiResponse::ok(self.event_detail(&event, &request.query)?));
+            return Ok(ApiResponse::ok(self.event_detail(
+                &event,
+                &request.query,
+                principal.require(OrganizerPermission::RunEvents).is_ok(),
+            )?));
         }
         principal.require(match parts.first() {
             Some(&"teams") => OrganizerPermission::RevealTeamKeys,
@@ -440,6 +444,10 @@ impl HostingDomain {
                 let locked = request.method == "POST";
                 self.store
                     .transaction(|| answered(self.lock_scoring(event, locked)?))
+            }
+            ("POST", ["problems"]) => {
+                self.add_external_problems(event, body()?, &request.token)
+                    .await
             }
             ("POST", ["problems", problem_id, "coordination", "reset"]) => {
                 answered(self.restart_match(event, problem_id)?)

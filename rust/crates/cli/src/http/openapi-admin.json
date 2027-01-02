@@ -835,8 +835,8 @@
                   },
                   "scoringAuthority": {
                     "type": "string",
-                    "enum": ["ctfd"],
-                    "description": "Optional, fixed at creation. Omission uses native host scoring. CTFd requires single-verdict Docker exercises."
+                    "enum": ["ctfd", "external"],
+                    "description": "Optional, fixed at creation. Omission uses native host scoring. External scoring supports on-demand Docker exercises. The legacy ctfd mode requires a single verdict."
                   },
                   "divisions": {
                     "type": "object",
@@ -985,7 +985,7 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "Poll deploymentsByProblem for job status/operation/error for environment readiness. While an imported application starts, progress names its deployed stacks and its last output line. teams contains identifiers and names; withScoreEvents=true adds scoreEventsByTeam with projected totals and history. In an event with divisions, teams[].recovery holds the host's verdict (recovered, unstable, down, insufficient or violation) with the observed minutes it was judged from. Identifiers are not capabilities; authorization and event ownership still apply. Team keys require reveal-team-keys permission."
+        "description": "For external scoring, organizers with RunEvents receive scoreboardFile (version 1) with eventId, name, startsAt, endsAt and en/ja arrays of challenges including private hints and solutions. Poll deploymentsByProblem for job status/operation/error for environment readiness. While an imported application starts, progress names its deployed stacks and its last output line. teams contains identifiers and names; withScoreEvents=true adds scoreEventsByTeam with projected totals and history. In an event with divisions, teams[].recovery holds the host's verdict (recovered, unstable, down, insufficient or violation) with the observed minutes it was judged from. Identifiers are not capabilities; authorization and event ownership still apply. Team keys require reveal-team-keys permission."
       }
     },
     "/events/{eventId}/deploy": {
@@ -1054,6 +1054,83 @@
         "description": "Asynchronous acceptance, not completion. Poll GET /events/{eventId} until READY or inspect failed jobs. READY means the event is prepared; on-demand Docker jobs stay STOPPED until the participant starts them. While DEPLOYING, repeated preparation reuses existing jobs. A READY event rejects preparation; use retryFailedOnly for failed jobs before readiness. No new deployment engine is introduced."
       }
     },
+    "/events/{eventId}/problems": {
+      "post": {
+        "operationId": "addExternalProblems",
+        "summary": "Append local Docker challenges without replacing existing jobs",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["problems"],
+                "additionalProperties": false,
+                "properties": {
+                  "problems": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": ["problemId"],
+                      "properties": {
+                        "problemId": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "problems": [{ "problemId": "sample-container" }]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation; response fields depend on runtime and event state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "401": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "403": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "404": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "409": {
+            "description": "Request rejected; JSON error, kind and message."
+          },
+          "422": {
+            "description": "Request rejected; JSON error, kind and message."
+          }
+        },
+        "description": "RunEvents permission. Only prepared external events without divisions or gates. Import the new scoreboard file in CTFd."
+      }
+    },
     "/events/{eventId}/schedule": {
       "patch": {
         "operationId": "startEvent",
@@ -1107,6 +1184,12 @@
                     "type": "string",
                     "format": "date-time"
                   },
+                  "teardownAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true,
+                    "description": "For local externally scored events only. Defaults to 24 hours after the end. Set an explicit time or null to cancel automatic cleanup."
+                  },
                   "durationMinutes": {
                     "type": "integer",
                     "minimum": 5,
@@ -1156,7 +1239,7 @@
             "description": "Request rejected; JSON error, kind and message."
           }
         },
-        "description": "Requires READY. Use startNow:true or startsAt, never both. endsAt must follow startsAt. durationMinutes requires startNow:true without startsAt or endsAt; the host sets endsAt to its own clock plus that many minutes. Participation is controlled by this schedule."
+        "description": "Requires READY except for teardownAt updates after an externally scored event ends. Use startNow:true or startsAt, never both. endsAt must follow startsAt. durationMinutes requires startNow:true without startsAt or endsAt; the host sets endsAt to its own clock plus that many minutes. Participation is controlled by this schedule."
       }
     },
     "/events/{eventId}/end": {

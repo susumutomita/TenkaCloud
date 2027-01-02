@@ -192,6 +192,9 @@ pub struct HostedEvent {
     pub deploy_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub teardown_at: Option<String>,
+    /// Only newly created externally scored events opt into this relative deadline.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cleanup_follows_end: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_error: Option<ScheduleError>,
     /// The start is still to be decided, once its time has come: only if every team can play.
@@ -223,7 +226,7 @@ pub struct HostedEvent {
     pub container_mode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network_isolation_version: Option<i64>,
-    /// `ctfd`; omission preserves native host scoring. Fixed at creation.
+    /// `external` (formerly `ctfd`); omission preserves native host scoring. Fixed at creation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scoring_authority: Option<String>,
     /// Issue #3591: every team of this event belongs to a division. Fixed at creation.
@@ -243,8 +246,8 @@ impl HostedEvent {
     pub fn on_demand(&self) -> bool {
         self.container_mode.as_deref() == Some("on-demand")
     }
-    pub fn scored_by_ctfd(&self) -> bool {
-        self.scoring_authority.as_deref() == Some("ctfd")
+    pub fn externally_scored(&self) -> bool {
+        matches!(self.scoring_authority.as_deref(), Some("external" | "ctfd"))
     }
     pub fn problem(&self, problem_id: &str) -> Option<&Problem> {
         self.problems
