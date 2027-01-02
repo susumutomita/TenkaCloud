@@ -536,7 +536,13 @@ fn its_console_opens_only_the_teams_own_server() {
             shown["accessCapabilities"],
             json!(["console", "cli-credentials"])
         );
-        assert_eq!(shown["terminal"], true);
+        // The console is the one way in, as on AWS. The page of the problem has none of its own.
+        assert_eq!(shown.get("terminal"), None);
+        let outputs = shown["stackOutputs"].as_object().unwrap();
+        assert!(!outputs.contains_key("SsmStartSessionCommand"));
+        let ticket = format!("/portal/me/problems/{ID}/terminal-handoff");
+        let refused = stage.post(&teams[0], &ticket, json!({})).await;
+        assert_eq!(refusal(refused).0, (404, "terminal_not_supported".into()));
         Ok(())
     });
 }

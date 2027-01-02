@@ -151,6 +151,12 @@ impl T {
         fill(&self.look_up(key), &values)
     }
 
+    /// So many points, by the word that the texts of the problems use for them.
+    pub fn points(self, points: impl std::fmt::Display) -> String {
+        // The number and its unit never come apart at the end of a line.
+        format!("{points}\u{a0}{}", if self.ja() { "点" } else { "pt" })
+    }
+
     /// The text, which follows the language by itself.
     pub fn at(self, key: &'static str) -> Signal<String> {
         Signal::derive(move || self.look_up(key))
@@ -258,6 +264,20 @@ pub mod check {
         }
         wrong
     }
+}
+
+/// A number and the Japanese word that counts stay in one line: 100 点, 2 つ.
+pub fn keep_units(text: &str) -> String {
+    let counts = |letter: char| "つ点回分秒位件問枚人行個台本章日年月歳倍文".contains(letter);
+    let mut out = String::with_capacity(text.len());
+    let mut letters = text.chars().peekable();
+    let mut number = false;
+    while let Some(letter) = letters.next() {
+        let holds = letter == ' ' && number && letters.peek().is_some_and(|next| counts(*next));
+        out.push(if holds { '\u{a0}' } else { letter });
+        number = letter.is_ascii_digit();
+    }
+    out
 }
 
 #[cfg(test)]

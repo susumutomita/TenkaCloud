@@ -21,8 +21,9 @@ pub const TERMINAL_MAX_FRAME_BYTES: usize = 1024 * 1024;
 const TICKET_TTL_MS: i64 = 30_000;
 const MAX_SESSIONS_PER_JOB: usize = 4;
 const MAX_SESSIONS: usize = 128;
-const MAX_SESSION_MS: i64 = 30 * 60_000;
-const IDLE_MS: i64 = 5 * 60_000;
+/// Longer than an event of a day. Somebody waits in a shell for what happens next, so a pause does
+/// not end it. It ends with its page, its environment and the access of its team.
+const MAX_SESSION_MS: i64 = 8 * 60 * 60_000;
 const CHECK_MS: u64 = 500;
 /// UTF-16 units of output in one frame.
 const OUTPUT_CHUNK: usize = 16_384;
@@ -122,7 +123,6 @@ pub struct TerminalSession {
     grant: TerminalGrant,
     socket: Rc<dyn TerminalSocket>,
     began: i64,
-    active_at: Cell<i64>,
     ended: Cell<bool>,
     shell: RefCell<Option<Rc<dyn TerminalProcess>>>,
     pending: RefCell<Pending>,
@@ -208,19 +208,20 @@ impl TerminalSession {
         };
         self.socket.authorize()?;
         host.authorize_terminal(&self.grant)?;
-        let now = host.now();
-        if now - self.began >= MAX_SESSION_MS || now - self.active_at.get() >= IDLE_MS {
-            bail!(409, "Terminal session expired.");
+        if host.now() - self.began >= MAX_SESSION_MS {
+            bail!(409, "expired" => "Terminal session expired.");
         }
         Ok(())
     }
 
     fn check(&self) -> bool {
-        let current = self.assert_current().is_ok();
-        if !current {
-            self.end(None, Some("not_running"), true);
-        }
-        current
+        let Err(fault) = self.assert_current() else {
+            return true;
+        };
+        let expired = fault.host_error().is_some_and(|it| it.kind == "expired");
+        let reason = if expired { "expired" } else { "not_running" };
+        self.end(None, Some(reason), true);
+        false
     }
 
     pub fn closed_by_peer(&self) {
@@ -255,9 +256,6 @@ impl TerminalSession {
     }
 
     fn input(&self, data: String) -> Result<()> {
-        if let Some(host) = self.host.upgrade() {
-            self.active_at.set(host.now());
-        }
         if let Some(shell) = self.shell() {
             return shell.write(&data);
         }
@@ -457,14 +455,12 @@ impl HostingDomain {
             socket.close();
             return None;
         }
-        let began = self.now();
         let session = Rc::new(TerminalSession {
             id: random_token(&*self.platform),
             host: self.weak(),
             grant,
             socket,
-            began,
-            active_at: Cell::new(began),
+            began: self.now(),
             ended: Cell::new(false),
             shell: RefCell::default(),
             pending: RefCell::default(),

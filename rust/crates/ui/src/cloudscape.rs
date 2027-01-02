@@ -105,7 +105,6 @@ pub mod container {
     pub const ROOT: &str = "awsui_root_14iqq_13pre_13";
     pub const VARIANT_DEFAULT: &str = "awsui_variant-default_14iqq_13pre_54";
     pub const WITH_HEADER: &str = "awsui_with-header_14iqq_13pre_353";
-    pub const WITH_HIDDEN_CONTENT: &str = "awsui_with-hidden-content_14iqq_13pre_251";
     pub const WITH_PADDINGS: &str = "awsui_with-paddings_14iqq_13pre_242";
 }
 
@@ -123,34 +122,6 @@ pub mod dropdown {
     pub const STRETCH_TRIGGER_HEIGHT: &str = "awsui_stretch-trigger-height_9duf6_qe16g_251";
     pub const USE_FLEXIBLE_WIDTH: &str = "awsui_use-flexible-width_9duf6_qe16g_214";
     pub const WITH_LIMITED_WIDTH: &str = "awsui_with-limited-width_9duf6_qe16g_202";
-}
-
-pub mod expandable_section {
-    pub const CLICK_TARGET: &str = "awsui_click-target_gwq0h_2vk2m_370";
-    pub const CONTENT: &str = "awsui_content_gwq0h_2vk2m_312";
-    pub const CONTENT_EXPANDED: &str = "awsui_content-expanded_gwq0h_2vk2m_315";
-    pub const CONTENT_INNER_BODY_CONTAINER: &str = "awsui_content-inner-body-container_gwq0h_2vk2m_340";
-    pub const CONTENT_INNER_BODY_DEFAULT: &str = "awsui_content-inner-body-default_gwq0h_2vk2m_334";
-    pub const CONTENT_INNER_BODY_FOOTER: &str = "awsui_content-inner-body-footer_gwq0h_2vk2m_337";
-    pub const DISABLE_CONTENT_PADDINGS: &str = "awsui_disable-content-paddings_gwq0h_2vk2m_350";
-    pub const EXPAND_BUTTON: &str = "awsui_expand-button_gwq0h_2vk2m_48";
-    pub const EXPANDED: &str = "awsui_expanded_gwq0h_2vk2m_67";
-    pub const HEADER_BUTTON: &str = "awsui_header-button_gwq0h_2vk2m_222";
-    pub const HEADER_CONTAINER: &str = "awsui_header-container_gwq0h_2vk2m_222";
-    pub const HEADER_CONTAINER_BUTTON: &str = "awsui_header-container-button_gwq0h_2vk2m_222";
-    pub const HEADER_CONTENT: &str = "awsui_header-content_gwq0h_2vk2m_453";
-    pub const HEADER_WRAPPER: &str = "awsui_header-wrapper_gwq0h_2vk2m_202";
-    pub const ICON: &str = "awsui_icon_gwq0h_2vk2m_52";
-    pub const ICON_CONTAINER: &str = "awsui_icon-container_gwq0h_2vk2m_81";
-    pub const ICON_CONTAINER_CONTAINER: &str = "awsui_icon-container-container_gwq0h_2vk2m_85";
-    pub const ICON_POSITION: &str = "awsui_icon-position_gwq0h_2vk2m_77";
-    pub const ROOT: &str = "awsui_root_gwq0h_2vk2m_13";
-    pub const WRAPPER: &str = "awsui_wrapper_gwq0h_2vk2m_89";
-    pub const WRAPPER_CONTAINER: &str = "awsui_wrapper-container_gwq0h_2vk2m_104";
-    pub const WRAPPER_DEFAULT: &str = "awsui_wrapper-default_gwq0h_2vk2m_97";
-    pub const WRAPPER_EXPANDED: &str = "awsui_wrapper-expanded_gwq0h_2vk2m_140";
-    pub const WRAPPER_FOOTER: &str = "awsui_wrapper-footer_gwq0h_2vk2m_97";
-    pub const WRAPPER_NOT_EXPANDED_WITHOUT_ACTIONS: &str = "awsui_wrapper-not-expanded-without-actions_gwq0h_2vk2m_185";
 }
 
 pub mod form_field {
@@ -359,7 +330,6 @@ pub mod side_navigation {
     pub const HEADER: &str = "awsui_header_l0dv0_38vyr_48";
     pub const HEADER_LINK: &str = "awsui_header-link_l0dv0_38vyr_65";
     pub const INFO: &str = "awsui_info_l0dv0_38vyr_499";
-    pub const LABEL_TEXT: &str = "awsui_label-text_l0dv0_38vyr_486";
     pub const LINK: &str = "awsui_link_l0dv0_38vyr_168";
     pub const LINK_ACTIVE: &str = "awsui_link-active_l0dv0_38vyr_359";
     pub const LINK_TEXT_WRAPPER: &str = "awsui_link-text-wrapper_l0dv0_38vyr_463";
@@ -371,10 +341,7 @@ pub mod side_navigation {
     pub const LIST_VARIANT_ROOT: &str = "awsui_list-variant-root_l0dv0_38vyr_122";
     pub const LIST_VARIANT_ROOT__FIRST: &str = "awsui_list-variant-root--first_l0dv0_38vyr_129";
     pub const LIST_VARIANT_SECTION: &str = "awsui_list-variant-section_l0dv0_38vyr_149";
-    pub const REFRESH: &str = "awsui_refresh_l0dv0_38vyr_283";
     pub const ROOT: &str = "awsui_root_l0dv0_38vyr_10";
-    pub const SECTION: &str = "awsui_section_l0dv0_38vyr_223";
-    pub const SECTION_HEADER: &str = "awsui_section-header_l0dv0_38vyr_304";
 }
 
 pub mod spinner {

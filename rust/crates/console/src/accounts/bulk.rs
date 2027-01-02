@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Area, Button, Cell, Field, Foot, Kind, Line, More, Notice, Pairs, Row, Status, Table, Tone,
+    Area, Button, Cell, Field, Foot, Kind, Line, Notice, Pairs, Row, Status, Table, Tone,
 };
 
 use super::handout::{Handout, ROLE};
@@ -275,7 +275,6 @@ pub fn Import(
                     example=Signal::stored("222222222222\n333333333333\n444444444444".to_owned())
                 />
             </Field>
-            <More title=t.at("competitor_accounts.add_modal_more")>
                 <Field
                     label=t.at("competitor_accounts.add_modal_role_label")
                     about=t.at("competitor_accounts.bulk_modal_role_description")
@@ -283,7 +282,6 @@ pub fn Import(
                     <Line text=role off=busy />
                 </Field>
                 {region()}
-            </More>
             <Foot>
                 <Button off=busy press=close>{t.at("competitor_accounts.bulk_modal_cancel")}</Button>
                 <Button kind=Kind::Primary off=Signal::derive(off) busy=busy press=send>

@@ -132,20 +132,26 @@ def play(page, title, *, next_challenge=False):
     portal = urlsplit(problem)
     participant = f"{portal.scheme}://{portal.netloc}/"
     if title == "Hello World":
-        text = page.locator("main").inner_text()
-        order = ["一覧に戻る", "のこり", "はじめに", "最初の一手", "ゴール", "100 点",
-                 "1. 環境を開く", "2. 見つけた値を入れる"]
+        # A number and its unit stay in one line, so the space between them is not the usual one.
+        text = page.locator("main").inner_text().replace("\u00a0", " ")
+        order = ["問題一覧", "のこり", "はじめに", "最初の一手", "ゴール", "100 点",
+                 "AWS に入る", "見つけた値を提出する", "この問題をやめる"]
         positions = [text.index(label) for label in order]
         assert positions == sorted(positions)
         second = page.context.new_page()
         second.goto(participant)
         second.wait_for_url(problem)
-        second.get_by_text("1. 環境を開く", exact=True).wait_for()
+        second.get_by_role("heading", name="AWS に入る", exact=True).wait_for()
         second.close()
     if title == "見本のコンテナ":
         assert not page.locator("#problem-writeup").count()
         assert "見本のドアが開いたので" not in page.locator("main").inner_text()
-        page.get_by_text("現在のスコア", exact=True).wait_for()
+        page.get_by_text("この問題のスコア", exact=True).wait_for()
+    if title == "Hello World":
+        # The ways into AWS have a page of their own, with the keys for commands beside the console.
+        button.click()
+        page.get_by_role("button", name="鍵を発行する", exact=True).wait_for()
+        button = page.get_by_role("button", name="AWS の画面を開く", exact=True)
     with page.context.expect_page() as opportunity:
         button.click()
     exercise = opportunity.value
@@ -163,23 +169,28 @@ def play(page, title, *, next_challenge=False):
             body: JSON.stringify({knock:true})
         })).json()).flag""")
     exercise.close()
+    if title == "Hello World":
+        page.get_by_role("button", name=re.compile("に戻る$")).click()
+        page.wait_for_url(problem)
     field = page.locator("form input:visible").first
     field.fill(answer)
     with page.expect_response("**/portal/me/submit-flag") as receipt:
         field.press("Enter")
     assert receipt.value.ok and receipt.value.json()["kind"] == "ok"
     page.get_by_role("heading", name="解けた！", exact=True).wait_for()
+    # It goes away by itself, so it is looked for first.
+    page.locator(".celebration").wait_for(state="attached")
     page.get_by_text(re.compile(r"100\s*点")).first.wait_for()
     page.get_by_role("button", name="自分の問題を作る", exact=True).wait_for()
-    assert page.locator(".celebration").count() == 1
-    assert page.get_by_role("button", name="終わる", exact=True).count() == 0
+    assert page.get_by_role("button", name="やめる", exact=True).count() == 0
     assert "のこり" not in page.locator("main").inner_text()
     assert page.url == problem
     if title == "見本のコンテナ":
         page.locator("#problem-writeup").get_by_text("見本のドアが開いたので、100 点です。").wait_for()
-        body = page.locator("main").inner_text()
-        labels = [title, "解けた！", "100 点", "一覧で次の問題を選ぶ", "自分の問題を作る",
-                  "見本のドアが開いたので", "本体のテストが使う見本の手順です。"]
+        # The number and its unit stand in one line.
+        body = page.locator("main").inner_text().replace("\u00a0", " ")
+        labels = [title, "本体のテストが使う見本の手順です。", "解けた！", "100 点", "ほかの問題を選ぶ",
+                  "自分の問題を作る", "見本のドアが開いたので"]
         positions = [body.index(label) for label in labels]
         assert positions == sorted(positions)
         assert page.url == problem
@@ -193,11 +204,17 @@ def play(page, title, *, next_challenge=False):
         page.wait_for_url(problem)
         page.get_by_role("heading", name="解けた！", exact=True).wait_for()
     assert page.url == problem
-    page.get_by_role("button", name="一覧で次の問題を選ぶ", exact=True).click()
+    page.get_by_role("button", name="ほかの問題を選ぶ", exact=True).click()
     page.wait_for_url("**/play?result=*", timeout=90_000)
     page.get_by_text(re.compile(r"100\s*点")).first.wait_for()
     page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
     print(f"{title}  1 click, 100 points, cleaned up")
+
+
+def end(page):
+    """The button at the end of the page asks once more."""
+    page.get_by_role("button", name="やめる", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="やめる", exact=True).click()
 
 
 def battle(page):
@@ -209,7 +226,7 @@ def battle(page):
     page.wait_for_url("**/problems/*", timeout=150_000)
     page.get_by_text("のこり", exact=False).first.wait_for()
     with page.expect_response("**/portal/me/local-play/end") as ended:
-        page.get_by_role("button", name="終わる", exact=True).click()
+        end(page)
     assert ended.value.ok
     page.wait_for_url("**/play?result=*", timeout=90_000)
     page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
@@ -242,6 +259,7 @@ def battle_instance(page, *, required):
     card.get_by_role("button", name="この問題で遊ぶ", exact=True).click()
     page.wait_for_url("**/problems/*", timeout=150_000)
     try:
+        page.get_by_role("button", name="SSO 資格情報を開く", exact=True).click()
         with page.context.expect_page() as opened:
             page.get_by_role("button", name="AWS の画面を開く", exact=True).click()
         console = opened.value
@@ -254,12 +272,13 @@ def battle_instance(page, *, required):
         assert set(instance_id.findall(table.inner_text())) == ids
         console.close()
         print("Hello World Battle: participant sees the assigned instance")
-        page.get_by_role("button", name="環境を開く", exact=True).click()
+        page.get_by_role("button", name=re.compile("に戻る$")).click()
+        page.get_by_role("button", name="接続", exact=True).click()
         page.get_by_role("button", name="切断", exact=True).click()
         print("Hello World Battle: terminal connected and disconnected")
     finally:
         page.remove_listener("response", remember_own_instance)
-        page.get_by_role("button", name="終わる", exact=True).click()
+        end(page)
         page.wait_for_url("**/play?result=*", timeout=90_000)
         page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
 

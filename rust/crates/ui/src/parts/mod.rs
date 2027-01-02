@@ -124,8 +124,8 @@ impl Kind {
 pub fn Button(
     #[prop(optional)] kind: Kind,
     /// One of `svg`, in front of the text.
-    #[prop(optional)]
-    icon: Option<&'static str>,
+    #[prop(optional, into)]
+    icon: Option<Signal<&'static str>>,
     /// Nobody can press it at the moment.
     #[prop(optional, into)]
     off: Signal<bool>,
@@ -156,7 +156,7 @@ pub fn Button(
         if busy.get() {
             Some(view! { <Spinner class=class off=true /> }.into_any())
         } else {
-            icon.map(|icon| view! { <Icon of=icon class=class /> }.into_any())
+            icon.map(|icon| view! { <Icon of=icon.get() class=class /> }.into_any())
         }
     };
     view! {
@@ -432,6 +432,49 @@ pub fn Title(
     })
 }
 
+/// The way back to where somebody came from. It is the first thing of a page and never a button,
+/// because a button does something.
+#[component]
+pub fn Back(
+    #[prop(into)] text: Signal<String>,
+    #[prop(into)] press: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <button type="button" class="bare back" on:click=move |_| press.run(())>
+            <span aria-hidden="true">"← "</span>
+            {text}
+        </button>
+    }
+}
+
+/// One thing to do, in the order of the page. What it needs to be done stands inside it.
+#[component]
+pub fn Step(
+    /// Without a number where nothing comes before or after it.
+    #[prop(into)]
+    number: Signal<Option<usize>>,
+    #[prop(into)] title: Signal<String>,
+    #[prop(optional, into)] about: Option<Signal<String>>,
+    /// How it stands with it, beside the title.
+    #[prop(optional, into)]
+    state: Option<ViewFn>,
+    children: Children,
+) -> impl IntoView {
+    let number = move || {
+        let number = number.get()?;
+        Some(view! { <span class="step-number">{number}</span> })
+    };
+    view! {
+        <section class="step stack s">
+            <div class="step-head">
+                {number} <h2>{title}</h2> {state.map(|state| move || state.run())}
+            </div>
+            {about.map(|about| view! { <p class="step-about">{about}</p> })}
+            {children()}
+        </section>
+    }
+}
+
 /// The heading of a part of a frame.
 #[component]
 pub fn Subtitle(
@@ -477,7 +520,7 @@ pub fn Panel(
     /// What is inside goes up to the edges, as a table does.
     #[prop(optional)]
     bare: bool,
-    /// It stands inside another one.
+    /// It stands inside another one, so a heading sets it apart and not a second frame.
     #[prop(optional)]
     minor: bool,
     /// Its title is the name of something in a program.
@@ -486,14 +529,8 @@ pub fn Panel(
     children: Children,
 ) -> impl IntoView {
     let when = |so: bool, class| if so { class } else { "" };
-    let inner = classes([
-        cs::container::CONTENT_INNER,
-        when(!bare, cs::container::WITH_PADDINGS),
-        when(!bare, if minor { "stack s" } else { "stack" }),
-        when(title.is_some(), cs::container::WITH_HEADER),
-    ]);
     let head = title.map(|title| {
-        let head = heading(Heading {
+        heading(Heading {
             level: if minor { 3 } else { 2 },
             text: match code {
                 true => view! { <code>{title}</code> }.into_any(),
@@ -502,7 +539,21 @@ pub fn Panel(
             count,
             about,
             actions: actions.map(|actions| (move || actions.run()).into_any()),
-        });
+        })
+    });
+    if minor {
+        return view! {
+            <section class="part stack s">{head} {children()}</section>
+        }
+        .into_any();
+    }
+    let inner = classes([
+        cs::container::CONTENT_INNER,
+        when(!bare, cs::container::WITH_PADDINGS),
+        when(!bare, "stack"),
+        when(head.is_some(), cs::container::WITH_HEADER),
+    ]);
+    let head = head.map(|head| {
         let class = classes([
             cs::container::REFRESH,
             cs::container::HEADER,
@@ -514,183 +565,6 @@ pub fn Panel(
         head,
         view! { <div class=inner>{children()}</div> }.into_any(),
     )
-}
-
-/// How a part that can be opened looks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Fold {
-    /// Between other parts of a frame.
-    #[default]
-    Plain,
-    /// With small letters, for what few need.
-    Footer,
-    /// A frame of its own.
-    Frame,
-}
-
-/// The heading that opens and closes a part.
-fn fold(
-    opened: RwSignal<bool>,
-    look: Fold,
-    title: AnyView,
-    about: Option<Signal<String>>,
-) -> AnyView {
-    let toggle = move || opened.update(|opened| *opened = !*opened);
-    let when = |so: bool, class| if so { class } else { "" };
-    let is_frame = look == Fold::Frame;
-    let size = if is_frame { Size::Medium } else { Size::Normal };
-    let icon = move || {
-        let class = classes([
-            cs::expandable_section::ICON_POSITION,
-            cs::expandable_section::ICON,
-            when(opened.get(), cs::expandable_section::EXPANDED),
-        ]);
-        view! { <Icon of=svg::CARET_DOWN_FILLED class=class size=size /> }
-    };
-    let button = classes([
-        cs::expandable_section::EXPAND_BUTTON,
-        match is_frame {
-            true => cs::expandable_section::HEADER_CONTAINER_BUTTON,
-            false => cs::expandable_section::HEADER_BUTTON,
-        },
-    ]);
-    let place = classes([
-        cs::expandable_section::ICON_CONTAINER,
-        when(is_frame, cs::expandable_section::ICON_CONTAINER_CONTAINER),
-    ]);
-    let button = view! {
-        <span
-            class=button
-            role="button"
-            tabindex="0"
-            aria-expanded=move || if opened.get() { "true" } else { "false" }
-            on:keydown=move |event| {
-                if matches!(&*event.key(), "Enter" | " ") {
-                    event.prevent_default();
-                    toggle();
-                }
-            }
-        >
-            <span class=place>{icon}</span>
-            <span>{title}</span>
-        </span>
-    };
-    let (variant, inside) = match look {
-        Fold::Plain | Fold::Footer => {
-            let variant = match look {
-                Fold::Plain => cs::expandable_section::WRAPPER_DEFAULT,
-                _ => cs::expandable_section::WRAPPER_FOOTER,
-            };
-            let inside = view! {
-                <div class=cs::expandable_section::HEADER_CONTENT>
-                    <div class=cs::expandable_section::HEADER_WRAPPER>{button}</div>
-                </div>
-            };
-            (variant, inside.into_any())
-        }
-        Fold::Frame => {
-            let inside = heading(Heading {
-                level: 2,
-                text: button.into_any(),
-                count: None,
-                about,
-                actions: None,
-            });
-            (cs::expandable_section::WRAPPER_CONTAINER, inside)
-        }
-    };
-    let class = move || {
-        let opened = opened.get();
-        classes([
-            when(is_frame, cs::expandable_section::HEADER_CONTAINER),
-            "awsui-screenreader-text",
-            cs::expandable_section::WRAPPER,
-            variant,
-            cs::expandable_section::CLICK_TARGET,
-            match opened {
-                true => cs::expandable_section::WRAPPER_EXPANDED,
-                false => cs::expandable_section::WRAPPER_NOT_EXPANDED_WITHOUT_ACTIONS,
-            },
-            when(opened, cs::expandable_section::EXPANDED),
-        ])
-    };
-    view! {
-        <div class=class on:click=move |_| toggle()>
-            {inside}
-        </div>
-    }
-    .into_any()
-}
-
-/// What the heading opens. In a menu, it has no room around it.
-fn folded(opened: RwSignal<bool>, look: Fold, bare: bool, inside: AnyView) -> AnyView {
-    let when = |so: bool, class| if so { class } else { "" };
-    let bare = when(bare, cs::expandable_section::DISABLE_CONTENT_PADDINGS);
-    let body = match look {
-        Fold::Plain => cs::expandable_section::CONTENT_INNER_BODY_DEFAULT,
-        Fold::Footer => cs::expandable_section::CONTENT_INNER_BODY_FOOTER,
-        Fold::Frame => cs::expandable_section::CONTENT_INNER_BODY_CONTAINER,
-    };
-    let content = move || {
-        let expanded = when(opened.get(), cs::expandable_section::CONTENT_EXPANDED);
-        classes([cs::expandable_section::CONTENT, expanded, bare])
-    };
-    view! {
-        <div class=content>
-            <div class=classes([body, bare])>{inside}</div>
-        </div>
-    }
-    .into_any()
-}
-
-/// What a visitor can open when it is needed.
-#[component]
-pub fn More(
-    #[prop(into)] title: Signal<String>,
-    /// Below the title of a frame.
-    #[prop(optional, into)]
-    about: Option<Signal<String>>,
-    #[prop(optional)] look: Fold,
-    #[prop(optional)] open: bool,
-    #[prop(optional)] expanded: Option<RwSignal<bool>>,
-    children: Children,
-) -> impl IntoView {
-    let opened = expanded.unwrap_or_else(|| RwSignal::new(open));
-    let head = fold(opened, look, title.into_any(), about);
-    let inside = view! { <div class="stack">{children()}</div> }.into_any();
-    let inside = folded(opened, look, false, inside);
-    let root = cs::expandable_section::ROOT;
-    match look {
-        Fold::Frame => {
-            let class = move || {
-                let hidden = if opened.get() {
-                    ""
-                } else {
-                    cs::container::WITH_HIDDEN_CONTENT
-                };
-                classes([cs::container::REFRESH, cs::container::HEADER, hidden])
-            };
-            let head = view! { <div class=class>{head}</div> };
-            frame(Some(head.into_any()), inside)
-        }
-        _ => view! { <div class=root>{head} {inside}</div> }.into_any(),
-    }
-}
-
-/// A part of a menu that can be closed.
-pub(crate) fn section(title: AnyView, inside: AnyView) -> AnyView {
-    let opened = RwSignal::new(true);
-    let class = classes([
-        cs::side_navigation::SECTION,
-        cs::side_navigation::REFRESH,
-        cs::expandable_section::ROOT,
-    ]);
-    view! {
-        <div class=class>
-            {fold(opened, Fold::Footer, title, None)} {folded(opened, Fold::Footer, true, inside)}
-        </div>
-    }
-    .into_any()
 }
 
 #[component]
@@ -997,16 +871,29 @@ pub fn Copy(
             true => (Tone::Good, "parts.copied"),
             false => (Tone::Bad, "parts.copy_failed"),
         };
-        Some(view! { <Status tone=good>{t.text(says)}</Status> })
+        // The button itself shows that it went well, so that nothing beside it moves.
+        Some(view! {
+            <span class:unseen=good == Tone::Good>
+                <Status tone=good>{t.text(says)}</Status>
+            </span>
+        })
     };
     let label = label.unwrap_or_else(|| t.at("parts.copy"));
+    let went_well = move || copied.get() == Some(true);
+    let icon = Signal::derive(move || match went_well() {
+        true => svg::STATUS_POSITIVE,
+        false => svg::COPY,
+    });
     let button = match kind {
-        Kind::Icon => {
-            view! { <Button kind=kind icon=svg::COPY label=label press=copy /> }.into_any()
-        }
+        Kind::Icon => view! { <Button kind=kind icon=icon label=label press=copy /> }.into_any(),
         _ => view! {
-            <Button kind=kind icon=svg::COPY press=copy>
-                {label}
+            <Button kind=kind icon=icon press=copy>
+                <span class="instead">
+                    <span class:off=went_well>{label}</span>
+                    <span aria-hidden="true" class:off=move || !went_well()>
+                        {t.at("parts.copied")}
+                    </span>
+                </span>
             </Button>
         }
         .into_any(),
@@ -1020,11 +907,17 @@ pub fn Copy(
 
 /// A command or an address with a button that copies it.
 #[component]
-pub fn Snippet(#[prop(into)] text: String) -> impl IntoView {
+pub fn Snippet(
+    #[prop(into)] text: String,
+    /// What is seen of it, where that is not all.
+    #[prop(optional, into)]
+    seen: Option<Signal<String>>,
+) -> impl IntoView {
+    let shown = seen.unwrap_or_else(|| Signal::stored(text.clone()));
     view! {
         <div class="snippet">
-            <Copy text=text.clone() kind=Kind::Icon />
-            <code>{text}</code>
+            <Copy text=text kind=Kind::Icon />
+            <code>{shown}</code>
         </div>
     }
 }
@@ -1602,7 +1495,7 @@ pub fn ChallengeCard(
                 <div class="row">{badges}</div>
             </div>
             <div>
-                <p>{challenge.summary}</p>
+                <p>{crate::i18n::keep_units(&challenge.summary)}</p>
                 <Authors people=challenge.authors />
             </div>
             {tags}

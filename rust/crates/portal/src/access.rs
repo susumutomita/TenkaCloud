@@ -4,18 +4,34 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Deserialize;
 use tenkacloud_core::js::parse_date;
-use tenkacloud_ui::browser::{Tab, clock, open_apart};
+use tenkacloud_ui::browser::{self, Tab, clock, open_apart};
 use tenkacloud_ui::cloudscape::svg;
-use tenkacloud_ui::http::{Call, Failure};
+use tenkacloud_ui::http::{Call, Failure, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Button, Copy, Empty, External, Kind, Loading, Notice, Pairs, Panel, Status, Title, Tone,
+    Back, Button, Copy, Empty, External, Kind, Loading, Notice, Pairs, Snippet, Status, Step,
+    Title, Tone,
 };
+use tenkacloud_ui::router::{Link, use_router};
 
 use crate::cli::Credentials;
 use crate::division::ReadOnly;
 use crate::model::Problem;
+use crate::problems::name;
 use crate::state::{Portal, use_portal};
+
+const PLACE: &str = "/tools/sso";
+
+/// The screen with the ways into the account of one problem.
+pub fn address(job: &str) -> String {
+    format!("{PLACE}/{}", path([job]))
+}
+
+/// Whether the path is that screen, for one problem or for all.
+pub fn is_here(at: &str) -> bool {
+    at.strip_prefix(PLACE)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
 
 pub fn provider_name(provider: &str) -> &str {
     match provider {
@@ -181,63 +197,128 @@ pub fn ConsolePage(console: Console, job: String, output: String) -> impl IntoVi
     }
 }
 
-fn console_text(problem: &Problem) -> &'static str {
-    if problem.in_simulator() {
-        "sso_credentials.open_simulator_console_button"
-    } else {
-        "sso_credentials.open_console_button"
+/// The way from here to the problem that somebody came from.
+#[component]
+pub fn Return() -> impl IntoView {
+    let t = use_t();
+    let portal = use_portal();
+    let router = use_router();
+    let problem = Memo::new(move |_| {
+        let parts = router.parts();
+        portal.view.with(|view| {
+            let problems = &view.as_ref()?.problems;
+            let problem = match (parts.get(2), &problems[..]) {
+                (Some(job), _) => problems.iter().find(|problem| problem.job_id == *job)?,
+                // One's own run has no other.
+                (None, [only]) => only,
+                (None, _) => return None,
+            };
+            Some(problem.job_id.clone())
+        })
+    });
+    move || {
+        problem.get().map(|job| {
+            let text = t.text("sso_credentials.return");
+            let press = move |()| {
+                router.go(&crate::problems::address(&job));
+                // Whoever comes back from there has something to answer with.
+                // It waits until the page stands at its beginning.
+                request_animation_frame(|| {
+                    request_animation_frame(|| browser::reveal_part("activity"));
+                });
+            };
+            view! { <Back text=text press=press /> }
+        })
     }
 }
 
+/// The ways into the account of a problem in AWS. Both are always there to be seen, and one that
+/// this problem does not have says so.
 #[component]
 fn Aws(problem: Problem, console: Console) -> impl IntoView {
     let t = use_t();
+    let portal = use_portal();
     let (opens, commands) = (problem.allows("console"), problem.allows("cli-credentials"));
+    let in_page = portal.config().in_page;
     let job = StoredValue::new(problem.job_id.clone());
     let opening = move || console.opening.get();
     let busy = Signal::derive(move || opening() == Some((job.get_value(), None)));
     let off = Signal::derive(move || opening().is_some() && !busy.get());
-    let text = console_text(&problem);
-    let portal = use_portal();
+    let outputs = problem.stack_outputs.iter();
+    let pages = outputs.filter(|(_, address)| crate::links::is_aws_page(&problem, address));
+    let pages = pages
+        .filter_map(|(name, _)| Some((crate::problem::called(&problem, name, t)?, name.clone())));
+    let pages: Vec<(String, String)> = pages.collect();
+    let pages = StoredValue::new(pages);
     let closed = Memo::new(move |_| portal.closed());
-    let button = move || {
-        (opens && closed.get().is_none()).then(|| {
-            let press = move |()| console.open(t, &job.read_value());
-            view! {
-                <Button kind=Kind::Primary icon=svg::EXTERNAL off=off busy=busy press=press>
-                    {t.at(text)}
-                </Button>
-            }
-        })
-    };
     let account = problem.aws_account_id.clone().unwrap_or_default();
     let region = problem.region.clone().unwrap_or_default();
     let items = move || {
+        let code = |text: &String| view! { <code>{text.clone()}</code> }.into_any();
         vec![
-            (
-                t.text("sso_credentials.label_aws_account"),
-                view! { <code>{account.clone()}</code> }.into_any(),
-            ),
-            (
-                t.text("sso_credentials.label_region"),
-                region.clone().into_any(),
-            ),
+            (t.text("sso_credentials.label_aws_account"), code(&account)),
+            (t.text("problem_panel.region_label"), code(&region)),
         ]
     };
-    view! {
-        <Panel code=true title=problem.problem_id.clone() actions=button>
-            <div class="stack m">
-            {(!opens && commands && !problem.terminal && problem.in_simulator())
-                .then(|| view! { <Notice>{t.at("sso_credentials.simulator_console_absent")}</Notice> })}
-            {(!opens && !commands)
-                .then(|| view! { <p>{t.at("sso_credentials.aws_access_unavailable")}</p> })}
-            {move || view! { <Pairs items=items() columns=2 /> }}
-            {move || match closed.get() {
-                Some(why) => view! { <p>{t.text(why)}</p> }.into_any(),
-                None => commands.then(|| view! { <Commands job=job.get_value() /> }).into_any(),
-            }}
+    // The texts of the problems call these pages by their names, under this heading.
+    let named = move || {
+        let page = |(called, name): (String, String)| {
+            let page = view! { <ConsolePage console=console job=job.get_value() output=name /> };
+            (called, page.into_any())
+        };
+        let pages: Vec<_> = pages.get_value().into_iter().map(page).collect();
+        (!pages.is_empty()).then(|| {
+            view! {
+                <h3>{t.at("problem_panel.outputs_header")}</h3>
+                <Pairs items=pages columns=1 />
+            }
+        })
+    };
+    let screen = move || {
+        if !opens {
+            return view! { <p>{t.at("sso_credentials.console_absent")}</p> }.into_any();
+        }
+        let press = move |()| console.open(t, &job.read_value());
+        view! {
+            <p class="step-about">{t.at("sso_credentials.console_body")}</p>
+            <div>
+                <Button kind=Kind::Primary icon=svg::EXTERNAL off=off busy=busy press=press>
+                    {t.at("sso_credentials.open_console_button")}
+                </Button>
             </div>
-        </Panel>
+            {named()}
+        }
+        .into_any()
+    };
+    let keys = move || {
+        if !commands {
+            return view! { <p>{t.at("sso_credentials.cli.absent")}</p> }.into_any();
+        }
+        view! {
+            <Commands job=job.get_value() sample=in_page />
+        }
+        .into_any()
+    };
+    let ways = move || match closed.get() {
+        Some(why) => view! { <Notice>{t.text(why)}</Notice> }.into_any(),
+        None if !opens && !commands => {
+            view! { <Notice>{t.at("sso_credentials.aws_access_unavailable")}</Notice> }.into_any()
+        }
+        None => view! {
+            <div class="ways">
+                <Step number=None title=t.at("sso_credentials.console_header")>
+                    {screen()}
+                </Step>
+                <Step number=None title=t.at("sso_credentials.cli.section_header")>
+                    {keys()}
+                </Step>
+            </div>
+        }
+        .into_any(),
+    };
+    view! {
+        {move || view! { <Pairs items=items() columns=2 /> }}
+        {ways}
     }
 }
 
@@ -246,14 +327,16 @@ fn Elsewhere(problem: Problem) -> impl IntoView {
     let t = use_t();
     let provider = provider_name(problem.provider()).to_owned();
     let page = sign_in_page(&problem);
-    let named = StoredValue::new(provider.clone());
+    let named = StoredValue::new(provider);
     let fill = move |key: &'static str| t.fill(key, [("provider", named.get_value())]);
     let button = move || {
         page.map(|page| {
             view! {
-                <External to=page button=Kind::Normal>
-                    {move || fill("sso_credentials.external_portal_button")}
-                </External>
+                <div>
+                    <External to=page button=Kind::Normal>
+                        {move || fill("sso_credentials.external_portal_button")}
+                    </External>
+                </div>
             }
         })
     };
@@ -263,21 +346,20 @@ fn Elsewhere(problem: Problem) -> impl IntoView {
         "sso_credentials.non_aws_body"
     };
     view! {
-        <Panel code=true title=problem.problem_id.clone() actions=button>
-            {move || {
-                let items = vec![
-                    (t.text("sso_credentials.label_provider"), named.get_value().into_any()),
-                ];
-                view! { <Pairs items=items columns=2 /> }
-            }}
+        <Step number=None title=Signal::derive(move || named.get_value())>
             <p class="said">{move || fill(hint)}</p>
-        </Panel>
+            {button}
+        </Step>
     }
 }
 
 /// Keys for the commands of AWS, which last for a short time and are kept nowhere.
 #[component]
-fn Commands(job: String) -> impl IntoView {
+fn Commands(
+    job: String,
+    /// The keys lead nowhere outside of this page.
+    sample: bool,
+) -> impl IntoView {
     #[derive(Deserialize)]
     struct Issued {
         credentials: Credentials,
@@ -285,6 +367,8 @@ fn Commands(job: String) -> impl IntoView {
     let t = use_t();
     let portal = use_portal();
     let issued = RwSignal::new(None::<(Credentials, String)>);
+    // They look like the ones before them.
+    let renewed = RwSignal::new(false);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let job = StoredValue::new(job);
@@ -301,7 +385,10 @@ fn Commands(job: String) -> impl IntoView {
                 Ok((credentials, script))
             });
             match ready {
-                Ok(ready) => drop(issued.try_set(Some(ready))),
+                Ok(ready) => {
+                    let _ = renewed.try_set(issued.try_get_untracked().flatten().is_some());
+                    let _ = issued.try_set(Some(ready));
+                }
                 Err(why) => drop(error.try_set(Some(why))),
             }
             let _ = busy.try_set(false);
@@ -327,7 +414,10 @@ fn Commands(job: String) -> impl IntoView {
                 script=script
                 busy=busy
                 again=issue
-                clear=move |()| issued.set(None)
+                clear=move |()| {
+                    renewed.set(false);
+                    issued.set(None);
+                }
             />
         }
         .into_any(),
@@ -341,13 +431,16 @@ fn Commands(job: String) -> impl IntoView {
         .into_any(),
     };
     view! {
-        <Panel minor=true title=t.at("sso_credentials.cli.section_header")>
-            <div class="stack s">
-                <p class="small">{t.at("sso_credentials.cli.body")}</p>
-                {trouble}
-                {shown}
-            </div>
-        </Panel>
+        <p class="step-about">{t.at("sso_credentials.cli.body")}</p>
+        // Nobody should type all of it first and learn this afterwards.
+        {sample.then(|| view! { <p class="small">{t.at("sso_credentials.cli.in_page")}</p> })}
+        {trouble}
+        {move || {
+            renewed
+                .get()
+                .then(|| view! { <Status tone=Tone::Good>{t.text("sso_credentials.cli.reissued")}</Status> })
+        }}
+        {shown}
     }
 }
 
@@ -359,7 +452,12 @@ fn masked(secret: &str) -> String {
     }
     let (first, last) = (&characters[..4], &characters[characters.len() - 4..]);
     let ends = |part: &[char]| part.iter().collect::<String>();
-    format!("{}{}{}", ends(first), "•".repeat(hidden), ends(last))
+    format!(
+        "{}{}{}",
+        ends(first),
+        "•".repeat(hidden.min(16)),
+        ends(last)
+    )
 }
 
 #[component]
@@ -377,33 +475,35 @@ fn Issued(
     let left = Memo::new(move |_| (ends - now.get()).max(0) / 1000);
     let expired = Memo::new(move |_| left.get() == 0);
     let state = move || {
-        if expired.get() {
+        // Only `left`: something that depends on both would not hear of every second.
+        let left = left.get();
+        if left == 0 {
             view! {
                 <Status tone=Tone::Bad>{t.text("sso_credentials.cli.expired_note")}</Status>
             }
             .into_any()
         } else {
-            let left = format!("{}m {:02}s", left.get() / 60, left.get() % 60);
-            let text = t.fill("sso_credentials.cli.ttl_remaining", [("remaining", left)]);
-            view! { <p class="small info">{text}</p> }.into_any()
+            let left = [
+                ("minutes", (left / 60).to_string()),
+                ("seconds", format!("{:02}", left % 60)),
+            ];
+            let text = t.fill("sso_credentials.cli.ttl_remaining", left);
+            view! { <p class="small">{text}</p> }.into_any()
         }
     };
     let value = move |(name, value, secret): (&'static str, String, bool)| {
         let text = value.clone();
-        let shown = move || {
+        let seen = Signal::derive(move || {
             if secret && !revealed.get() {
                 masked(&value)
             } else {
                 value.clone()
             }
-        };
+        });
         view! {
             <div>
-                <strong>{name}</strong>
-                <p class="row">
-                    <code class="secret">{shown}</code>
-                    <Copy text=text kind=Kind::Icon />
-                </p>
+                <dt>{name}</dt>
+                <dd><Snippet text=text seen=seen /></dd>
             </div>
         }
     };
@@ -423,20 +523,20 @@ fn Issued(
     let values = values.into_iter();
     let values = values.filter_map(|(name, text, secret)| Some((name, text?, secret)));
     let steps = move || {
-        (in_simulator && !expired.get()).then(|| {
-            let step = move |name: &'static str| t.text(&format!("sso_credentials.cli.simulator_{name}"));
+        (!expired.get()).then(|| {
             view! {
-                <Notice title=step("steps_header")>
-                    <ol>
-                        <li>{step("step_install")}</li>
-                        <li>{step("step_export")}</li>
-                        <li>{step("step_verify")} " " <code>"aws sts get-caller-identity"</code></li>
-                        <li>{step("step_problem")}</li>
-                    </ol>
-                    <p class="small">{step("s3_note")}</p>
-                    <p class="small">{step("endpoint_note")}</p>
-                    <p class="small">{step("shell_note")}</p>
-                </Notice>
+                <h3>{t.at("sso_credentials.cli.steps_header")}</h3>
+                <ol>
+                    <li>{t.at("sso_credentials.cli.step_open")}</li>
+                    <li>{t.at("sso_credentials.cli.step_paste")}</li>
+                    <li>
+                        {t.at("sso_credentials.cli.step_verify")}
+                        <Snippet text="aws sts get-caller-identity".to_owned() />
+                    </li>
+                    <li>{t.at("sso_credentials.cli.step_problem")}</li>
+                </ol>
+                {in_simulator
+                    .then(|| view! { <p class="small">{t.at("sso_credentials.cli.simulator_note")}</p> })}
             }
         })
     };
@@ -447,59 +547,89 @@ fn Issued(
             "sso_credentials.cli.reveal_secrets_button"
         })
     };
+    // The button that issued them is gone, so the focus goes on to what comes next.
+    let copies = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move || {
+        if let Some(copies) = copies.get() {
+            browser::focus(&copies, "button");
+        }
+    });
+    // First what one copies, then how one uses it, and last what one does without them.
     view! {
         {state}
-        {values.map(value).collect_view()}
-        {steps}
-        <div class="row">
+        <div class="row" node_ref=copies>
             <Show when=move || !expired.get()>
                 <Copy text=script.clone() label=t.at("sso_credentials.cli.copy_export_button") />
             </Show>
             <Button press=move |()| revealed.update(|revealed| *revealed = !*revealed)>
                 {secrets}
             </Button>
+        </div>
+        <div class="values">
+            <dl>{values.map(value).collect_view()}</dl>
+        </div>
+        {steps}
+        <div class="row">
             <Button busy=busy press=again>
                 {t.at("sso_credentials.cli.reissue_button")}
             </Button>
-            <Button kind=Kind::Plain press=clear>
-                {t.at("sso_credentials.cli.clear_button")}
-            </Button>
+            <Button press=clear>{t.at("sso_credentials.cli.clear_button")}</Button>
         </div>
         <p class="small">{t.at("sso_credentials.cli.security_note")}</p>
     }
 }
 
+/// Every way into an account at a cloud: of the problem somebody came from, or of all of them.
 #[component]
-pub fn AccessPage() -> impl IntoView {
+pub fn AccessPage(job: Option<String>) -> impl IntoView {
     let t = use_t();
     let portal = use_portal();
     let console = expect_context::<Console>();
-    let problems = Memo::new(move |_| {
+    let local = portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
+    let alone = job.is_some();
+    let jobs = Memo::new(move |_| {
         portal.view.with(|view| {
             let problems = view.as_ref()?.problems.iter();
-            let elsewhere = problems.filter(|problem| problem.provider() != "native");
-            Some(elsewhere.cloned().collect::<Vec<_>>())
+            let problems = problems.filter(|problem| problem.in_cloud());
+            let wanted = |problem: &&Problem| job.as_ref().is_none_or(|job| problem.job_id == *job);
+            let jobs = problems
+                .filter(wanted)
+                .map(|problem| problem.job_id.clone());
+            Some(jobs.collect::<Vec<_>>())
         })
     });
-    let jobs = move || {
-        let problems = problems.get().unwrap_or_default().into_iter();
-        problems.map(|problem| problem.job_id).collect::<Vec<_>>()
-    };
     let problem = move |job: String| {
         // What is shown of it does not change while it is there, and issued keys stay.
         let problem = portal.problem(&job)?;
-        Some(if problem.provider() == "aws" {
+        let entry = portal.entry(&problem.problem_id);
+        let title = problem.clone();
+        let title = Signal::derive(move || name(&title, entry.as_ref(), t.locale()));
+        // Whoever came from a problem has the way back to it at the top already.
+        let link = (!alone).then(|| {
+            let to = crate::problems::address(&job);
+            view! { <Link to=to>{t.at("sso_credentials.open_problem")}</Link> }
+        });
+        let heading = view! { <div class="row of"><h2>{title}</h2> {link}</div> };
+        let ways = if problem.provider() == "aws" {
             view! { <Aws problem=problem console=console /> }.into_any()
         } else {
             view! { <Elsewhere problem=problem /> }.into_any()
-        })
+        };
+        Some(view! { <section class="stack m" class:part=!alone>{heading} {ways}</section> })
     };
     let read_only = Memo::new(move |_| portal.read_only());
+    let closed = Memo::new(move |_| portal.closed());
+    let about = Signal::derive(move || match closed.get() {
+        Some(_) => String::new(),
+        None => t.text("sso_credentials.description"),
+    });
     let content = move || {
         if read_only.get() {
             return view! { <ReadOnly /> }.into_any();
         }
-        let state = move || match problems.with(|problems| problems.as_ref().map(Vec::len)) {
+        let state = move || match jobs.with(|jobs| jobs.as_ref().map(Vec::len)) {
             None if portal.error.with(Option::is_none) => {
                 view! { <Loading text=t.at("app.loading") /> }.into_any()
             }
@@ -508,19 +638,24 @@ pub fn AccessPage() -> impl IntoView {
             }
             _ => ().into_any(),
         };
+        // While nobody gets in, there is nothing to choose from.
+        if let Some(why) = closed.get() {
+            return view! { <Notice>{t.text(why)}</Notice> }.into_any();
+        }
         view! {
-            <Notice title=t.at("sso_credentials.howto_header")>
-                <p class="said">{t.at("sso_credentials.howto_body")}</p>
-                {move || problems.with(|items| items.as_ref().is_some_and(|items| items.iter().any(|p| p.allows("cli-credentials"))))
-                    .then(|| view! { <p class="said">{t.at("sso_credentials.howto_cli")}</p> })}
-            </Notice>
             {state}
-            <For each=jobs key=String::clone children=problem />
+            <For
+                each=move || jobs.get().unwrap_or_default()
+                key=String::clone
+                children=problem
+            />
         }
         .into_any()
     };
     view! {
-        <Title text=t.at("sso_credentials.title") about=t.at("sso_credentials.description") />
+        // A run of one's own has it beside its clock.
+        {(alone && !local).then(|| view! { <div class="way-back"><Return /></div> })}
+        <Title text=t.at("sso_credentials.title") about=about />
         {crate::state::trouble(portal, t)}
         {content}
     }
@@ -538,6 +673,9 @@ mod tests {
     fn hides_most_of_a_secret() {
         assert_eq!(masked("short"), "•••••");
         assert_eq!(masked("abcdEFGHIJwxyz"), "abcd••••••wxyz");
+        // One line on a phone, and no word on how long the secret is.
+        let long = masked(&format!("abcd{}wxyz", "E".repeat(56)));
+        assert_eq!(long, format!("abcd{}wxyz", "•".repeat(16)));
     }
 
     #[test]
@@ -553,7 +691,7 @@ mod tests {
         ];
         screen(json!({ "problems": problems }), |shown| {
             provide_context(Console::new(shown.portal));
-            let html = view! { <AccessPage /> }.to_html();
+            let html = view! { <AccessPage job=None /> }.to_html();
             assert!(html.contains("123456789012"), "{html}");
             assert!(html.contains("https://console.cloud.google.com/"), "{html}");
             assert!(!html.contains(">battle<"), "{html}");
@@ -574,7 +712,7 @@ mod tests {
             json!({ "problems": problems_of_one(), "division": division }),
             |shown| {
                 provide_context(Console::new(shown.portal));
-                let html = view! { <AccessPage /> }.to_html();
+                let html = view! { <AccessPage job=None /> }.to_html();
                 assert!(
                     html.contains(&shown.t.text("division.read_only_header")),
                     "{html}"
@@ -585,26 +723,75 @@ mod tests {
     }
 
     #[test]
-    fn console_only_problems_do_not_suggest_cli() {
+    fn says_which_way_a_problem_does_not_have() {
+        for (access, console, keys) in [
+            (vec!["console", "cli-credentials"], true, true),
+            (vec!["console"], true, false),
+            (vec!["cli-credentials"], false, true),
+        ] {
+            let problems = [problem(
+                "aws",
+                json!({ "consoleKind": "simulator", "accessCapabilities": access }),
+            )];
+            screen(json!({ "problems": problems }), |shown| {
+                provide_context(Console::new(shown.portal));
+                let html = view! { <AccessPage job=None /> }.to_html();
+                let has = |key: &str| html.contains(&shown.t.text(key));
+                // Both ways have their place, whether this problem has them or not.
+                assert!(has("sso_credentials.console_header"), "{html}");
+                assert!(has("sso_credentials.cli.section_header"), "{html}");
+                assert_eq!(has("sso_credentials.open_console_button"), console);
+                assert_eq!(has("sso_credentials.console_absent"), !console);
+                assert_eq!(has("sso_credentials.cli.issue_button"), keys);
+                assert_eq!(has("sso_credentials.cli.absent"), !keys);
+                assert!(!html.contains("AWS_ENDPOINT_URL"));
+            });
+        }
+    }
+
+    #[test]
+    fn shows_only_the_problem_that_somebody_came_from() {
+        let account = json!({ "awsAccountId": "123456789012" });
+        let problems = [
+            problem("one", account.clone()),
+            problem("two", account),
+            problem("box", json!({ "provider": "docker" })),
+        ];
+        screen(json!({ "problems": problems }), |shown| {
+            provide_context(Console::new(shown.portal));
+            let count = |job: Option<&str>| {
+                let job = job.map(str::to_owned);
+                let html = view! { <AccessPage job=job /> }.to_html();
+                let open = shown.t.text("sso_credentials.open_console_button");
+                assert!(!html.contains("docker"), "{html}");
+                html.matches(&open).count()
+            };
+            assert_eq!(count(None), 2);
+            assert_eq!(count(Some("job-two")), 1);
+        });
+        assert!(is_here("/tools/sso") && is_here(&address("a b")));
+        assert!(!is_here("/tools/ssoo") && !is_here("/problems/a"));
+    }
+
+    #[test]
+    fn pages_of_the_console_stand_with_the_other_ways_in() {
+        let page = "https://us-east-1.console.aws.amazon.com/cloudshell/home";
         let problems = [problem(
             "aws",
             json!({
-                "consoleKind": "simulator", "accessCapabilities": ["console"]
+                "awsAccountId": "123456789012",
+                "stackOutputs": { "CloudShellConsoleUrl": page, "Shop": "http://shop.example/" },
             }),
         )];
-        screen(json!({"problems": problems}), |shown| {
+        screen(json!({ "problems": problems }), |shown| {
             provide_context(Console::new(shown.portal));
-            let html = view! { <AccessPage /> }.to_html();
-            assert!(
-                html.contains(
-                    &shown
-                        .t
-                        .text("sso_credentials.open_simulator_console_button")
-                )
-            );
-            assert!(!html.contains(&shown.t.text("sso_credentials.cli.issue_button")));
-            assert!(!html.contains(&shown.t.text("sso_credentials.howto_cli")));
-            assert!(!html.contains("AWS_ENDPOINT_URL"));
+            let here = view! { <AccessPage job=None /> }.to_html();
+            assert!(here.contains(">CloudShell<") && !here.contains("shop.example"));
+            let job = "job-aws".to_owned();
+            let there = view! { <crate::problem::ProblemPage job=job /> }.to_html();
+            assert!(!there.contains("CloudShell") && there.contains("shop.example"));
+            assert!(there.contains(&shown.t.text("problem_panel.open_access")));
+            assert!(!there.contains(&shown.t.text("sso_credentials.open_console_button")));
         });
     }
 
@@ -625,5 +812,50 @@ mod tests {
             let text = explain(t, &refused(409, json!({ "error": "not_ready" })));
             assert_eq!(text, t.text("sso_credentials.error_not_ready"));
         });
+    }
+
+    #[test]
+    fn issued_keys_say_how_to_use_them_and_stay_masked() {
+        for simulator in [true, false] {
+            let credentials: Credentials = serde_json::from_value(json!({
+                "simulator": simulator,
+                "endpointUrl": simulator.then_some("http://127.0.0.1:4100"),
+                "accessKeyId": "ASIAEXAMPLE",
+                "secretAccessKey": "secret-of-the-key",
+                "sessionToken": "token-of-the-session",
+                "expiration": "2999-01-01T00:00:00.000Z",
+                "region": "ap-northeast-1",
+            }))
+            .expect("credentials");
+            screen(json!({ "problems": [] }), |shown| {
+                let busy = RwSignal::new(false);
+                let html = view! {
+                    <Issued
+                        credentials=credentials.clone()
+                        script=String::new()
+                        busy=busy
+                        again=|()| ()
+                        clear=|()| ()
+                    />
+                }
+                .to_html();
+                let at = |key: &str| html.find(&shown.t.text(key));
+                let order = [
+                    "sso_credentials.cli.copy_export_button",
+                    "sso_credentials.cli.steps_header",
+                    "sso_credentials.cli.reissue_button",
+                    "sso_credentials.cli.security_note",
+                ]
+                .map(|key| at(key).unwrap_or_else(|| panic!("{key}: {html}")));
+                assert!(order.is_sorted(), "{order:?}");
+                assert_eq!(
+                    at("sso_credentials.cli.simulator_note").is_some(),
+                    simulator
+                );
+                assert!(html.contains("ASIAEXAMPLE"), "{html}");
+                assert!(!html.contains("secret-of-the-key"), "{html}");
+                assert!(!html.contains("token-of-the-session"), "{html}");
+            });
+        }
     }
 }

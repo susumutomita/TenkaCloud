@@ -13,6 +13,8 @@ pub struct Played {
     pub id: StoredValue<String>,
     pub job: StoredValue<String>,
     problem: Memo<Problem>,
+    /// Somebody has an answer ready to hand in.
+    pub answers: RwSignal<bool>,
 }
 
 impl Played {
@@ -30,9 +32,18 @@ impl Played {
             id,
             job,
             problem,
+            answers: RwSignal::new(false),
         };
         provide_context(played);
         played
+    }
+
+    /// A run of one's own, and not an event.
+    pub fn is_own(self) -> bool {
+        let own = |view: &Option<crate::model::TeamView>| {
+            view.as_ref().is_some_and(|view| view.local_play)
+        };
+        self.portal.view.with_untracked(own)
     }
 
     pub fn part<T: PartialEq + Send + Sync + 'static>(

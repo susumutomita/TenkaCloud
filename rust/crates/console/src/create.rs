@@ -11,8 +11,8 @@ use tenkacloud_ui::http::{Call, Pending, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Button, Check, Choice, Dialog, Empty, Field, Fold, Foot, Kind, Line, Loading, More, Notice,
-    Pages, Panel, Title, Tokens, Tone,
+    Button, Check, Choice, Dialog, Empty, Field, Foot, Kind, Line, Loading, Notice, Pages, Panel,
+    Title, Tokens, Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
 
@@ -160,12 +160,6 @@ impl Missing {
             Divided => ("divisions.create_header", "divided".into()),
             Scoring => ("event_create.advanced_scoring", "scoring".into()),
         }
-    }
-    fn settings(self) -> bool {
-        !matches!(
-            self,
-            Self::Name | Self::Problems | Self::Account(_) | Self::Connect | Self::Credential(_)
-        )
     }
 }
 
@@ -378,7 +372,7 @@ impl Draft {
 }
 
 #[component]
-fn Basics(draft: Draft) -> impl IntoView {
+fn Basics(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let t = use_t();
     let long = move || {
         let length = draft.name.with(|name| tenkacloud_core::js::length(name));
@@ -388,13 +382,18 @@ fn Basics(draft: Draft) -> impl IntoView {
     view! {
         <Panel title=t.at("event_create.basic_info_header")>
             <div class="fields">
-                <Field
-                    label=t.at("event_create.name_label")
-                    about=t.at("event_create.name_placeholder_example")
-                    wrong=Signal::derive(long)
-                >
-                    <Line text=draft.name />
-                </Field>
+                <div id="name">
+                    <Field
+                        label=t.at("event_create.name_label")
+                        about=t.at("event_create.name_placeholder_example")
+                        wrong=Signal::derive(long)
+                    >
+                        <Line text=draft.name />
+                    </Field>
+                </div>
+                <div id="count">
+                    <TeamCount draft=draft plan=plan />
+                </div>
             </div>
         </Panel>
     }
@@ -619,8 +618,6 @@ fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
         let has_shared = catalog.items.iter().any(Problem::is_shared);
         view! {
             <div class="stack m">
-            <More title=t.at("problem_search.filter_label")>
-            <PurposeSearch among=filtered found=meant />
             <Field
                 label=t.at("problem_search.filter_label")
                 about=t.at("problem_search.filter_description")
@@ -648,7 +645,7 @@ fn ProblemSet(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
                     {move || matches(all)}
                 </div>
             </Field>
-            </More>
+            <PurposeSearch among=filtered found=meant />
             <Field
                 label=t.at("event_create.use_problems_label")
                 about=Signal::derive(counted)
@@ -784,7 +781,7 @@ fn AccountNews(choices: Choices) -> impl IntoView {
 }
 
 #[component]
-fn Divided(draft: Draft, plan: Memo<Plan>, expanded: RwSignal<bool>) -> impl IntoView {
+fn Divided(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let t = use_t();
     // Nothing filled in yet is no mistake.
     let long = move |text: RwSignal<String>| {
@@ -818,7 +815,7 @@ fn Divided(draft: Draft, plan: Memo<Plan>, expanded: RwSignal<bool>) -> impl Int
         })
     };
     view! {
-        <More title=t.at("divisions.create_header") look=Fold::Frame expanded=expanded>
+        <Panel title=t.at("divisions.create_header")>
             <Check
                 on=draft.divided
                 change=move |on| draft.divided.set(on)
@@ -855,7 +852,7 @@ fn Divided(draft: Draft, plan: Memo<Plan>, expanded: RwSignal<bool>) -> impl Int
                         }
                     })
             }}
-        </More>
+        </Panel>
     }
 }
 
@@ -1264,7 +1261,7 @@ fn Created(created: RwSignal<Option<Event>>, automatic: RwSignal<bool>) -> impl 
 
 /// Lets CTFd judge the answers, where this server has problems for that at all.
 #[component]
-fn Outside(draft: Draft, plan: Memo<Plan>, expanded: RwSignal<bool>) -> impl IntoView {
+fn Outside(draft: Draft, plan: Memo<Plan>) -> impl IntoView {
     let t = use_t();
     let offers = Memo::new(move |_| plan.with(|plan| plan.offers_ctfd));
     let wrong = Memo::new(move |_| {
@@ -1279,7 +1276,7 @@ fn Outside(draft: Draft, plan: Memo<Plan>, expanded: RwSignal<bool>) -> impl Int
     move || {
         offers.get().then(|| {
             view! {
-                <More title=t.at("event_create.advanced_scoring") look=Fold::Frame expanded=expanded>
+                <Panel title=t.at("event_create.advanced_scoring")>
                     <Check
                         on=draft.ctfd
                         change=move |on| draft.ctfd.set(on)
@@ -1288,7 +1285,7 @@ fn Outside(draft: Draft, plan: Memo<Plan>, expanded: RwSignal<bool>) -> impl Int
                         {t.at("local_host.ctfd_scoring")}
                     </Check>
                     {warning}
-                </More>
+                </Panel>
             }
         })
     }
@@ -1344,20 +1341,6 @@ pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
                 .accounts
                 .with(|a| missing(&input, p, a.as_deref().unwrap_or_default()))
         })
-    });
-    let settings = RwSignal::new(false);
-    let divisions = RwSignal::new(false);
-    let scoring = RwSignal::new(false);
-    Effect::new(move || {
-        if let Some(field) = need.get().filter(|f| f.settings()) {
-            settings.set(true);
-            if matches!(field, Missing::Divided | Missing::Model | Missing::Budget) {
-                divisions.set(true)
-            }
-            if field == Missing::Scoring {
-                scoring.set(true)
-            }
-        }
     });
     let ready = Memo::new(move |_| console.may_change() && need.get().is_none());
     let busy = RwSignal::new(false);
@@ -1422,15 +1405,6 @@ pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
         };
         let (key, id) = field.field();
         let jump = move |_| {
-            if field.settings() {
-                settings.set(true)
-            }
-            if matches!(field, Missing::Model | Missing::Budget | Missing::Divided) {
-                divisions.set(true)
-            }
-            if field == Missing::Scoring {
-                scoring.set(true)
-            }
             let id = id.clone();
             request_animation_frame(move || {
                 if let Some(root) = browser::window()
@@ -1446,16 +1420,16 @@ pub fn NewEvent(#[prop(optional)] ctfd_setup: bool) -> impl IntoView {
     };
     view! {
         <Title text=t.at("event_create.title") about=t.at("event_create.description") />
-        <div id="name"><Basics draft=draft /></div>
+        <Basics draft=draft plan=plan />
         <div id="problems"><ProblemSet draft=draft plan=plan /></div>
         <Destinations draft=draft plan=plan choices=choices connect=connect />
         <Conflicts draft=draft plan=plan />
-        <More title=t.at("event_create.more_settings") expanded=settings>
-            <div id="count"><TeamCount draft=draft plan=plan /></div>
-            <div id="divided">{move || can_divide().then(|| view! { <Divided draft=draft plan=plan expanded=divisions /> })}</div>
-            <Teams draft=draft plan=plan />
-            <div id="scoring">{move || (ctfd_setup && can_use_ctfd()).then(|| view! { <Outside draft=draft plan=plan expanded=scoring /> })}</div>
-        </More>
+        <Teams draft=draft plan=plan />
+        {move || can_divide().then(|| view! { <div id="divided"><Divided draft=draft plan=plan /></div> })}
+        {move || {
+            (ctfd_setup && can_use_ctfd())
+                .then(|| view! { <div id="scoring"><Outside draft=draft plan=plan /></div> })
+        }}
         {move || {
             error
                 .get()
@@ -1658,7 +1632,7 @@ mod tests {
             assert!(!draft.is_ready(&wrong));
             let page = |plan: Plan| {
                 let plan = Memo::new(move |_| plan.clone());
-                view! { <Outside draft=draft plan=plan expanded=RwSignal::new(false) /> }.to_html()
+                view! { <Outside draft=draft plan=plan /> }.to_html()
             };
             assert!(page(wrong).contains("CTFd では採点できません: Problem race"));
             draft.ctfd.set(false);

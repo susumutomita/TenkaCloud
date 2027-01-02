@@ -1,33 +1,28 @@
 //! The ranking, and how points came and went.
 
+use std::collections::HashMap;
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::de::DeserializeOwned;
-use tenkacloud_ui::browser;
 use tenkacloud_ui::changes::Changes;
 use tenkacloud_ui::chart::{Line, Steps};
-use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{
-    Button, Cell, Loading, Notice, Panel, Row, Segments, Table, Title, Toggle, Tone,
-};
+use tenkacloud_ui::parts::{Cell, Loading, Notice, Panel, Row, Segments, Table, Title, Tone};
 use tenkacloud_ui::time::local;
 
 use crate::card::ResultCard;
 use crate::model::{Division, Leaderboard, Rank, ScoreEvents, TeamTimeline, Timelines};
 use crate::state::{Portal, use_portal};
 
-const REFRESH: u64 = 30_000;
-
-/// Something that is read once, and again when somebody asks for it.
+/// Something that is read once, and again whenever the rest of the screen is.
 struct Reading<T: Send + Sync + 'static> {
     portal: Portal,
     path: &'static str,
     value: RwSignal<Option<T>>,
     error: RwSignal<Option<String>>,
     busy: RwSignal<bool>,
-    follows: RwSignal<bool>,
 }
 
 impl<T: Send + Sync + 'static> Clone for Reading<T> {
@@ -46,13 +41,14 @@ impl<T: DeserializeOwned + Clone + Send + Sync + 'static> Reading<T> {
             value: RwSignal::new(None),
             error: RwSignal::new(None),
             busy: RwSignal::new(false),
-            follows: RwSignal::new(false),
         };
-        Effect::new(move || reading.read());
-        Effect::new(move || {
-            if reading.follows.get() {
-                browser::every(REFRESH, move || reading.read());
+        // The bar at the top has the one button for it, and the one switch.
+        Effect::new(move |was: Option<bool>| {
+            let refreshing = portal.refreshing.get();
+            if was.is_none_or(|was| was && !refreshing) {
+                reading.read();
             }
+            refreshing
         });
         reading
     }
@@ -94,13 +90,13 @@ fn Ranking(#[prop(into)] title: String, entries: Vec<Rank>) -> impl IntoView {
         view! {
             <Row>
                 <Cell>
-                    <span class=place>"#" {rank.rank}</span>
+                    <span class=place>{t.fill("home.rank", [("rank", rank.rank.to_string())])}</span>
                 </Cell>
                 <Cell>
                     <span class:strong=mine>{rank.team_name} {you}</span>
                 </Cell>
                 <Cell>
-                    <span class=score>{rank.score.to_string()} " pt"</span>
+                    <span class=score>{t.points(rank.score)}</span>
                 </Cell>
                 <Cell>{rank.completed_problems} " / " {rank.total_problems}</Cell>
             </Row>
@@ -114,7 +110,9 @@ fn Ranking(#[prop(into)] title: String, entries: Vec<Rank>) -> impl IntoView {
     let rows = move || entries.iter().cloned().map(row).collect_view();
     view! {
         <Panel title=title.clone()>
-            <Table heads=heads.to_vec() rows=rows label=title none=none />
+            <div class="ranking">
+                <Table heads=heads.to_vec() rows=rows label=title none=none />
+            </div>
         </Panel>
     }
 }
@@ -198,16 +196,7 @@ pub fn Scores() -> impl IntoView {
     let portal = use_portal();
     let scores = Reading::<ScoreEvents>::new(portal, "portal/me/score-events");
     // The score in the bar at the top belongs to the same moment.
-    let refresh = move |()| {
-        scores.read();
-        portal.refresh();
-    };
-    Effect::new(move || {
-        if scores.follows.get() {
-            browser::every(REFRESH, move || portal.refresh());
-        }
-    });
-    let seconds = || [("intervalSec", (REFRESH / 1000).to_string())];
+    Effect::new(move || portal.refresh());
     let error = move || {
         scores.error.get().map(|error| {
             view! { <Notice tone=Tone::Bad title=t.text("app.fetch_status_failed")>{error}</Notice> }
@@ -235,26 +224,21 @@ pub fn Scores() -> impl IntoView {
                 </Panel>
             }
         });
+        let titles = found.entries.iter().filter_map(|change| {
+            let entry = portal.entry(&change.problem_id)?;
+            Some((change.problem_id.clone(), entry.name(t.locale()).to_owned()))
+        });
+        let titles = titles.collect::<HashMap<_, _>>();
         view! {
             {chart}
             <Panel title=t.fill("score_events.history_header", [("count", count)])>
-                <Changes changes=found.entries />
+                <Changes changes=found.entries titles=titles />
             </Panel>
         }
         .into_any()
     };
     view! {
-        <Title
-            text=t.at("score_events.title")
-            about=Signal::derive(move || t.fill("score_events.description", seconds()))
-        >
-            <Toggle on=scores.follows change=move |on| scores.follows.set(on)>
-                {move || t.fill("score_events.auto_refresh_label", seconds())}
-            </Toggle>
-            <Button icon=svg::REFRESH busy=scores.busy press=refresh>
-                {t.at("score_events.refresh_latest")}
-            </Button>
-        </Title>
+        <Title text=t.at("score_events.title") about=t.at("score_events.description") />
         {error}
         {shown}
     }
@@ -347,22 +331,8 @@ pub fn Timeline() -> impl IntoView {
         }
         view! { <Steps label=t.text("score_timeline.aria_label") lines=lines /> }.into_any()
     };
-    let actions = move || {
-        view! {
-            <Toggle on=timelines.follows change=move |on| timelines.follows.set(on)>
-                {t.text("score_timeline.auto_refresh_label")}
-            </Toggle>
-            <Button
-                icon=svg::REFRESH
-                busy=timelines.busy
-                press=move |()| timelines.read()
-            >
-                {t.text("score_timeline.refresh_latest")}
-            </Button>
-        }
-    };
     view! {
-        <Panel title=t.at("score_timeline.header") about=about actions=actions>
+        <Panel title=t.at("score_timeline.header") about=about>
             {choice}
             {chart}
         </Panel>

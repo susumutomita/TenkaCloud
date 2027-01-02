@@ -1,4 +1,9 @@
 // The page may run no script of its own, so this file starts the module.
-import start from "./portal.js";
+import { begin } from "./begin.js";
 
-start({ module_or_path: new URL("./portal_bg.wasm", import.meta.url) });
+async function load() {
+  const { default: start } = await import("./portal.js");
+  await start({ module_or_path: new URL("./portal_bg.wasm", import.meta.url) });
+}
+
+begin(load, "tenkacloud.portal.locale");

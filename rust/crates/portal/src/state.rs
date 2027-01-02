@@ -14,6 +14,7 @@ use tenkacloud_ui::time::now;
 
 use crate::config::Config;
 use crate::model::{Entry, Gate, Leaderboard, News, NewsItem, Problem, TeamView};
+use crate::play::as_own_run;
 
 const SESSION: &str = "TenkaCloud.participant.portalSession";
 /// Until 2026 the key of the team itself was kept here.
@@ -22,6 +23,8 @@ const OLD_SESSION: &str = "TenkaCloud.participant.session";
 const MARGIN: i64 = 5_000;
 const IDLE: i64 = 6 * 60 * 60 * 1000;
 const REFRESH: u64 = 30_000;
+/// The same for a run of one's own, whose host has nobody else to answer.
+const OWN_REFRESH: u64 = 10_000;
 const NEWS: u64 = 60_000;
 /// The same while everybody waits for the start, which the organizers can give at any time.
 const NEWS_BEFORE: u64 = 20_000;
@@ -130,6 +133,7 @@ pub struct Portal {
     pub news: RwSignal<Option<News>>,
     pub news_error: RwSignal<Option<String>>,
     seen: RwSignal<Option<String>>,
+    /// Everybody sees what happens without pressing anything, until somebody switches it off.
     pub follows: RwSignal<bool>,
     pub refreshing: RwSignal<bool>,
     /// Something changed while the answer was on its way.
@@ -167,7 +171,7 @@ impl Portal {
             news: RwSignal::new(None),
             news_error: RwSignal::new(None),
             seen: RwSignal::new(None),
-            follows: RwSignal::new(false),
+            follows: RwSignal::new(true),
             refreshing: RwSignal::new(false),
             stale: StoredValue::new(false),
         };
@@ -193,6 +197,7 @@ impl Portal {
     async fn enter(self, token: Token, expires_at: i64) -> Result<(), Failure> {
         let api = self.api_with(token.clone());
         let view: TeamView = api.send(Call::get("portal/me")).await?;
+        let view = as_own_run(self, view);
         let session = Session {
             token,
             team_id: view.team.team_id.clone().unwrap_or_default(),
@@ -269,7 +274,7 @@ impl Portal {
         self.board_error.set(None);
         self.news.set(None);
         self.news_error.set(None);
-        self.follows.set(false);
+        self.follows.set(true);
     }
 
     /// Goes back to the choice of teams.
@@ -330,6 +335,7 @@ impl Portal {
     pub async fn rename(self, name: &str) -> Result<(), Failure> {
         let call = Call::patch("portal/me").json(json!({ "teamName": name }));
         let view: TeamView = self.check(self.api().send(call).await)?;
+        let view = as_own_run(self, view);
         self.session.update(|session| {
             if let Some(session) = session {
                 session.team_name = view.team.team_name.clone();
@@ -381,6 +387,7 @@ impl Portal {
         }
         match self.check(view) {
             Ok(view) => {
+                let view = as_own_run(self, view);
                 if view.local_play
                     && view.local_play_finished
                     && self.view.with_untracked(Option::is_none)
@@ -496,9 +503,18 @@ impl Portal {
             let every = if waits.get() { NEWS_BEFORE } else { NEWS };
             browser::every(every, move || self.read_news());
         });
+        let own = Memo::new(move |_| {
+            self.view
+                .with(|view| view.as_ref().is_some_and(|view| view.local_play))
+        });
         Effect::new(move || {
-            if self.follows.get() {
-                browser::every(REFRESH, move || {
+            // A run of one's own has no switch for it.
+            let every = match own.get() {
+                true => Some(OWN_REFRESH),
+                false => self.follows.get().then_some(REFRESH),
+            };
+            if let Some(every) = every {
+                browser::every(every, move || {
                     if !self.is_over() {
                         self.refresh();
                     }
@@ -514,7 +530,7 @@ impl Portal {
         self.view.with_untracked(|view| {
             let over = |problem: &Problem| [Failed, Deleted].contains(&problem.status);
             view.as_ref()
-                .is_some_and(|view| view.problems.iter().all(over))
+                .is_some_and(|view| view.local_play_finished || view.problems.iter().all(over))
         })
     }
 
@@ -522,6 +538,14 @@ impl Portal {
     pub fn closed(self) -> Option<&'static str> {
         self.view
             .with(|view| view.as_ref()?.event_gate.as_ref()?.closed())
+    }
+
+    /// Nothing is scored any more, and everything stays there to read.
+    pub fn over(self) -> bool {
+        self.view.with(|view| {
+            let gate = view.as_ref().and_then(|view| view.event_gate.as_ref());
+            gate == Some(&crate::model::Gate::ScoringEnded)
+        })
     }
 
     /// What the catalog says about a problem.
@@ -541,10 +565,9 @@ impl Portal {
 
     /// Whether this event has anything in AWS for whoever is signed in.
     pub fn offers_aws(self) -> bool {
-        let is_cloud = |problem: &Problem| problem.provider() != "native";
         let any = self.view.with(|view| {
             let problems = view.as_ref().map_or(&[][..], |view| &view.problems);
-            problems.is_empty() || problems.iter().any(is_cloud)
+            problems.is_empty() || problems.iter().any(Problem::in_cloud)
         });
         any && !self.read_only() && self.config.with_value(|config| config.has_aws)
     }

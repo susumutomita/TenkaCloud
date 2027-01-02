@@ -239,7 +239,7 @@ fn lines(text: &str) -> String {
 }
 
 #[component]
-pub fn Terminal(#[prop(into)] problem: String, #[prop(optional)] lab: bool) -> impl IntoView {
+pub fn Terminal(#[prop(into)] problem: String) -> impl IntoView {
     let t = use_t();
     let portal = crate::state::use_portal();
     let shell = Shell::new();
@@ -327,7 +327,14 @@ pub fn Terminal(#[prop(into)] problem: String, #[prop(optional)] lab: bool) -> i
                 }
                 None => t.text("problem_panel.terminal_exited_no_code"),
             };
-            let reason = reason.map(|reason| view! { <p><code>{reason}</code></p> });
+            // Nobody asked for the end, so the message says why, and what to do.
+            let why = match (reason.as_deref(), code) {
+                (None, Some(_)) => None,
+                (Some("expired"), _) => Some("problem_panel.terminal_over_expired"),
+                (Some("not_running"), _) => Some("problem_panel.terminal_over_not_running"),
+                _ => Some("problem_panel.terminal_over_lost"),
+            };
+            let reason = why.map(|why| view! { <p>{t.text(why)}</p> });
             view! {
                 <Notice tone=Tone::Warning title=title>
                     {reason}
@@ -356,7 +363,7 @@ pub fn Terminal(#[prop(into)] problem: String, #[prop(optional)] lab: bool) -> i
                     view! {
                         <div>
                             <Button kind=Kind::Primary press=connect>
-                                {t.at(if lab {"play.open_lab"}else{"problem_panel.terminal_connect_button"})}
+                                {t.at("problem_panel.terminal_connect_button")}
                             </Button>
                         </div>
                     }

@@ -19,10 +19,10 @@ use tenkacloud_ui::parts::{
     Area, Button, Check, Dialog, Field, Foot, Kind, Line, Notice, Panel, Subtitle, Tone,
 };
 use tenkacloud_ui::points::Points;
-use tenkacloud_ui::time::{now, since};
+use tenkacloud_ui::router::use_router;
 
 use crate::failure::explain;
-use crate::model::{Flag, Hint, Submission};
+use crate::model::{Flag, Hint, Lost, Submission};
 use crate::played::use_played;
 use crate::state::Portal;
 
@@ -113,11 +113,9 @@ impl Sender {
             // The screen may be another one by now.
             match sent {
                 Ok(verdict) => {
-                    let changed = !matches!(verdict, Verdict::Wrong { .. });
                     let _ = self.verdict.try_set(Some(verdict));
-                    if changed {
-                        self.portal.refresh();
-                    }
+                    // A wrong one may have cost points, which the page shows too.
+                    self.portal.refresh();
                 }
                 Err(why) => {
                     let _ = self.error.try_set(Some(why));
@@ -203,14 +201,76 @@ fn Outcome(sender: Sender) -> impl IntoView {
         })
     };
     view! {
-        {verdict}
-        {error}
+        {move || verdict().map(|told| view! { <Shown>{told}</Shown> })}
+        {move || error().map(|told| view! { <Shown>{told}</Shown> })}
+    }
+}
+
+/// What has just come about, which nobody should have to look for.
+#[component]
+pub(crate) fn Shown(#[prop(optional)] middle: bool, children: Children) -> impl IntoView {
+    let place = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move || {
+        if let Some(place) = place.get() {
+            spawn_local(async move {
+                // The question that led to it closes first, which would stop the way there.
+                tenkacloud_ui::browser::sleep(100).await;
+                tenkacloud_ui::browser::show(&place, middle);
+            });
+        }
+    });
+    view! {
+        <div class="stack shown" node_ref=place>
+            {children()}
+        </div>
+    }
+}
+
+/// How a problem ended for whoever solved it. An event and a run of one's own say it in the same
+/// way and at the same place.
+#[component]
+pub(crate) fn Won(
+    #[prop(into)] earned: String,
+    account: Option<(Points, Lost)>,
+    /// What else is good to know.
+    more: Option<AnyView>,
+    /// It has just come about.
+    fresh: bool,
+    /// What comes next.
+    children: Children,
+) -> impl IntoView {
+    let t = use_t();
+    let told = view! {
+        <article class="won" role="status">
+            <h2>{t.at("play.won")}</h2>
+            <strong class="earned">{earned}</strong>
+            {account.map(|account| view! { <Accounted account=account /> })}
+            {more}
+            <div class="row">{children()}</div>
+        </article>
+    };
+    if fresh {
+        view! {
+            <Celebration />
+            <Shown middle=true>{told}</Shown>
+        }
+        .into_any()
+    } else {
+        told.into_any()
     }
 }
 
 /// Paper that rains for three seconds. Everybody who asked for less motion gets none.
 #[component]
 pub(crate) fn Celebration() -> impl IntoView {
+    // It is in front of the page, so it goes when the last piece is down.
+    let falls = RwSignal::new(true);
+    Effect::new(move || {
+        spawn_local(async move {
+            tenkacloud_ui::browser::sleep(4500).await;
+            falls.try_set(false);
+        });
+    });
     let piece = |index: u32| {
         // Spread without a pattern that the eye finds.
         let spread = |step: u32| f64::from((index * step + step / 3) % 100);
@@ -226,10 +286,14 @@ pub(crate) fn Celebration() -> impl IntoView {
         );
         view! { <i style=style></i> }
     };
-    view! {
-        <div class="celebration" aria-hidden="true">
-            {(0..60).map(piece).collect_view()}
-        </div>
+    move || {
+        falls.get().then(|| {
+            view! {
+                <div class="celebration" aria-hidden="true">
+                    {(0..60).map(piece).collect_view()}
+                </div>
+            }
+        })
     }
 }
 
@@ -245,12 +309,20 @@ pub fn Hints(
     /// Hints can be opened in any order.
     any_order: bool,
     #[prop(optional, into)] solved: Signal<bool>,
+    /// What they cost stands beside them.
+    #[prop(optional)]
+    accounted: bool,
 ) -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let busy = RwSignal::new(None::<String>);
     let error = RwSignal::new(None::<String>);
     let asked = RwSignal::new(None::<(usize, Hint)>);
+    // Only what changes is drawn again, so what comes into view stays there.
+    let hints = Memo::new(move |_| hints.get());
+    let solved = Memo::new(move |_| solved.get());
+    // The one that was just paid for comes into view, once.
+    let opened = StoredValue::new(None::<String>);
     let reveal = move |id: String| {
         if busy.with_untracked(Option::is_some) {
             return;
@@ -264,7 +336,10 @@ pub fn Hints(
                 "portal", "me", "problems", &problem, "hints", &id, "reveal",
             ]));
             match portal.check(portal.api().send::<Value>(call).await) {
-                Ok(_) => portal.refresh(),
+                Ok(_) => {
+                    let _ = opened.try_set_value(Some(id));
+                    portal.refresh();
+                }
                 Err(failure) => {
                     let _ = error.try_set(Some(explain(t, &failure)));
                 }
@@ -276,20 +351,29 @@ pub fn Hints(
     let shown = move |index: usize, hint: &Hint, solved: bool, locked: bool| {
         if hint.revealed {
             let content = hint.content(t.locale()).cloned().unwrap_or_default();
-            let when = hint.revealed_at.as_deref().map(|at| {
-                let ago = since(Some(at), now(), t.locale());
-                let text = t.fill("problem_panel.hint_revealed_ago", [("ago", ago)]);
-                view! { <p class="small info">{text}</p> }
-            });
-            let label = hint_number(t, "problem_panel.hint_label_colon", index);
-            return view! {
+            let label = hint_number(t, "problem_panel.hint_label", index);
+            let text = view! {
                 <div class="hint">
-                    <strong>{label}</strong>
+                    <div class="row">
+                        <strong>{label}</strong>
+                        {(hint.penalty > 0).then(|| {
+                            let penalty = [("penalty", hint.penalty.to_string())];
+                            let paid = t.fill("problem_panel.hint_penalty_note", penalty);
+                            view! { <span class="price costs">{paid}</span> }
+                        })}
+                    </div>
                     <Markdown source=content />
-                    {when}
                 </div>
+            };
+            if opened.with_value(|opened| opened.as_ref() == Some(&hint.id)) {
+                // The page may ask for its data again at once, which draws the hint a second time.
+                spawn_local(async move {
+                    tenkacloud_ui::browser::sleep(1000).await;
+                    opened.try_set_value(None);
+                });
+                return view! { <Shown>{text}</Shown> }.into_any();
             }
-            .into_any();
+            return text.into_any();
         }
         let label = hint_number(t, "problem_panel.hint_label", index);
         if solved {
@@ -367,21 +451,20 @@ pub fn Hints(
     };
     let header = move || {
         let revealed = hints.with(|hints| hints.iter().filter(|hint| hint.revealed).count());
-        let key = if solved.get() {
-            "problem_panel.hint_header_solved"
-        } else {
-            "problem_panel.hint_header"
-        };
         let total = hints.with(Vec::len).to_string();
-        t.fill(key, [("revealed", revealed.to_string()), ("total", total)])
+        t.fill(
+            "problem_panel.hint_header",
+            [("revealed", revealed.to_string()), ("total", total)],
+        )
     };
+    let accounted = accounted || played.is_own();
     let paid = move || {
         let opened = |hints: &Vec<Hint>| {
             let opened = hints.iter().filter(|hint| hint.revealed);
             opened.map(|hint| hint.penalty).sum::<Points>()
         };
         let penalty = hints.with(opened);
-        (solved.get() && penalty > 0).then(|| {
+        (solved.get() && !accounted && penalty > 0).then(|| {
             let penalty = [("penalty", penalty.to_string())];
             view! { <p class="warning">{t.fill("problem_panel.hint_penalty_total", penalty)}</p> }
         })
@@ -407,8 +490,8 @@ pub fn Hints(
     move || {
         hints.with(|hints| !hints.is_empty()).then(|| {
             view! {
-                <Notice title=Signal::derive(header)>
-                    <div class="stack xs">
+                <div class="hints stack xs">
+                    <h3>{header}</h3>
                         {paid} {list}
                         {move || {
                             error
@@ -417,17 +500,13 @@ pub fn Hints(
                                     view! { <p class="bad small" role="alert">{error}</p> }
                                 })
                         }}
-                    </div>
-                </Notice>
+                </div>
                 <Dialog
                     title=title
                     open=Signal::derive(move || asked.with(Option::is_some))
                     close=move |()| asked.set(None)
                 >
-                    <div class="stack xs">
-                        <p>{question}</p>
-                        <p class="faint small">{t.at("problem_panel.hint_confirm_footer")}</p>
-                    </div>
+                    <p>{question}</p>
                     <Foot>
                         <Button kind=Kind::Plain off=working press=move |()| asked.set(None)>
                             {t.at("problem_panel.hint_confirm_cancel")}
@@ -442,18 +521,48 @@ pub fn Hints(
     }
 }
 
+/// Why it is not all that there was to get.
+#[component]
+pub(crate) fn Accounted(account: (Points, Lost)) -> impl IntoView {
+    let t = use_t();
+    let (worth, lost) = account;
+    let part = |key: &str, points: Points| {
+        (points > Points::default()).then(|| {
+            let text = t.fill(key, [("points", points.to_string())]);
+            view! { <span>{text}</span> }
+        })
+    };
+    view! {
+        <p class="row account">
+            {part("play.worth", worth)} {part("play.lost_wrong", lost.wrong)}
+            {part("play.lost_hints", lost.hints)}
+        </p>
+    }
+}
+
+/// What comes next after the last answer of a problem in an event. A run of one's own ends with
+/// its result instead.
+#[component]
+fn Onward() -> impl IntoView {
+    let t = use_t();
+    let router = use_router();
+    (!use_played().is_own()).then(|| {
+        view! {
+            <div>
+                <Button kind=Kind::Primary press=move |()| router.go("/problems")>
+                    {t.at("problem_panel.another")}
+                </Button>
+            </div>
+        }
+    })
+}
+
 /// A problem with one answer.
 #[component]
 pub fn OneAnswer() -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let scoring = played.part(|problem| problem.scoring.clone());
-    let points = move || {
-        scoring
-            .with(|scoring| scoring.as_ref()?.points)
-            .unwrap_or_default()
-    };
-    let points = move || [("points", points().to_string())];
     let hints = Signal::derive(move || {
         scoring
             .with(|scoring| scoring.as_ref().map(|scoring| scoring.hints.clone()))
@@ -474,71 +583,71 @@ pub fn OneAnswer() -> impl IntoView {
     let sender = Sender::new(None);
     let answer = RwSignal::new(String::new());
     let solved = Memo::new(move |_| submitted.get() || sender.is_right());
-    let in_container = played.part(|problem| problem.container_session.is_some());
-    let local = played
-        .portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|v| v.local_play));
-    // Only a deployed environment has outputs.
-    let field = Signal::derive(move || {
-        t.text(if local {
-            "play.value"
-        } else if in_container.get() {
-            "problem_panel.answer_field_label"
-        } else {
-            "problem_panel.flag_field_label"
-        })
+    let nothing = RwSignal::new(false);
+    // With an answer in the field, handing it in is what comes next.
+    Effect::new(move || {
+        let typed = answer.with(|answer| !answer.trim().is_empty());
+        played.answers.set(typed);
+        if typed {
+            nothing.set(false);
+        }
     });
     let submit = move |event: SubmitEvent| {
         event.prevent_default();
         let answer = answer.get_untracked();
+        nothing.set(answer.trim().is_empty());
         if !answer.trim().is_empty() {
             sender.hand_in(t, async { Ok(answer) }, None);
         }
     };
+    let wrong = move || {
+        let text = || t.text("problem_panel.answer_missing");
+        nothing.get().then(text)
+    };
     let browser_catalog = played.portal.config().browser_catalog;
+    let result = played.part(|problem| {
+        let account = problem.cleared().then(|| problem.account()).flatten();
+        (problem.cleared(), problem.score, account)
+    });
     let cleared = move || {
-        let (title, body) = match sender.verdict.get() {
-            Some(Verdict::Ok {
-                score_delta,
-                total_score,
-            }) => (
-                t.fill(
-                    "problem_panel.ok_alert_header",
-                    [("delta", score_delta.to_string())],
-                ),
-                t.fill(
-                    "problem_panel.ok_alert_body",
-                    [("total", total_score.to_string())],
-                ),
-            ),
-            _ => (
-                t.fill("problem_panel.celebrate_header", points()),
-                t.text("problem_panel.celebrate_body"),
-            ),
+        let (counted, score, account) = result.get();
+        let total = match sender.verdict.get() {
+            Some(Verdict::Ok { total_score, .. }) => {
+                let total = [("total", total_score.to_string())];
+                let text = t.fill("problem_panel.ok_alert_body", total);
+                Some(view! { <p>{text}</p> }.into_any())
+            }
+            _ => None,
         };
-        view! {
-            {sender.is_right().then(|| view! { <Celebration /> })}
-            <Notice tone=Tone::Good title=title>
-                {body}
-            </Notice>
-            {browser_catalog.then(|| view! { <tenkacloud_ui::author::CreateLink /> })}
-        }
+        // The score of the problem comes a moment after the verdict.
+        counted.then(|| {
+            view! {
+                <Won earned=t.points(score) account=account more=total fresh=sender.is_right()>
+                    <Onward />
+                    {browser_catalog.then(|| view! { <tenkacloud_ui::author::CreateLink /> })}
+                </Won>
+            }
+        })
     };
     let form = move || {
         view! {
             <form class="stack" on:submit=submit>
-                <Field label=field>
+                <Field label=t.at("play.value") wrong=Signal::derive(wrong)>
                     <Line
                         text=answer
                         example=t.at("problem_panel.flag_placeholder")
                         off=sender.busy
                     />
                 </Field>
-                <div class="row end">
-                    <Button submits=true busy=sender.busy>
-                        {move || if local {t.text("play.check")}else{t.fill("problem_panel.submit_button", points())}}
-                    </Button>
+                <div>
+                    {move || {
+                        let kind = if played.answers.get() { Kind::Primary } else { Kind::Normal };
+                        view! {
+                            <Button kind=kind submits=true busy=sender.busy>
+                                {t.at("play.check")}
+                            </Button>
+                        }
+                    }}
                 </div>
             </form>
             <Outcome sender=sender />
@@ -546,9 +655,8 @@ pub fn OneAnswer() -> impl IntoView {
     };
     view! {
         {move || solved.get().then(cleared)}
-        {move || (local && !solved.get()).then(form)}
-        <Hints hints=hints any_order=any_order solved=solved />
-        {move || (!local && !solved.get()).then(form)}
+        {move || (!solved.get()).then(form)}
+        <Hints hints=hints any_order=any_order solved=solved accounted=true />
     }
 }
 
@@ -635,7 +743,7 @@ fn SolvedFlag(flag: Memo<Flag>) -> impl IntoView {
             let content = hint.content(t.locale()).cloned().unwrap_or_default();
             view! {
                 <div class="hint">
-                    <strong>{hint_number(t, "problem_panel.hint_label_colon", index)}</strong>
+                    <strong>{hint_number(t, "problem_panel.hint_label", index)}</strong>
                     " "
                     <span class="price" class:costs=costs>
                         {price}
@@ -672,9 +780,19 @@ pub fn ReviewedAnswers() -> impl IntoView {
                 view! {<SolvedFlag flag=flag />}
             })
             .collect_view();
+        // Hints that nobody opened have nothing to say here.
+        let hints = scoring.hints.iter().any(|hint| hint.revealed).then(|| {
+            view! {
+                <Hints
+                    hints=Signal::stored(scoring.hints.clone())
+                    any_order=false
+                    solved=Signal::stored(true)
+                />
+            }
+        });
         Some(view! {
             {flags}
-            <Hints hints=Signal::stored(scoring.hints) any_order=false solved=Signal::stored(true) />
+            {hints}
         })
     }
 }
@@ -757,7 +875,7 @@ fn OpenFlag(
     view! {
         <form class="stack" on:submit=submit>
             <Field label=label>{field()}</Field>
-            <div class="row end">
+            <div>
                 <Button submits=true busy=sender.busy>
                     {move || t.fill("multi_flag.submit_button", points())}
                 </Button>
@@ -836,6 +954,7 @@ pub fn Answers(#[prop(optional_no_strip)] make: Option<Maker>) -> impl IntoView 
                 <Notice tone=tone title=title>
                     {t.text(body)}
                 </Notice>
+                {all.then(|| view! { <Onward /> })}
             }
         })
     };
@@ -856,7 +975,6 @@ pub fn Study() -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let submission = played.part(|problem| problem.submission.clone());
-    let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
     let first = submission.get_untracked()?;
     let sender = Sender::new(None);
     let answer = RwSignal::new(String::new());
@@ -939,7 +1057,6 @@ pub fn Study() -> impl IntoView {
     };
     Some(view! {
         <Notice>{t.at(assurance)}</Notice>
-        {move || instructions.get().map(|text| view! { <Markdown source=text /> })}
         <p>
             <span class="faint">{t.at("study.edition")}</span>
             " "
@@ -950,7 +1067,11 @@ pub fn Study() -> impl IntoView {
         </div>
         {move || {
             if accepted.get() {
-                view! { <Notice tone=Tone::Good>{t.at("study.accepted")}</Notice> }.into_any()
+                view! {
+                    <Notice tone=Tone::Good>{t.at("study.accepted")}</Notice>
+                    <Onward />
+                }
+                .into_any()
             } else {
                 form().into_any()
             }
@@ -978,6 +1099,7 @@ fn envelope(study: &Submission, answer: &str, checked: &HashMap<String, bool>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::played::Played;
     use crate::testing::{played, problem};
 
     fn hint(id: &str, revealed: bool) -> Value {
@@ -1012,14 +1134,21 @@ mod tests {
     }
 
     #[test]
-    fn asks_for_an_output_only_where_there_are_some() {
-        let scoring = json!({ "kind": "flag", "points": 100 });
-        for (session, output) in [(json!(null), true), (json!({ "status": "running" }), false)] {
-            let facts = json!({ "scoring": scoring, "containerSession": session });
-            played(problem("p", facts), |shown| {
+    fn asks_for_the_answer_before_it_offers_hints() {
+        let scoring = json!({ "kind": "flag", "points": 100, "hints": [hint("a", false)] });
+        for local in [true, false] {
+            let view = json!({
+                "localPlay": local, "problems": [problem("p", json!({ "scoring": scoring }))],
+            });
+            crate::testing::screen(view, |shown| {
+                let problem = shown.portal.problem("job-p").expect("the problem");
+                Played::provide(shown.portal, problem);
                 let html = view! { <OneAnswer /> }.to_html();
-                let label = shown.t.text("problem_panel.flag_field_label");
-                assert_eq!(html.contains(&label), output, "{html}");
+                let place = |key| html.find(&shown.t.text(key)).expect(key);
+                assert!(
+                    place("play.value") < place("problem_panel.hint_reveal_button"),
+                    "{html}"
+                );
             });
         }
     }
@@ -1030,11 +1159,13 @@ mod tests {
             "kind": "flag", "points": 100, "flagSubmitted": true,
             "hints": [hint("a", true), hint("b", false)],
         });
-        played(problem("p", json!({ "scoring": scoring })), |shown| {
+        let solved = problem("p", json!({ "scoring": scoring, "score": 85 }));
+        played(solved, |shown| {
             let html = view! { <OneAnswer /> }.to_html();
-            let paid = [("penalty", "10".to_owned())];
-            let paid = shown.t.fill("problem_panel.hint_penalty_total", paid);
-            assert!(html.contains(&paid), "{html}");
+            for (key, points) in [("play.lost_hints", "10"), ("play.lost_wrong", "5")] {
+                let lost = shown.t.fill(key, [("points", points.to_owned())]);
+                assert!(html.contains(&lost), "{html}");
+            }
             let unopened = shown.t.text("problem_panel.hint_left_unopened");
             assert!(
                 html.contains(&unopened) && !html.contains("<form"),

@@ -48,9 +48,9 @@ TenkaCloudSimulator runs in a process of its own, which TenkaCloud starts and st
 What participants get depends on the problem:
 
 - **Credentials for the AWS CLI.** They have the rights of the problem's viewer role. The copied setup defines an `aws` function that adds `--endpoint-url`. It was tested with AWS CLI v1 1.46.3, boto3 1.43.62 and AWS SDK for JavaScript 3.1161.0. Older SDKs may ignore `AWS_ENDPOINT_URL`. The commands have to run on this computer.
-- **Open Simulator Console.** It opens the console of TenkaCloudSimulator with the rights of the viewer role: at the team's own SSM parameter, or, for [problems with a server](#problems-with-a-server), for a shell on its instance in **Session Manager**. It is not the AWS console.
+- **Open AWS Console.** On the page **SSO Credentials**, like the credentials above. It opens the console of TenkaCloudSimulator with the rights of the viewer role: at the team's own SSM parameter, or, for [problems with a server](#problems-with-a-server), for a shell on its instance in **Session Manager**. It is not the console of Amazon.
 - **A web page.** It shows the page on the team's own API Gateway.
-- **A terminal** in the portal, for [problems with a server](#problems-with-a-server). It opens a shell on the team's own instance, with the rights of the viewer role. TenkaCloudSimulator allows one shell per instance at a time.
+- **A shell on a server**, for [problems with a server](#problems-with-a-server). Participants open it as on AWS: in the console, under **EC2**, select the instance and press **Connect with Session Manager**. It has the rights of the viewer role. TenkaCloudSimulator allows one shell per instance at a time. `aws ssm start-session` does not work with it. The console of the [smaller Simulator](#with-the-smaller-simulator) opens no server, so there the page of the problem has a terminal.
 
 `tenkacloud simulator` starts TenkaCloudSimulator alone, for the AWS CLI and SDKs of this computer, and takes all of its options. A problem that works on the Simulator can still fail on AWS.
 

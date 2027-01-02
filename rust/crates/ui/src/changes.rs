@@ -1,5 +1,7 @@
 //! What gave a team points and what cost some, for the team itself and for the organizer.
 
+use std::collections::HashMap;
+
 use leptos::prelude::*;
 use serde::Deserialize;
 
@@ -66,24 +68,22 @@ fn is_held(changes: &[Change]) -> bool {
     })
 }
 
-/// Accepts newest first. Show a single team in order so each total follows the previous one.
+/// Accepts newest first, and shows them so: what somebody looks for has just come about.
 #[component]
 pub fn Changes(
     changes: Vec<Change>,
     /// The team of each change.
     #[prop(optional)]
     teams: Vec<String>,
+    /// What the problems are called. Others keep their id.
+    #[prop(optional)]
+    titles: HashMap<String, String>,
 ) -> impl IntoView {
     let t = use_t();
     let count = changes.len().div_ceil(PAGE).max(1);
     let is_several = !teams.is_empty();
-    // The newest change is last for a team and first for the organizer.
-    let page = RwSignal::new(if is_several { 1 } else { count });
+    let page = RwSignal::new(1);
     let is_held = !is_several && is_held(&changes);
-    let mut changes = changes;
-    if !is_several {
-        changes.reverse();
-    }
     let none = changes.is_empty().then(|| {
         let (title, about) = ("score_changes.empty_header", "score_changes.empty_hint");
         view! { <Nothing title=t.text(title) about=t.text(about) /> }.into_any()
@@ -98,22 +98,33 @@ pub fn Changes(
         "score_changes.col_reason",
     ];
     let heads = heads.into_iter();
-    let heads = heads.filter(|head| is_several || *head != "score_changes.col_team");
+    // To a team the reason says it all.
+    let organizer = ["score_changes.col_team", "score_changes.col_source"];
+    let heads = heads.filter(|head| is_several || !organizer.contains(head));
     let heads = heads.map(|head| t.text(head)).collect::<Vec<_>>();
     let rows = move || {
         let first = (page.get().clamp(1, count) - 1) * PAGE;
         let shown = changes.iter().enumerate().skip(first).take(PAGE);
-        let shown = shown.map(|(index, change)| row(t, change, teams.get(index)));
+        let shown = shown.map(|(index, change)| {
+            row(t, change, teams.get(index), titles.get(&change.problem_id))
+        });
         shown.collect_view()
     };
     view! {
-        <Table heads=heads rows=rows none=none />
+        <div class:changes=!is_several>
+            <Table heads=heads rows=rows none=none />
+        </div>
         {(count > 1).then(|| view! { <Pages page=page count=count /> })}
         {is_held.then(|| view! { <p class="faint small">{t.at("score_changes.held")}</p> })}
     }
 }
 
-fn row(t: T, change: &Change, team: Option<&String>) -> impl IntoView + use<> {
+fn row(
+    t: T,
+    change: &Change,
+    team: Option<&String>,
+    title: Option<&String>,
+) -> impl IntoView + use<> {
     let (tone, name) = source(change);
     let name = if name.is_empty() {
         change.source.clone()
@@ -134,31 +145,40 @@ fn row(t: T, change: &Change, team: Option<&String>) -> impl IntoView + use<> {
     };
     let when = since(Some(&change.occurred_at), now(), t.locale());
     let at = local(&change.occurred_at);
+    let source = team.map(|_| {
+        view! {
+            <Cell>
+                <Badge tone=tone>{name}</Badge>
+            </Cell>
+        }
+    });
     let team = team.cloned().map(|team| {
         view! { <Cell>{team}</Cell> }
     });
     let total = change.projected_total;
-    let total = total.map_or_else(|| "—".into(), |total| format!("{total} pt"));
-    let (problem, change) = (change.problem_id.clone(), format!("{:+} pt", change.points));
+    let total = total.map_or_else(|| "—".into(), |total| t.points(total));
+    let problem = match title.cloned() {
+        Some(title) => title.into_any(),
+        None => view! { <code>{change.problem_id.clone()}</code> }.into_any(),
+    };
+    let change = t.points(format!("{:+}", change.points));
     view! {
         <Row>
-            <Cell>
+            <Cell class="when">
                 <span title=at>{when}</span>
             </Cell>
             {team}
-            <Cell>
+            <Cell class="points">
                 <span class=points>{change}</span>
             </Cell>
-            <Cell>{total}</Cell>
-            <Cell>
-                <code>{problem}</code>
+            <Cell class="total">
+                // Where the rows have no room for their heads.
+                <span class="of-total">{t.text("score_changes.col_total")} " "</span>
+                {total}
             </Cell>
-            <Cell>
-                <Badge tone=tone>{name}</Badge>
-            </Cell>
-            <Cell>
-                <span class="faint small">{why}</span>
-            </Cell>
+            <Cell class="problem">{problem}</Cell>
+            {source}
+            <Cell class="why">{why}</Cell>
         </Row>
     }
 }
@@ -212,7 +232,10 @@ mod tests {
             }
             let new = change("coordination", Some("new"), -3);
             let page = view! { <Changes changes=vec![new] /> }.to_html();
-            assert!(page.contains("-3 pt") && page.contains(">new<"), "{page}");
+            assert!(
+                page.contains("-3\u{a0}pt") && page.contains(">new<"),
+                "{page}"
+            );
         });
     }
 
@@ -220,33 +243,33 @@ mod tests {
     fn opens_on_the_page_with_the_newest_change() {
         Owner::new().with(|| {
             T::provide(&TEXTS);
-            for (len, rows) in [(20, 20), (21, 1), (40, 20), (41, 1)] {
+            for (len, rows) in [(20, 20), (21, 20), (40, 20), (41, 20)] {
                 let mut changes = vec![change("flag", None, 5); len];
                 changes[0] = change("flag", None, 7);
                 let page = view! { <Changes changes=changes /> }.to_html();
-                assert!(page.contains("+7 pt"), "{page}");
-                assert_eq!(page.matches("+5 pt").count(), rows - 1);
+                assert!(page.contains("+7\u{a0}pt"), "{page}");
+                assert_eq!(page.matches("+5\u{a0}pt").count(), rows - 1);
             }
             let changes = vec![change("flag", None, 5); 41];
             let teams = vec![String::from("red"); 41];
             let page = view! { <Changes changes=changes teams=teams /> }.to_html();
-            assert_eq!(page.matches("+5 pt").count(), 20);
+            assert_eq!(page.matches("+5\u{a0}pt").count(), 20);
             let is_there = |number: u8| page.contains(&format!(">{number}</button>"));
             assert!(is_there(3) && !is_there(4), "{page}");
         });
     }
 
     #[test]
-    fn reads_a_teams_totals_in_chronological_order() {
+    fn reads_a_teams_totals_from_the_newest() {
         Owner::new().with(|| {
             T::provide(&TEXTS);
             let changes = vec![after(100, 50), after(-30, -50), after(-20, -20)];
             assert!(!is_held(&changes));
             let page = view! { <Changes changes=changes /> }.to_html();
-            let first = page.find("-20 pt").expect("first hint");
-            let second = page.find("-50 pt").expect("second total");
-            let award = page.find("+100 pt").expect("award");
-            assert!(first < second && second < award);
+            let first = page.find("-20\u{a0}pt").expect("first hint");
+            let second = page.find("-50\u{a0}pt").expect("second total");
+            let award = page.find("+100\u{a0}pt").expect("award");
+            assert!(award < second && second < first);
         });
     }
 
@@ -263,7 +286,7 @@ mod tests {
             T::provide(&TEXTS);
             let held = "less than its lowest score";
             let page = view! { <Changes changes=vec![after(-20, 0)] /> }.to_html();
-            assert!(page.contains(held) && page.contains("0 pt"), "{page}");
+            assert!(page.contains(held) && page.contains("0\u{a0}pt"), "{page}");
             let teams = vec!["red".to_owned()];
             let page = view! { <Changes changes=vec![after(5, 5)] teams=teams /> }.to_html();
             assert!(!page.contains(held) && page.contains("red"), "{page}");

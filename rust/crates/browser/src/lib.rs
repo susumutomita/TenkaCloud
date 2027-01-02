@@ -155,6 +155,7 @@ impl Host {
         create_organization(&*machine.remote, VISITOR).await?;
         let key = random_token(&*platform);
         let service = |role: &str, screen: Screen| {
+            // No terminal reaches either page, but a preview is there to show every part of a screen.
             let mut deployment: tenkacloud_worker::Deployment = serde_json::from_value(json!({
                 "role": role,
                 "origin": screen.origin(),
@@ -163,7 +164,7 @@ impl Host {
                     Screen::Participant => None,
                 },
                 "masterKey": key,
-                "simulator": { "endpoint": CLOUD, "token": token, "region": REGION, "browserOnly": true },
+                "simulator": { "endpoint": CLOUD, "token": token, "region": REGION, "browserOnly": !preview },
             }))?;
             deployment.local_play = preview;
             let probe = Rc::clone(&probe);

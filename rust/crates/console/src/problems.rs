@@ -5,8 +5,8 @@ use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Authors, Badge, Button, Challenge, ChallengeCard, Choice, Empty, Field, Line, Loading, More,
-    Notice, Pairs, Panel, Segments, Several, Title, Tone,
+    Authors, Badge, Button, Challenge, ChallengeCard, Choice, Empty, External, Field, Line,
+    Loading, Notice, Pairs, Panel, Segments, Several, Title, Tone,
 };
 use tenkacloud_ui::router::use_router;
 
@@ -112,9 +112,8 @@ pub fn MoreFilters(search: Search) -> impl IntoView {
             .collect()
     };
     view! {
-        <More title=t.at("problem_search.more_filters")>
             <div class="fields">
-                <Field label=t.at("problem_search.all_categories")>
+                <Field label=t.at("problem_search.category")>
                     <Choice
                         options=Signal::derive(move || {
                             categories(t.text("problem_search.all_categories"))
@@ -131,7 +130,6 @@ pub fn MoreFilters(search: Search) -> impl IntoView {
                     />
                 </Field>
             </div>
-        </More>
     }
 }
 
@@ -139,13 +137,6 @@ pub fn MoreFilters(search: Search) -> impl IntoView {
 #[component]
 fn Filters(search: Search) -> impl IntoView {
     let t = use_t();
-    let empty = move || {
-        t.text(if search.every_theme.get() {
-            "card.tag_placeholder_and"
-        } else {
-            "card.tag_placeholder_or"
-        })
-    };
     let either = move || {
         let key = if search.every_theme.get() {
             "card.tag_match_and_button"
@@ -172,7 +163,7 @@ fn Filters(search: Search) -> impl IntoView {
             </Field>
             <Field label=t.at("card.theme_label")>
                 <div class="stack xs">
-                    <Themes search=search empty=Signal::derive(empty) />
+                    <Themes search=search empty=t.at("problem_search.every_tag") />
                     {either}
                 </div>
             </Field>
@@ -190,7 +181,7 @@ fn Filters(search: Search) -> impl IntoView {
                     }}
                 </Field>
                 <Field label=t.at("card.difficulty_label")>
-                    <Difficulties search=search empty=t.at("card.difficulty_placeholder") />
+                    <Difficulties search=search empty=t.at("problem_search.every_difficulty") />
                 </Field>
             </div>
         </div>
@@ -279,9 +270,13 @@ pub fn LeftOut() -> impl IntoView {
     });
     let groups = move || {
         let group = |(says, ids): (String, Vec<String>)| {
+            // Whoever installed TenkaCloud has no copy of the document.
+            let needs_machine = says == t.text("problems.left_out_machine");
+            let link = needs_machine.then(|| crate::solo::guide("machine", t));
             view! {
                 <div>
                     <div class="strong">{says}</div>
+                    {link.map(|link| view! { <External to=link>{t.at("solo.how")}</External> })}
                     <div>{ids.join(", ")}</div>
                 </div>
             }
@@ -294,7 +289,7 @@ pub fn LeftOut() -> impl IntoView {
     };
     move || {
         let any = left_out.with(|groups| !groups.is_empty());
-        any.then(|| view! { <Panel minor=true title=Signal::derive(title)>{groups}</Panel> })
+        any.then(|| view! { <Panel title=Signal::derive(title)>{groups}</Panel> })
     }
 }
 

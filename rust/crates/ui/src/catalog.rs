@@ -1,7 +1,7 @@
 //! Search and card controls for the playable catalog.
 use crate::browser::Kept;
 use crate::i18n::use_t;
-use crate::parts::{Button, Field, Kind, Line, Several};
+use crate::parts::{Button, Field, Line, Segments, Several};
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -144,6 +144,14 @@ pub fn play_search() -> Search {
     search
 }
 
+/// Where the page of a preview keeps that somebody solved a problem. It starts anew with its host.
+pub fn solved_in_page(problem: &str) -> String {
+    format!("TenkaCloud.practice.solved.{problem}")
+}
+
+/// Where such a page keeps the points of the run that somebody has just given up.
+pub const GIVEN_UP: &str = "TenkaCloud.practice.given-up";
+
 #[component]
 pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl IntoView {
     let t = use_t();
@@ -166,15 +174,6 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
             })
             .collect::<Vec<_>>()
     });
-    let more = RwSignal::new(false);
-    let theme_hint = Signal::derive(move || {
-        t.text(if search.every_theme.get() {
-            "card.tag_placeholder_and"
-        } else {
-            "card.tag_placeholder_or"
-        })
-    });
-    let toggle = move |()| more.update(|open| *open = !*open);
     let mode = move || {
         let key = if search.every_theme.get() {
             "card.tag_match_and_button"
@@ -188,13 +187,13 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
             }
         })
     };
-    let category = move |value: &'static str, key: &'static str| {
-        let selected = move || search.category.with(|current| current == value).to_string();
+    // The same order as in the list of an event: the kind, the words, then the rest.
+    let kinds = move || {
+        let choices = [("", "card.all_filter"), ("Battle", "card.battle")];
+        let choices = choices.map(|(kind, key)| (kind.to_owned(), t.text(key)));
         view! {
-            <button type="button" class="chip" aria-pressed=selected
-                on:click=move |_|search.category.set(value.to_owned())>
-                {t.at(key)}
-            </button>
+            <Segments label=t.at("card.kind") choices=choices.to_vec() chosen=search.category
+                choose=move |kind| search.category.set(kind) />
         }
     };
     let clear = move || {
@@ -203,24 +202,21 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
     })
     };
     view! {
-        <div class="play-search stack xs">
-            <div class="row">
-                <Line text=search.text kind="search" label=t.text("card.search")
-                    example=t.at("card.search_placeholder") />
-                {category("", "card.all_filter")}
-                {category("Battle", "card.battle")}
+        <div class="play-search stack s conditions">
+            {kinds}
+            <div class="words">
+                <Field label=t.at("card.search")>
+                    <Line text=search.text kind="search" example=t.at("card.search_placeholder") />
+                </Field>
             </div>
-            <div class="filter-toggle">
-                <Button kind=Kind::Plain press=toggle>{t.at("card.filters")}</Button>
-            </div>
-            <div class="fields catalog-filters" class:expanded=move ||more.get()>
+            <div class="fields">
                 <Field label=t.at("card.theme_label")>
-                    <Several options=tag_options chosen=search.themes empty=theme_hint />
+                    <Several options=tag_options chosen=search.themes empty=t.at("card.all_filter") />
                     {mode}
                 </Field>
                 <Field label=t.at("card.difficulty_label")>
                     <Several options=levels chosen=search.difficulties
-                        empty=t.at("card.difficulty_placeholder") />
+                        empty=t.at("card.all_filter") />
                 </Field>
             </div>
             {clear}

@@ -5,8 +5,8 @@ use tenkacloud_ui::cloudscape as cs;
 use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{Locale, T, use_t};
 use tenkacloud_ui::parts::{
-    Badge, Button, Challenge, ChallengeCard, Choice, Kind, Line, Loading, Nothing, Panel, Segments,
-    Status, Title, Tone, classes,
+    Badge, Button, Challenge, ChallengeCard, Choice, Field, Kind, Line, Loading, Nothing, Panel,
+    Segments, Status, Title, Tone, classes,
 };
 use tenkacloud_ui::router::use_router;
 
@@ -44,7 +44,10 @@ fn progress(problem: &Problem) -> Progress {
         Progress::Cleared
     } else if scoring.is_some_and(|scoring| scoring.flags.iter().any(|flag| flag.solved)) {
         Progress::Started
-    } else if problem.can_be_finished() || problem.is_submission() {
+    } else if problem.can_be_finished()
+        || problem.is_submission()
+        || (problem.score == 0 && problem.last_scored_at.is_none())
+    {
         Progress::Untouched
     } else {
         // What has to be kept running is always being worked on.
@@ -91,7 +94,7 @@ impl Search {
 }
 
 /// The state of a problem in a few words.
-fn state(problem: &Problem, t: T) -> AnyView {
+fn state(problem: &Problem, over: bool, t: T) -> AnyView {
     use Deployment::{
         ApprovalPending, AutoDeleted, Complete, Deleted, Deleting, Expired, Failed, InProgress,
         Pending, Unknown,
@@ -101,9 +104,7 @@ fn state(problem: &Problem, t: T) -> AnyView {
         let flags = problem.scoring.iter().flat_map(|scoring| &scoring.flags);
         let solved = flags.clone().filter(|flag| flag.solved).count();
         let total = flags.count();
-        if problem.submission.is_some() || (total > 0 && solved == 0) {
-            t.text("quests.submission_unsolved")
-        } else if total > 0 {
+        if total > 0 {
             let values = [("solved", solved.to_string()), ("total", total.to_string())];
             t.fill("quests.submission_in_progress_with_count", values)
         } else {
@@ -116,8 +117,9 @@ fn state(problem: &Problem, t: T) -> AnyView {
             format!("{} ({report})", t.text("study.accepted"))
         }
         (Some(_), _) => t.text("study.accepted"),
+        // What it brought in the end, without what wrong answers and hints cost.
         (None, Some(scoring)) if scoring.kind == "flag" => {
-            let points = scoring.points.unwrap_or_default().to_string();
+            let points = problem.score.to_string();
             t.fill(
                 "quests.submission_cleared_with_points",
                 [("points", points)],
@@ -134,6 +136,10 @@ fn state(problem: &Problem, t: T) -> AnyView {
         InProgress => (Tone::Info, true, deployment("IN_PROGRESS")),
         Deleting => (Tone::Info, true, deployment("DELETING")),
         Complete | Unknown if problem.cleared() => (Tone::Good, false, is_done()),
+        // The heading above the card already says that nothing is solved yet.
+        Complete | Unknown if progress(problem) == Progress::Untouched => return ().into_any(),
+        // Nothing goes on after the end.
+        Complete | Unknown if over => return ().into_any(),
         Complete | Unknown => (Tone::Info, false, is_open()),
     };
     view! {
@@ -144,19 +150,8 @@ fn state(problem: &Problem, t: T) -> AnyView {
     .into_any()
 }
 
-/// Whether points come from something that is kept running, or from an answer.
-pub fn kind(problem: &Problem, entry: Option<&Entry>, t: T) -> AnyView {
-    match problem.is_battle(entry) {
-        Some(true) => view! { <Badge tone=Tone::Bad>"Battle"</Badge> },
-        Some(false) => view! { <Badge tone=Tone::Info>"Challenge"</Badge> },
-        None => view! {
-            <Badge tone=Tone::Quiet>{t.text("quests.category_uncategorized")}</Badge>
-        },
-    }
-    .into_any()
-}
-
-fn challenge(problem: &Problem, entry: Option<&Entry>, t: T) -> Challenge {
+/// What a problem is, in a few words: on its card, and again on its page.
+pub fn badges(problem: &Problem, entry: Option<&Entry>, t: T) -> Vec<(Tone, String)> {
     let mut badges = Vec::new();
     if problem.is_battle(entry) == Some(true) {
         badges.push((Tone::Bad, "Battle".into()));
@@ -185,11 +180,15 @@ fn challenge(problem: &Problem, entry: Option<&Entry>, t: T) -> Challenge {
     if problem.cleared() {
         badges.push((Tone::Good, t.text(tenkacloud_ui::catalog::SOLVED)));
     }
+    badges
+}
+
+fn challenge(problem: &Problem, entry: Option<&Entry>, t: T) -> Challenge {
     Challenge {
         name: name(problem, entry, t.locale()),
         to: address(&problem.job_id),
         authors: authors(problem, entry),
-        badges,
+        badges: badges(problem, entry, t),
         tags: entry.map(|e| e.tags.clone()).unwrap_or_default(),
         summary: entry
             .map(|e| e.about(t.locale()).to_owned())
@@ -301,8 +300,13 @@ fn card(
         view! { <p class="faint small">{t.fill("quests.locked_unlock_condition", gate)}</p> }
     });
     let opens = is(Progression::opens_others);
-    let data = challenge(problem, entry, t);
-    let status = state(problem, t);
+    let mut data = challenge(problem, entry, t);
+    // The line below the text says it with the points.
+    let solved = t.text(tenkacloud_ui::catalog::SOLVED);
+    data.badges.retain(|(_, text)| *text != solved);
+    let router = use_router();
+    let to = data.to.clone();
+    let status = state(problem, use_portal().over(), t);
     view! {
         <ChallengeCard challenge=data>
             <div class="row">
@@ -312,6 +316,11 @@ fn card(
                 {status}
             </div>
             {unlock}
+            <div>
+                <Button press=move |()| router.go(&to)>
+                    {t.text("quests.open")}
+                </Button>
+            </div>
         </ChallengeCard>
     }
     .into_any()
@@ -419,13 +428,23 @@ pub fn Problems() -> impl IntoView {
         });
         let gate_name = gate_name.or(gate.map(str::to_owned)).unwrap_or_default();
         found.with(|found| {
-            let found = found
-                .iter()
-                .filter(|(problem, _)| problem.cleared() == cleared);
+            let found = found.iter();
+            let found = found.filter(|(problem, _)| problem.cleared() == cleared);
+            // Whoever is new here starts with the first one, so the easiest comes first.
+            let mut found = found.collect::<Vec<_>>();
+            found.sort_by_key(|(problem, entry)| {
+                let locks = |it: &Progression| it.locks(&problem.problem_id);
+                let locked = progression.as_ref().is_some_and(locks);
+                (
+                    locked,
+                    entry.as_ref().map_or(u64::MAX, |entry| entry.difficulty),
+                )
+            });
             let card = |(problem, entry): &(Problem, Option<Entry>)| {
-                card(problem, entry.as_ref(), progression.as_ref(), &gate_name, t)
+                let (entry, progression) = (entry.as_ref(), progression.as_ref());
+                card(problem, entry, progression, &gate_name, t)
             };
-            found.map(card).collect::<Vec<_>>()
+            found.into_iter().map(card).collect::<Vec<_>>()
         })
     };
     let grid = move |cards: Vec<AnyView>| view! { <div class="cards">{cards}</div> }.into_any();
@@ -463,7 +482,15 @@ pub fn Problems() -> impl IntoView {
             found.filter(|it| it.0.cleared() == cleared).count()
         })
     };
-    let still_open = move || format!("({})", count(false));
+    let over = Memo::new(move |_| portal.over());
+    let still_open = move || {
+        let name = if over.get() {
+            "quests.section_left"
+        } else {
+            "quests.section_unsolved"
+        };
+        format!("{} ({})", t.text(name), count(false))
+    };
     let done = move || format!("{} ({})", t.text("quests.section_cleared"), count(true));
     let nothing = Memo::new(move |_| {
         let searches = search.with(|search| *search != Search::default());
@@ -489,51 +516,54 @@ pub fn Problems() -> impl IntoView {
             .into_any();
         }
         view! {
-            <Panel title=t.at("quests.section_unsolved") count=Signal::derive(still_open)>
-                {open}
-            </Panel>
-            <Panel minor=true title=Signal::derive(done)>
-                {cleared}
-            </Panel>
+            <h2>{still_open}</h2>
+            {open}
+            <h2>{done}</h2>
+            {cleared}
         }
         .into_any()
     };
     view! {
-        <Title text=t.at("quests.header") about=t.at("quests.header_description") />
+        <Title text=t.at("quests.header") about=Signal::derive(move || {
+            t.text(if over.get() {
+                "quests.header_over"
+            } else {
+                "quests.header_description"
+            })
+        }) />
         {trouble(portal, t)}
-        <div class="stack s">
+        <div class="stack s conditions">
             {kinds}
             <div class=cs::text_filter::ROOT>
                 <div class=cs::text_filter::INPUT>
-                    <Line
+                    <Field label=t.at("quests.search_label")><Line
                         text=RwSignal::new(String::new())
                         kind="search"
-                        label=t.text("quests.search_label")
                         example=t.at("quests.search_placeholder")
                         change=move |text| search.update(|search| search.text = text)
-                    />
+                    /></Field>
                 </div>
                 <span class=classes([cs::text_filter::RESULTS, "found"]) role="status">
                     {results_count}
                 </span>
             </div>
             <div class="fields">
-                <Select
+                <Field label=t.at("quests.difficulty_filter_label")><Select
                     label=t.text("quests.difficulty_filter_label")
                     choices=Signal::derive(levels)
                     choose=move |index: usize| {
                         let level = u64::try_from(index).ok().filter(|level| *level > 0);
                         search.update(|search| search.difficulty = level);
                     }
-                />
-                <Select
+                /></Field>
+                <Field label=t.at("quests.answer_status_filter_label")><Select
                     label=t.text("quests.answer_status_filter_label")
                     choices=Signal::derive(states)
                     choose=move |index: usize| {
                         let progress = index.checked_sub(1).and_then(|index| PROGRESS.get(index));
                         search.update(|search| search.progress = progress.copied());
                     }
-                />
+                /></Field>
             </div>
         </div>
         {results}
@@ -556,8 +586,11 @@ mod tests {
         json!({
             "problems": [
                 problem("web", flag(false)),
-                problem("done", flag(true)),
-                problem("fight", json!({ "scoring": { "kind": "uptime" } })),
+                problem("done", json!({ "score": 45, "scoring": flag(true)["scoring"] })),
+                problem("fight", json!({
+                    "score": 3, "lastScoredAt": "2026-01-01T00:00:00Z",
+                    "scoring": { "kind": "uptime" },
+                })),
             ],
             "problemCatalog": [{
                 "id": "web", "name": "ウェブ", "category": "Challenge", "difficulty": 2,
@@ -606,13 +639,14 @@ mod tests {
     fn separates_what_is_solved() {
         screen(view(), |_| {
             let html = view! { <Problems /> }.to_html();
-            let (open, cleared) = html.split_once("解決済み (1)").expect("two sections");
+            let (open, cleared) = html.split_once("解いた問題 (1)").expect("two sections");
             assert!(
                 open.contains("/problems/job-web") && open.contains("job-fight"),
                 "{html}"
             );
             assert!(
-                !open.contains("job-done") && cleared.contains("+50 pt"),
+                // What wrong answers and hints cost is not in it.
+                !open.contains("job-done") && cleared.contains("+45\u{a0}点"),
                 "{html}"
             );
             assert!(
@@ -662,6 +696,15 @@ mod tests {
             assert_eq!(found(started), ["fight"]);
             assert_eq!(found(Search::default()).len(), 3);
         });
+        // Nobody is on with a battle before it gave its first points.
+        let waiting = json!({ "scoring": { "kind": "uptime" } });
+        screen(
+            json!({ "problems": [problem("fight", waiting)] }),
+            |shown| {
+                let view = shown.portal.view.get_untracked().expect("a view");
+                assert_eq!(progress(&view.problems[0]), Progress::Untouched);
+            },
+        );
     }
 
     #[test]
@@ -681,7 +724,7 @@ mod tests {
                 html.contains(&shown.t.text("quests.locked_badge")),
                 "{html}"
             );
-            assert!(html.contains("+30 pt"), "{html}");
+            assert!(html.contains("+30\u{a0}点"), "{html}");
         });
     }
 }

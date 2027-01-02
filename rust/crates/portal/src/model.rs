@@ -269,6 +269,16 @@ impl Problem {
         self.provider() == "aws" && self.access_capabilities.as_ref().is_none_or(listed)
     }
 
+    /// Whether it is in an account at a cloud, and not on the computer of the host.
+    pub fn in_cloud(&self) -> bool {
+        !["native", "docker"].contains(&self.provider())
+    }
+
+    /// Whether the team can enter its account in AWS, on the screen or with commands.
+    pub fn opens_aws(&self) -> bool {
+        self.aws_account_id.is_some() && (self.allows("console") || self.allows("cli-credentials"))
+    }
+
     /// Only move the terminal already available for a running AWS exercise.
     pub fn lab_terminal(&self) -> bool {
         self.terminal
@@ -305,6 +315,22 @@ impl Problem {
             }
             _ => false,
         }
+    }
+
+    /// What it was worth, and what was lost of that on the way to the answer.
+    pub fn account(&self) -> Option<(Points, Lost)> {
+        let scoring = self.scoring.as_ref()?;
+        let parts = scoring.flags.iter();
+        let worth = (scoring.points).unwrap_or_else(|| parts.map(|flag| flag.points).sum());
+        let parts = scoring.flags.iter().flat_map(|flag| &flag.hints);
+        let opened = scoring
+            .hints
+            .iter()
+            .chain(parts)
+            .filter(|hint| hint.revealed);
+        let hints: Points = opened.map(|hint| hint.penalty).sum();
+        let wrong = worth + -hints + -self.score;
+        Some((worth, Lost { wrong, hints }))
     }
 
     pub fn solved(&self) -> bool {
@@ -401,6 +427,13 @@ impl Scoring {
     pub fn any_order(&self) -> bool {
         self.hint_reveal.as_deref() == Some("flat")
     }
+}
+
+/// Points that a problem no longer gave.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lost {
+    pub wrong: Points,
+    pub hints: Points,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

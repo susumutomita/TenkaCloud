@@ -52,16 +52,21 @@ def play(context, url, lang, errors):
     expect(page.get_by_role("tab").nth(1)).to_have_attribute("aria-selected", "true")
     assert not organizer.get_by_text(re.compile(r"Show archived|アーカイブ済み")).count()
     solo.click()
-    participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).first.click()
+    access = re.compile("SSO 資格情報を開く|Open SSO Credentials")
+    participant.get_by_role("button", name=access).click()
+    expect(participant.get_by_text("CLI / SDK").first).to_be_visible()
+    participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).click()
     cloud = page.frame_locator("iframe").nth(2)
     cloud.locator("a.service").click()
     cloud.get_by_text(re.compile("/hello$")).first.click()
     flag = re.search(r"TC\{[^}]*\}", cloud.locator("textarea#value").input_value()).group(0)
     page.get_by_role("tab").first.click()
+    participant.get_by_role("button", name=re.compile("問題のページに戻る|Back to the problem")).click()
     field = participant.get_by_placeholder("値を入力" if lang == "ja" else "Enter value").first
     field.fill(flag)
     field.press("Enter")
-    participant.get_by_text(re.compile("total score is 100 pt|合計スコアは 100 pt")).first.wait_for()
+    participant.get_by_role("heading", name="解けた！" if lang == "ja" else "Solved!", exact=True).wait_for()
+    expect(participant.locator(".earned")).to_contain_text("100")
     assert page.evaluate("!!sessionStorage.getItem('TenkaCloud.practice.hello-world')")
     assert page.evaluate("!!sessionStorage.getItem('TenkaCloud.participant.portalSession')")
     return page, organizer, participant, solo
@@ -69,7 +74,9 @@ def play(context, url, lang, errors):
 
 def clean(tab, lang):
     page, organizer, participant, solo = tab
-    participant.get_by_role("button", name="片づける" if lang == "ja" else "Clean up").first.click()
+    participant.get_by_role(
+        "button", name="ほかの問題を選ぶ" if lang == "ja" else "Choose another challenge", exact=True,
+    ).click()
     solo.wait_for()
     assert not page.evaluate("localStorage.getItem('TenkaCloud.practice.hello-world')")
     print(lang, "Hello World, 100 points, cleaned up")

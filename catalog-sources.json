@@ -3,7 +3,7 @@
   "sources": [
     {
       "url": "https://github.com/susumutomita/TenkaCloudChallenge.git",
-      "ref": "main",
+      "ref": "claude/screen-names",
       "code": true
     }
   ]

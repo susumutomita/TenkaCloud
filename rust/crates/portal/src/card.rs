@@ -57,6 +57,16 @@ fn size(length: usize, sizes: &[(usize, u32)], otherwise: u32) -> u32 {
     size.map_or(otherwise, |(_, size)| *size)
 }
 
+/// The size at which a text has room. A letter takes about six tenths of its size, and one of
+/// Japanese all of it.
+fn fitting(text: &str, largest: u32, widest: u32) -> u32 {
+    let tenths: u32 = text
+        .chars()
+        .map(|letter| if letter.is_ascii() { 6 } else { 10 })
+        .sum();
+    largest.min((widest * 10).checked_div(tenths).unwrap_or(largest))
+}
+
 /// Squeezes a number that would run into the next column. How wide it gets depends on the fonts
 /// of the computer, so this rather squeezes too early.
 fn squeezed(text: &str, size: u32, widest: u32) -> String {
@@ -92,24 +102,29 @@ impl Card {
             ..
         } = self;
         let written = |text: &str| html_escape(text);
-        let (event, team) = (short(&self.event, 44), short(&self.team, 28));
-        let state = if self.is_final {
-            "FINAL RESULT"
-        } else {
-            "LIVE RESULT"
+        // A team may choose 40 characters, and its own picture has all of them.
+        let (event, team) = (short(&self.event, 44), short(&self.team, 40));
+        let state = match (locale, self.is_final) {
+            (Locale::Ja, true) => "最終結果",
+            (Locale::Ja, false) => "途中経過",
+            (Locale::En, true) => "FINAL RESULT",
+            (Locale::En, false) => "LIVE RESULT",
         };
         let [score_label, rank_label, progress_label, made_label] = match locale {
-            Locale::Ja => ["スコア", "順位", "完了", "生成"],
-            Locale::En => ["SCORE", "RANK", "PROGRESS", "GENERATED"],
+            Locale::Ja => ["スコア", "順位", "解いた問題", "作った時刻"],
+            Locale::En => ["SCORE", "RANK", "SOLVED", "MADE"],
         };
-        let event_size = size(event.chars().count(), &[(30, 27), (38, 24)], 22);
-        let team_size = size(team.chars().count(), &[(20, 52), (24, 44)], 38);
+        let event_size = fitting(&event, 27, 820);
+        let team_size = fitting(&team, 52, 1080);
         let (event, team) = (written(&event), written(&team));
         let points = score.to_string();
         let points_size = size(points.len(), &[(5, 124), (7, 104), (10, 84)], 68);
         let points_width = squeezed(&points, points_size, 460);
-        let place = format!("#{rank}");
-        let place_size = size(place.len(), &[(4, 104), (6, 84)], 64);
+        let place = match locale {
+            Locale::Ja => format!("{rank} 位"),
+            Locale::En => format!("#{rank}"),
+        };
+        let place_size = size(place.chars().count(), &[(4, 104), (6, 84)], 64);
         let place_width = squeezed(&place, place_size, 260);
         let done = (completed * 1060)
             .checked_div(*total)
@@ -407,7 +422,7 @@ fn Drawn(card: Memo<Option<Card>>) -> impl IntoView {
             {sharing.then_some(hint)}
             {picture}
             <p class="faint small">{note}</p>
-            <div class="row">
+            <div class="row go">
                 {sharing
                     .then(|| {
                         view! {
@@ -425,10 +440,6 @@ fn Drawn(card: Memo<Option<Card>>) -> impl IntoView {
                     {t.at("result_card.download_button")}
                 </Button>
             </div>
-            {(!sharing)
-                .then(|| {
-                    view! { <p class="faint small">{t.at("result_card.share_unavailable")}</p> }
-                })}
         </Panel>
     }
 }
@@ -461,10 +472,7 @@ mod tests {
             "{picture}"
         );
         assert!(picture.contains(r#"width="265""#), "{picture}");
-        assert!(
-            picture.contains("GENERATED: 2030-03-17 17:46 UTC"),
-            "{picture}"
-        );
+        assert!(picture.contains("MADE: 2030-03-17 17:46 UTC"), "{picture}");
         assert_eq!(
             card.file_name(NOW),
             "tenkacloud-a-b-team-live-20300317T174640Z.png"

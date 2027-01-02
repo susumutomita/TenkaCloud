@@ -171,7 +171,7 @@ fn a_shell_ends_with_its_event_environment_or_lease() {
             f.store().put_job(&job)
         },
         |f, _| {
-            f.advance(5 * 60_000 + 1);
+            f.advance(8 * 60 * 60_000 + 1);
             Ok(())
         },
     ];
@@ -190,6 +190,28 @@ fn a_shell_ends_with_its_event_environment_or_lease() {
             Ok(())
         });
     }
+}
+
+#[test]
+fn a_pause_does_not_end_a_shell_and_its_limit_says_so() {
+    run(async |f| {
+        let event = f.event().await?;
+        let mut socket = open(f, &event.teams[0]).await?;
+        until(|| shells(f) == 1).await;
+        // Somebody waits in it for an outage.
+        f.advance(20 * 60_000);
+        send(
+            &mut socket,
+            json!({ "type": "input", "data": "still here" }),
+        )
+        .await?;
+        assert_eq!(output(&mut socket, 10).await, "still here");
+        f.advance(8 * 60 * 60_000);
+        let frames = rest(&mut socket).await;
+        let end = json!({ "type": "exit", "code": null, "reason": "expired" });
+        assert!(frames.contains(&end), "{frames:?}");
+        Ok(())
+    });
 }
 
 #[test]

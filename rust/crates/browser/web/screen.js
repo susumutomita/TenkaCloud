@@ -67,6 +67,9 @@
   };
   window.addEventListener("click", (event) => {
     const link = event.target.closest?.("a[href]");
-    if (link && open(link.href)) event.preventDefault();
+    if (!link) return;
+    // The menu of a run leads to the screens of the organizers, which are another tab here.
+    const here = link.origin === "https://organizer.example";
+    if (here ? openHere(link.href) : open(link.href)) event.preventDefault();
   });
 }

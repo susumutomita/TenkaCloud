@@ -5,7 +5,7 @@ use leptos::task::spawn_local;
 use serde_json::Value;
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Copy, Kind, Notice, Panel, Status, Tone};
+use tenkacloud_ui::parts::{Button, Copy, Kind, Notice, Status, Tone};
 
 use crate::failure::explain;
 use crate::played::use_played;
@@ -18,14 +18,12 @@ const LIMITS: [&str; 4] = [
     "container_busy",
 ];
 
+/// Starting belongs to the step that opens the environment. Stopping is for the end of the page.
 #[component]
-pub fn Container() -> impl IntoView {
+pub fn Container(#[prop(optional)] stop: bool) -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let portal = played.portal;
-    let local = portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|v| v.local_play));
     let session = played.part(|problem| problem.container_session.clone());
     let status = Memo::new(move |_| {
         session.with(|session| session.as_ref().map(|session| session.status.clone()))
@@ -132,13 +130,14 @@ pub fn Container() -> impl IntoView {
         }
     };
     view! {
-        <Show when=move || status.with(Option::is_some)>
-            <Panel minor=true title=t.at(if local {"play.lab_details"}else{"host_container.title"})>
+        <Show when=move || status.with(Option::is_some) && is(&["running"]) == stop>
+            <div class="stack s" class:part=stop>
+                {stop.then(|| view! { <h2>{t.at("host_container.stop_title")}</h2> })}
                 {shown}
-                <p>{t.at("host_container.retained")}</p>
+                {stop.then(|| view! { <p>{t.at("host_container.retained")}</p> })}
                 {trouble}
                 <div>{button}</div>
-            </Panel>
+            </div>
         </Show>
     }
 }
@@ -153,7 +152,8 @@ mod tests {
     fn shown(session: Value, test: impl FnOnce(&str, crate::testing::Screen)) {
         let problem = problem("p", json!({ "containerSession": session }));
         played(problem, |shown| {
-            test(&view! { <Container /> }.to_html(), shown)
+            let html = view! { <Container /><Container stop=true /> }.to_html();
+            test(&html, shown)
         });
     }
 
@@ -164,6 +164,7 @@ mod tests {
                 html.contains(&shown.t.text("host_container.start")),
                 "{html}"
             );
+            assert!(!html.contains(&shown.t.text("host_container.stop")));
         });
         shown(json!({ "status": "running" }), |html, shown| {
             assert!(
@@ -175,7 +176,7 @@ mod tests {
             assert!(html.contains("disabled"), "{html}");
         });
         shown(Value::Null, |html, _| {
-            assert!(!html.contains("panel-box"), "{html}")
+            assert!(!html.contains("<button"), "{html}")
         });
     }
 

@@ -60,13 +60,8 @@ fn Hero(stand: Stand) -> impl IntoView {
         Stand::NotStarted(None, false) => {
             ("not_started", t.text("next_action.not_started_unknown"))
         }
-        Stand::Ended(Some((rank, of))) => (
-            "ended",
-            t.fill(
-                "next_action.ended_with_rank",
-                [("rank", rank.to_string()), ("total", of.to_string())],
-            ),
-        ),
+        // The figures below say it.
+        Stand::Ended(Some(_)) => return ().into_any(),
         Stand::Ended(None) => ("ended", t.text("next_action.ended_no_rank")),
         Stand::Cleared => ("all_cleared", t.text("next_action.all_cleared_body")),
         Stand::Defending => ("defending", t.text("next_action.defending_body")),
@@ -83,42 +78,59 @@ fn Hero(stand: Stand) -> impl IntoView {
             <p class=format!("big {tone}")>{text}</p>
         </Panel>
     }
+    .into_any()
 }
 
 #[component]
-fn Score() -> impl IntoView {
+fn Score(
+    /// The competition is over, so this is how it ended.
+    over: Signal<bool>,
+) -> impl IntoView {
     let t = use_t();
     let portal = use_portal();
     move || {
         let view = portal.view.get()?;
         let rank = portal.board.with(|board| {
             let board = board.as_ref()?;
-            Some(format!("{} / {}", board.mine()?.rank, board.entries.len()))
+            Some((board.mine()?.rank, board.entries.len()))
         });
         let total = view.total_score;
-        let tone = if total < 0 { "bad" } else { "good" };
-        let solved = view.problems.iter().filter(|problem| problem.solved());
+        let tone = if total < 0 { "bad" } else { "" };
+        // As the scoreboard counts: a battle goes on, so its points solve nothing.
+        let solved = view.problems.iter().filter(|problem| problem.cleared());
         let big = |tone: &str, text: String| {
             view! { <div class=format!("big {tone}")>{text}</div> }.into_any()
         };
+        let solved = format!("{} / {}", solved.count(), view.problems.len());
+        let (place, teams) = rank.map_or_else(
+            || ("—".to_owned(), None),
+            |(rank, teams)| {
+                let teams = [("count", teams.to_string())];
+                let place = t.fill("home.rank", [("rank", rank.to_string())]);
+                (place, Some(t.fill("home.rank_of", teams)))
+            },
+        );
+        let place = view! {
+            {big("", place)}
+            {teams.map(|teams| view! { <div class="small">{teams}</div> })}
+        };
         let items = vec![
-            (t.text("home.score_total"), big(tone, format!("{total} pt"))),
-            (
-                t.text("home.rank_label"),
-                big("info", rank.unwrap_or("—".into())),
-            ),
-            (
-                t.text("home.score_problem_count"),
-                view.problems.len().into_any(),
-            ),
-            (
-                t.text("home.score_completed_count"),
-                solved.count().into_any(),
-            ),
+            (t.text("home.score_total"), big(tone, t.points(total))),
+            (t.text("home.rank_label"), place.into_any()),
+            (t.text("home.score_completed_count"), big("", solved)),
         ];
+        // Without a rank, the organizer still has to say how it ended.
+        let over = over.get() && rank.is_some();
+        let (title, about) = if over {
+            ("home.final_header", t.text("home.final_about"))
+        } else {
+            ("home.team_score_header", String::new())
+        };
         Some(view! {
-            <Panel title=t.at("home.team_score_header")>
-                <Pairs items=items columns=4 />
+            <Panel title=t.at(title) about=about>
+                <div class="figures">
+                    <Pairs items=items columns=3 />
+                </div>
             </Panel>
         })
     }
@@ -134,15 +146,15 @@ pub fn Home() -> impl IntoView {
             let view = view.as_ref()?;
             Some(view.team.team_name.clone())
         });
-        let name = name.unwrap_or_default();
-        let short: String = name.chars().take(24).collect();
-        let more = if short == name { "" } else { "…" };
-        t.fill("home.welcome", [("teamName", short + more)])
+        t.fill("home.welcome", [("teamName", name.unwrap_or_default())])
     };
     let event = t.at(portal.config().title());
     let about = move || t.fill("home.welcome_description", [("eventTitle", event.get())]);
     let count = Memo::new(move |_| {
-        let count = |view: &TeamView| view.problems.len();
+        let count = |view: &TeamView| {
+            let open = view.problems.iter().filter(|problem| !problem.cleared());
+            (view.problems.len(), open.count())
+        };
         portal.view.with(|view| view.as_ref().map(count))
     });
     let stand = Memo::new(move |_| {
@@ -150,6 +162,7 @@ pub fn Home() -> impl IntoView {
         let board = portal.board.read();
         stand(view.as_ref()?, board.as_ref(), now())
     });
+    let over = Memo::new(move |_| stand.with(|stand| matches!(stand, Some(Stand::Ended(_)))));
     let problems = move || {
         match count.get() {
         None => portal
@@ -157,7 +170,7 @@ pub fn Home() -> impl IntoView {
             .with(Option::is_none)
             .then(|| view! { <Loading text=t.at("app.loading") /> })
             .into_any(),
-        Some(0) => view! {
+        Some((0, _)) => view! {
             <Panel title=t.at("home.no_problems_header")>
                 <Empty title=t.text("home.no_problems_header") about=t.text("home.no_problems_body")>
                     <Button kind=Kind::Primary press=move |()| router.go("/scoreboard")>
@@ -167,22 +180,41 @@ pub fn Home() -> impl IntoView {
             </Panel>
         }
         .into_any(),
-        Some(count) => view! {
+        Some(_) if over.get() => view! {
+            <Panel title=t.at("home.reread_header")>
+                <div class="stack m">
+                    <p>{t.at("problem_detail.over_body")}</p>
+                    <div class="go">
+                        <Button press=move |()| router.go("/problems")>
+                            {t.at("home.quests_quick_link_button")}
+                        </Button>
+                    </div>
+                </div>
+            </Panel>
             <Timeline />
+        }
+        .into_any(),
+        Some((all, open)) => view! {
             <Panel title=t.at("home.quests_quick_link_header")>
                 <div class="stack m">
                     <p>
                         {move || {
-                            t.fill("home.quests_quick_link_body", [("count", count.to_string())])
+                            let text = match open {
+                                0 => "quests.empty_unsolved",
+                                _ if open < all => "home.quests_left",
+                                _ => "home.quests_quick_link_body",
+                            };
+                            t.fill(text, [("count", open.to_string())])
                         }}
                     </p>
-                    <div>
+                    <div class="go">
                         <Button kind=Kind::Primary press=move |()| router.go("/problems")>
                             {t.at("home.quests_quick_link_button")}
                         </Button>
                     </div>
                 </div>
             </Panel>
+            <Timeline />
         }
         .into_any(),
     }
@@ -192,7 +224,7 @@ pub fn Home() -> impl IntoView {
         {trouble(portal, t)}
         {move || stand.get().map(|stand| view! { <Hero stand=stand /> })}
         <DivisionPanel />
-        <Score />
+        <Score over=over.into() />
         {problems}
     }
 }
@@ -241,17 +273,34 @@ mod tests {
     #[test]
     fn shows_the_score_and_the_way_on() {
         let problems = [
-            problem("a", json!({ "score": 30 })),
+            problem(
+                "a",
+                json!({ "score": 30,
+                "scoring": { "kind": "flag", "points": 30, "flagSubmitted": true } }),
+            ),
             problem("b", json!({})),
+            // The scoreboard counts no battle that goes on.
+            problem(
+                "battle",
+                json!({ "score": 12, "scoring": { "kind": "uptime" } }),
+            ),
         ];
         screen(json!({ "totalScore": 30, "problems": problems }), |shown| {
             shown.portal.board.set(Some(board(json!({}))));
             let html = view! { <Home /> }.to_html();
-            assert!(html.contains("30 pt") && html.contains("2 / 2"), "{html}");
+            assert!(
+                html.contains("30\u{a0}点") && html.contains("1 / 3"),
+                "{html}"
+            );
+            let over = view! { <Score over=Signal::from(true) /> }.to_html();
+            assert!(
+                over.contains("最終の成績") && !over.contains("いまの成績"),
+                "{over}"
+            );
         });
         screen(json!({ "totalScore": -50, "problems": problems }), |_| {
-            let html = view! { <Score /> }.to_html();
-            assert!(html.contains(r#"class="big bad">-50 pt"#), "{html}");
+            let html = view! { <Score over=Signal::from(false) /> }.to_html();
+            assert!(html.contains("class=\"big bad\">-50\u{a0}点"), "{html}");
         });
         screen(json!({}), |shown| {
             let html = view! { <Home /> }.to_html();

@@ -5,9 +5,7 @@ use leptos::task::spawn_local;
 use serde_json::{Value, json};
 use tenkacloud_ui::http::Call;
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{
-    Button, Choice, Field, Foot, Kind, Line, More, Notice, Pairs, Radios, Tone,
-};
+use tenkacloud_ui::parts::{Button, Choice, Field, Foot, Kind, Line, Notice, Pairs, Radios, Tone};
 
 use super::credentials::Credentials;
 use super::handout::{Handout, ROLE};
@@ -172,8 +170,7 @@ fn AwsForm(
             >
                 <Line text=account off=busy example=Signal::stored("123456789012".to_owned()) />
             </Field>
-            // Nobody has to know any of this. What is there already works.
-            <More title=t.at("competitor_accounts.add_modal_more")>
+            // Nobody has to change any of this. What is there already works.
                 {named()}
                 <Field
                     label=t.at("competitor_accounts.add_modal_role_label")
@@ -182,7 +179,6 @@ fn AwsForm(
                     <Line text=role off=busy />
                 </Field>
                 <Pairs items=region(console.config().region.unwrap_or_default()) />
-            </More>
         }
         .into_any(),
         Cloud::Simulator(simulator) => view! {
@@ -385,10 +381,12 @@ mod tests {
         screen(|_| {
             // Where there is only AWS, the first question is the account.
             let page = page(Cloud::Aws);
-            assert!(!page.contains("Azure") && page.contains("AWS アカウント ID"));
-            // The rest is there for whoever looks for it.
-            let more = page.find("詳細設定").expect("more settings");
-            assert!(page.find("IAM ロール名").is_some_and(|role| role > more));
+            assert!(!page.contains("Azure"));
+            // What nobody has to change comes after it, and in full view.
+            let account = page.find("AWS アカウント ID").expect("the account");
+            let role = page.find("IAM ロール名").expect("the role");
+            assert!(account < role && page.contains("表示名 (任意)"));
+            assert!(!page.contains("aria-expanded"));
         });
         screen_of(
             |config| config.other_clouds = true,

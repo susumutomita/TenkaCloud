@@ -100,28 +100,32 @@ def run(browser, url, lang, width, problem, preview, screenshots):
     expect(home).to_have_attribute("href", target)
 
     if problem == "hello-world":
-        participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).first.click()
+        access = re.compile("SSO 資格情報を開く|Open SSO Credentials")
+        participant.get_by_role("button", name=access).click()
+        expect(participant.get_by_text(re.compile("CLI 用の鍵|Keys for the CLI")).first).to_be_visible()
+        participant.get_by_role("button", name=re.compile("AWS の画面を開く|Open AWS Console", re.I)).click()
         cloud = page.frame_locator("iframe").nth(2)
         cloud.locator("a.service").click()
         cloud.get_by_text(re.compile("/hello$")).first.click()
         flag = re.search(r"TC\{[^}]*\}", cloud.locator("textarea#value").input_value()).group(0)
         page.get_by_role("tab").first.click()
+        participant.get_by_role("button", name=re.compile("問題のページに戻る|Back to the problem")).click()
         field = participant.get_by_placeholder("値を入力" if lang == "ja" else "Enter value").first
         field.fill(flag)
         field.press("Enter")
-        participant.get_by_text(re.compile("total score is 100 pt|合計スコアは 100 pt")).first.wait_for()
+        participant.get_by_text(re.compile("now has 100 pt|スコアは 100 点")).first.wait_for()
         print(f"{lang} {width}px: Hello World reached 100 points")
     if problem in NAMES:
         # The sidebar is collapsed on phones. Use the control on the problem itself.
-        back = "問題一覧へ戻る" if lang == "ja" else "Back to problems"
+        back = "問題一覧" if lang == "ja" else "All problems"
         participant.get_by_role("button", name=back, exact=True).click()
         if problem == "hello-world" and not preview:
             # Public Play keeps the solved challenge visible on its full catalog card.
             card = participant.locator("article").filter(has_text="Hello World")
             expect(card.get_by_text("解いた" if lang == "ja" else "Solved", exact=True)).to_be_visible()
         elif problem == "hello-world":
-            # In the preview competition this card moves to the collapsed Cleared section.
-            participant.get_by_role("button", name=re.compile(r"^(Cleared|解決済み) \(1\)")).click()
+            # In the preview competition this card moves to the solved ones.
+            participant.get_by_role("heading", name=re.compile(r"^(Solved|解いた問題) \(1\)")).wait_for()
         for name in NAMES.values():
             participant.get_by_role("link", name=name).first.wait_for()
     elif not preview or problem is not None:

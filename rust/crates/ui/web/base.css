@@ -24,6 +24,52 @@
     overflow-wrap: anywhere;
   }
 
+  /* Until the first screen is there: see begin.js. */
+  #starting {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 16px;
+    min-height: 100vh;
+    margin: 0;
+    padding: 24px;
+    box-sizing: border-box;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--faint);
+    & > .turns {
+      width: 28px;
+      height: 28px;
+      box-sizing: border-box;
+      border: 3px solid var(--soft);
+      border-block-start-color: var(--link);
+      border-radius: 50%;
+      animation: turns 0.8s linear infinite;
+    }
+    &.failed {
+      color: var(--text);
+      & > .turns {
+        display: none;
+      }
+    }
+    & > button {
+      min-height: 32px;
+      padding: 4px 20px;
+      font: inherit;
+      font-weight: 700;
+      color: var(--link);
+      background: #ffffff;
+      border: 2px solid var(--link);
+      border-radius: 20px;
+      cursor: pointer;
+    }
+  }
+  @keyframes turns {
+    to {
+      rotate: 1turn;
+    }
+  }
+
   /* The pages before signing in have their own styles. */
   :where(.shell, .report) {
     font-size: 14px;
@@ -180,6 +226,16 @@
     }
   }
 
+  /* Japanese has no spaces. A heading or a name breaks between phrases, and a longer text does not
+     end with one letter alone. */
+  .content :is(h1, h2, h3, h4, dt) {
+    text-wrap: balance;
+    word-break: auto-phrase;
+  }
+  .content :is(p, li, [role="status"], [role="alert"]) {
+    text-wrap: pretty;
+  }
+
   /* Things beside each other where there is room. */
   .fields {
     display: grid;
@@ -227,9 +283,38 @@
     border-radius: 16px;
   }
 
+  /* It takes the focus after a change of the page, and nobody works in it. */
+  main.content:focus {
+    outline: none;
+  }
+  /* One text in the place of another, without moving anything. */
+  .instead {
+    display: inline-grid;
+    justify-items: center;
+    & > * {
+      grid-area: 1 / 1;
+    }
+    & > .off {
+      visibility: hidden;
+    }
+  }
+  /* For whoever hears the page. */
+  .unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* Values with a line between the columns. How many there are depends on the room. */
   .columns {
     container-type: inline-size;
+    /* The name of a region or a number reads as one word. */
+    &:not([data-columns="1"]) code {
+      white-space: nowrap;
+    }
     & > * {
       display: grid;
       grid-template-columns: repeat(var(--now, 1), minmax(0, 1fr));
@@ -309,6 +394,67 @@
           padding-inline-start: 0;
         }
       }
+    }
+  }
+
+  /* A part of a frame, or of the page itself: a heading and a line, never a second frame. */
+  .part {
+    min-width: 0;
+  }
+  * + .part {
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--edge);
+  }
+
+  /* The way back is a line of text, so that nobody takes it for the next thing to do. */
+  .back {
+    padding: 8px 0;
+    font-weight: 700;
+    color: var(--link);
+    cursor: pointer;
+    &:hover {
+      color: var(--link-over);
+      text-decoration: underline;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+  }
+
+  /* One thing to do. Its number, its name and its button stand in one frame. */
+  .step {
+    min-width: 0;
+    padding: 20px;
+    background: #ffffff;
+    border: 1px solid var(--edge);
+    border-radius: 16px;
+  }
+  .step-head {
+    display: flex;
+    gap: 8px 12px;
+    align-items: center;
+    & h2 {
+      font-size: 18px;
+      line-height: 24px;
+    }
+  }
+  .step-number {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    font-weight: 700;
+    color: #ffffff;
+    background: var(--text);
+    border-radius: 50%;
+  }
+  .step-about {
+    color: #424650;
+    &:empty {
+      display: none;
     }
   }
 
@@ -405,11 +551,15 @@
 
   .snippet {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 4px;
+    & > .copy {
+      flex: none;
+    }
     & > code {
       min-width: 0;
       padding-block: 2px;
+      overflow-wrap: anywhere;
     }
   }
 
@@ -435,6 +585,18 @@
       font-size: revert;
       line-height: inherit;
       letter-spacing: revert;
+    }
+    & blockquote {
+      padding: 8px 16px;
+      margin: 16px 0;
+      background: var(--shade);
+      border-radius: 8px;
+      & > :first-child {
+        margin-block-start: 0;
+      }
+      & > :last-child {
+        margin-block-end: 0;
+      }
     }
     & table {
       display: block;
@@ -476,6 +638,8 @@
   }
   .foot {
     margin: -4px -20px -16px;
+    border-end-start-radius: 16px;
+    border-end-end-radius: 16px;
   }
 
   /* The menu of the member's team begins with who that is. */
@@ -517,10 +681,23 @@
     & > .bar .tools > :last-child > * {
       margin-inline-end: 16px;
     }
+    /* A long name of a team ends with dots here. The pages have all of it. */
+    & > .bar .tools button[aria-haspopup="menu"] > span:nth-child(2) {
+      max-width: 11em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    /* The words of all of them are as far from the picture as those of a menu. */
+    & > .bar .tools .bare > span:last-child {
+      padding-inline-start: 4px !important;
+    }
     & > .body {
       display: grid;
       grid-template-columns: 280px minmax(0, 1fr);
       min-height: calc(100vh - var(--bar));
+      /* The line beside the menu goes down as far as the page does. */
+      background: linear-gradient(var(--edge), var(--edge)) 279px 0 / 1px 100% no-repeat;
       & > .reopener {
         display: none;
       }
@@ -538,8 +715,10 @@
           inset-inline-end: 16px;
           z-index: 1;
         }
-        & button.bare {
-          width: calc(100% + 16px);
+        & .menu-part {
+          margin: 16px 0 4px;
+          font-size: 14px;
+          line-height: 20px;
         }
       }
       & > .content {
@@ -551,8 +730,17 @@
         margin-inline: auto;
       }
     }
-    &.closed > .body {
+    /* Before the sign-in there is no menu. */
+    &.only > .body {
       grid-template-columns: minmax(0, 1fr);
+      background: none;
+      & > :is(.side, .reopener) {
+        display: none;
+      }
+    }
+    &.closed:not(.only) > .body {
+      grid-template-columns: minmax(0, 1fr);
+      background: none;
       & > .side {
         display: none;
       }
@@ -591,7 +779,9 @@
     }
   }
 
-  /* Only the icons of the tools, whose words are still there for whoever hears them. */
+  /* Only the icons of the tools, whose words are still there for whoever hears them. The score and
+     the team lose theirs last. */
+  .snug .tools > :nth-last-child(n + 3) button > span:not(:first-child),
   .tight .tools button > span:not(:first-child) {
     position: absolute;
     width: 1px;
@@ -646,6 +836,48 @@
         background: #ffffff;
         border-block-end: 1px solid var(--edge);
         box-shadow: 0 4px 8px 1px rgb(0 7 22 / 0.1);
+        & button[aria-haspopup="menu"] > span:nth-child(2) {
+          max-width: 17em;
+        }
+        /* Their light color is for the dark bar. */
+        & :is(button, a) {
+          color: var(--text) !important;
+        }
+        /* What one of them opens stands below it, as more lines of the same list. */
+        & :has([role="menu"]):not(:has(> button)) {
+          position: static !important;
+          inline-size: auto !important;
+          max-inline-size: none !important;
+          max-block-size: none !important;
+          background: #ffffff !important;
+          border: 0 !important;
+          box-shadow: none !important;
+          &::before,
+          &::after {
+            display: none !important;
+          }
+        }
+        & [role="menu"] {
+          padding: 0 0 0 24px !important;
+          margin: 0 !important;
+        }
+        & [role="menu"] li,
+        & [role="menuitem"] {
+          padding-block: 0 !important;
+          margin: 0 !important;
+        }
+        & [role="menu"] li {
+          color: var(--text) !important;
+          background: transparent !important;
+          &:is(:hover, :has(:focus-visible)) {
+            background: #ebebf0 !important;
+          }
+        }
+        & [role="menuitem"] {
+          display: flex;
+          align-items: center;
+          min-height: 40px;
+        }
         & > div {
           min-height: 40px;
           &::after {
@@ -659,20 +891,18 @@
   @media (max-width: 688px) {
     .shell {
       & > .phone-bar {
-        position: sticky;
-        inset-block-start: var(--bar);
-        z-index: 900;
-        display: flex;
-        align-items: center;
-        height: 40px;
-        padding-inline: 14px;
+        display: block;
+        padding-inline: 6px;
         background: #ffffff;
         border-block-end: 1px solid var(--edge);
-        box-shadow: 0 4px 8px 1px rgb(0 7 22 / 0.1);
+        &:empty {
+          display: none;
+        }
       }
       & > .body,
       &.closed > .body {
         display: block;
+        background: none;
         & > .reopener {
           display: none;
         }
@@ -682,14 +912,6 @@
         & > .content {
           padding: 12px 20px 40px;
         }
-      }
-      &.opened > .body > .side {
-        position: fixed;
-        inset: 0;
-        z-index: 1100;
-        display: block;
-        height: 100%;
-        border: none;
       }
     }
   }
@@ -851,6 +1073,10 @@
     }
   }
 
+  .chart.alone :is(.plot, .moments) {
+    margin-right: 12px;
+  }
+
   /* On paper there is nothing to press. */
   @media print {
     .shell > :is(.bar, .phone-bar),
@@ -868,17 +1094,8 @@
   }
 }
 
-/* Local Play: keep the recommended challenge prominent, with secondary cards below. */
-.play-tabs {
-  display: flex;
-  width: 100%;
-  justify-content: space-around;
-  align-items: center;
-}
-.play-tabs a {
-  font-weight: 700;
-  padding: 9px 12px;
-}
+/* The places stand in rows as wide as the screen, so none has to be looked for. They go away with
+   the page, so they never cover what somebody reads. */
 @media (max-width: 688px) {
   .problem-progress {
     display: block;
@@ -886,41 +1103,45 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .shell > .phone-bar:has(.play-tabs a:nth-child(4)) {
-    box-sizing: border-box;
-    width: 100%;
-    height: auto;
-    padding-inline: 4px;
-  }
-  .play-tabs:has(a:nth-child(4)) {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    text-align: center;
-  }
-  .play-tabs:has(a:nth-child(4)) a {
-    display: block;
-    width: 100%;
-    min-width: 0;
-    margin: 0;
-    text-align: center;
-    box-sizing: border-box;
-    padding: 8px 2px;
-    font-size: 13px;
-    line-height: 18px;
-    overflow-wrap: anywhere;
-  }
 }
-.play-tabs a[aria-current="page"] {
-  border-bottom: 3px solid currentColor;
+.play-tabs {
+  display: flex;
+  flex-wrap: wrap;
 }
+/* The rules of Cloudscape for a link of the menu weigh as much as an id. */
+.play-tabs a:not(#\9) {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 5px;
+  margin: 0;
+  font-size: clamp(12px, 3.5vw, 14px);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 0;
+}
+.play-tabs a[aria-current="page"]:not(#\9) {
+  box-shadow: inset 0 -3px 0 currentColor;
+}
+/* Local Play: keep the recommended challenge prominent, with secondary cards below. */
 .play-list h1, section:has(> .make-challenge) > h1 {
-  line-height: 1.2;
+  font-size: 24px;
+  line-height: 30px;
   margin-bottom: 16px;
+}
+/* Nothing stands above this heading, so it keeps the distance to the bar that other pages have. */
+.play-list {
+  padding-block-start: 12px;
 }
 /* Local and browser Play share the featured card and the compact header. */
 .play-list .play-hero {
   min-width: 0;
-  padding: 22px;
+  /* One pixel less than in other cards, because its border is one pixel more. */
+  padding: 15px 19px 19px;
   border: 2px solid #0972d3;
 }
 .play-list .play-hero h3 {
@@ -936,8 +1157,6 @@
   max-width: 100%;
 }
 .play-hero .catalog-tags .row {
-  flex-wrap: nowrap;
-  overflow-x: auto;
   padding-block: 4px;
 }
 .play-hero .catalog-tags .chip {
@@ -945,9 +1164,6 @@
   white-space: nowrap;
 }
 @media (max-width: 620px) {
-  .play-list .play-hero {
-    padding: 14px;
-  }
   .play-list .play-hero h3 {
     font-size: 21px;
   }
@@ -962,39 +1178,69 @@
 .play-search > h1 + p {
   margin-bottom: 16px;
 }
-.play-search .row > :first-child {
-  flex: 1 1 180px;
-  min-width: 0;
-}
-.filter-toggle {
-  display: none;
-}
-@media (max-width: 620px) {
-  .filter-toggle {
-    display: block;
+/* A thumb needs more room than a pointer. */
+@media (max-width: 688px) {
+  .conditions :is([role="combobox"], [aria-haspopup="listbox"], input):not(#\9) {
+    min-height: 44px;
   }
-  .play-search .catalog-filters:not(.expanded) {
-    display: none;
+  .catalog-tags .chip:not(#\9) {
+    min-height: 36px;
   }
+}
+/* "All" is a choice as good as any other, so it looks like one. */
+.conditions [class*="awsui_placeholder_"]:not(#\9):not(#\9) {
+  color: inherit;
+  font-style: normal;
+}
+/* Giving up is no second way to go on. */
+.give-up {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--edge);
+}
+@media (max-width: 688px) {
   .play-list .play-hero {
     gap: 10px;
   }
+  /* Two short choices share a line, so the list begins higher up. */
+  .conditions > .fields:not(#\9) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  /* The one thing to do in a card is as wide as the card. */
+  :is(.card > div, .go) > button:not(#\9):not(.chip) {
+    min-height: 44px;
+    width: 100%;
+    text-align: center;
+  }
 }
 .play-location {
+  display: flex;
+  align-items: center;
   margin-inline-start: auto;
   white-space: nowrap;
 }
-.play-location button[aria-haspopup="menu"]::before {
+/* The button draws its focus with its own `::before`. */
+.play-location::before {
   content: "";
+  flex: none;
   background: #ffb852;
-  display: inline-block;
   width: 9px;
   height: 9px;
-  margin-inline-end: 6px;
   border-radius: 50%;
 }
-.play-location.ready button[aria-haspopup="menu"]::before {
+.play-location.ready::before {
   background: #56d88a;
+}
+/* They belong together. */
+.play-location > div:not(#\9) {
+  padding-inline-start: 0;
+}
+.play-location button[aria-haspopup="menu"]:not(#\9) {
+  padding-inline-start: 8px;
+}
+/* The dot is its picture. The globe is that of the language beside it. */
+.play-location button[aria-haspopup="menu"] > span:first-child:has(> svg) {
+  display: none !important;
 }
 @media (max-width: 688px) {
   .play-location button[aria-haspopup="menu"] {

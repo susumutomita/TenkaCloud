@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Area, Button, External, Field, More, Notice, Panel, Tone};
+use tenkacloud_ui::parts::{Area, Button, External, Field, Notice, Panel, Tone};
 
 use super::meaning::{ABOUT, Document, Meaning, Stage, Trouble};
 use super::{about, described, rank};
@@ -141,7 +141,7 @@ pub fn PurposeSearch(
         })
     };
     view! {
-        <More title=t.at("purpose.title")>
+        <Panel minor=true title=t.at("purpose.title")>
             <Field label=t.at("purpose.wish") about=Signal::derive(count)>
                 <Area
                     text=wish
@@ -181,6 +181,6 @@ pub fn PurposeSearch(
             </div>
             <p role="status">{said}</p>
             <Closer meaning=meaning />
-        </More>
+        </Panel>
     }
 }

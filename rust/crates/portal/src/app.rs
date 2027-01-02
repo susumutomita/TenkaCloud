@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use tenkacloud_ui::browser;
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::i18n::{T, Texts, use_t};
-use tenkacloud_ui::parts::Menu;
+use tenkacloud_ui::parts::{Confirm, Menu};
 use tenkacloud_ui::router::{Redirect, Router, use_router};
 use tenkacloud_ui::shell::{LanguageMenu, Place, Section, Shell, Tool};
 
@@ -12,13 +12,14 @@ use crate::access::{AccessPage, Console};
 use crate::config::Config;
 use crate::home::Home;
 use crate::login::Login;
-use crate::model::{Problem, TeamView};
+use crate::model::TeamView;
 use crate::moments::Moments;
 use crate::news::NewsPage;
 use crate::problem::ProblemPage;
 use crate::problems::Problems;
 use crate::scores::{Scoreboard, Scores};
-use crate::setup::Setup;
+use crate::services::Services;
+use crate::setup::{Rename, Setup};
 use crate::state::{Portal, use_portal};
 
 pub static TEXTS: Texts = Texts {
@@ -38,7 +39,8 @@ enum Screen {
     Problems,
     Create,
     Problem(String),
-    Access,
+    /// The ways into the clouds: of one problem, or of all.
+    Access(Option<String>),
     Unknown,
 }
 
@@ -52,7 +54,8 @@ fn screen(parts: &[String]) -> Screen {
         ["problems"] => Screen::Problems,
         ["create"] => Screen::Create,
         ["problems", job] => Screen::Problem(job.to_owned()),
-        ["tools", "sso"] => Screen::Access,
+        ["tools", "sso"] => Screen::Access(None),
+        ["tools", "sso", job] => Screen::Access(Some(job.to_owned())),
         _ => Screen::Unknown,
     }
 }
@@ -97,7 +100,9 @@ fn step(portal: Portal, router: Router) -> Step {
         // An invitation leads to a further team, so its owner signs in with it first.
         (true, Some(_), "/login") if portal.invited.get() => Step::Login,
         (true, Some(_), "/login") => Step::Go("/"),
-        (true, Some(_), "/setup") => Step::Setup,
+        (true, Some(false), "/setup") => Step::Setup,
+        // Whoever has a name changes it where they are.
+        (true, Some(true), "/setup") => Step::Go("/"),
         (true, Some(false), _) => Step::Go("/setup"),
         (true, Some(true), _) => Step::Inside,
     }
@@ -137,26 +142,53 @@ fn App() -> impl IntoView {
     .into_any()
 }
 
+/// The menu of the screens that a run of one's own was opened from, so that it stays the same.
+fn own_places(back: &str, plays: bool) -> Vec<Section> {
+    let origin = back.trim_end_matches("/play");
+    let place = |path, name| Place {
+        origin: Some(origin.to_owned()),
+        ..Place::new(path, name)
+    };
+    let play = Place {
+        here: plays,
+        ..place("/play", "play.nav")
+    };
+    let first = vec![
+        play,
+        place("/create", tenkacloud_ui::author::NAV),
+        place("/events/new", "play.host"),
+    ];
+    let hosting = vec![
+        place("/events", "nav.events"),
+        place("/problems", "nav.catalog"),
+        place("/competitor-accounts", "nav.connections"),
+    ];
+    vec![("", first), ("", hosting)]
+}
+
+/// Whether a run still has a cloud to go into. What was prepared there is gone once it is over.
+fn is_offered(portal: Portal) -> bool {
+    let over = portal.view.with(|view| {
+        let view = view.as_ref();
+        view.is_some_and(|view| view.local_play_finished)
+    });
+    portal.offers_aws() && !over
+}
+
 fn places(portal: Portal) -> Vec<Section> {
     if portal
         .view
         .with(|view| view.as_ref().is_some_and(|view| view.local_play))
     {
-        let Some(address) = crate::play::local_return(portal) else {
-            return Vec::new();
-        };
-        let origin = address.trim_end_matches("/play");
-        let place = |path, name| Place {
-            origin: Some(origin.to_owned()),
-            ..Place::new(path, name)
-        };
-        return vec![(
-            "",
-            vec![
-                place("/play", "play.nav"),
-                place("/create", tenkacloud_ui::author::NAV),
-            ],
-        )];
+        let plays = !crate::access::is_here(&use_router().path());
+        let back = crate::play::local_return(portal);
+        let mut places = back
+            .map(|back| own_places(&back, plays))
+            .unwrap_or_default();
+        if is_offered(portal) && !places.is_empty() {
+            places.push(("", vec![Place::new("/tools/sso", "nav.sso_credentials")]));
+        }
+        return places;
     }
     let news = Place {
         waiting: portal.unread(),
@@ -228,15 +260,46 @@ fn Tools() -> impl IntoView {
     }
 }
 
+/// What the menu of the team asks in front of the page.
+#[derive(Clone, Copy)]
+struct Asks {
+    rename: RwSignal<bool>,
+    leave: RwSignal<bool>,
+}
+
+/// Signing in again takes the key of the team, which this browser does not keep.
+#[component]
+fn Questions(asks: Asks) -> impl IntoView {
+    let t = use_t();
+    let portal = use_portal();
+    let about = if portal.config().keys {
+        "nav.sign_out_key"
+    } else {
+        "nav.sign_out_account"
+    };
+    view! {
+        <Rename open=asks.rename />
+        <Confirm
+            title=t.at("nav.sign_out_ask")
+            open=asks.leave
+            action=t.at("nav.sign_out")
+            act=move |()| portal.leave()
+        >
+            <p>{t.at(about)}</p>
+        </Confirm>
+    }
+}
+
 #[component]
 fn EventTools() -> impl IntoView {
     let t = use_t();
     let portal = use_portal();
+    let asks = expect_context::<Asks>();
     let router = use_router();
     let score = move || {
         portal.view.with(|view| {
             view.as_ref()
-                .map_or("…".into(), |view| format!("{} pt", view.total_score))
+                .map_or("…".into(), |view| t.points(view.total_score))
         })
     };
     let rank = move || {
@@ -255,8 +318,29 @@ fn EventTools() -> impl IntoView {
         })
     };
     let mark = move || match portal.follows.get() {
-        true => svg::STATUS_POSITIVE,
+        true => svg::STATUS_IN_PROGRESS,
         false => svg::STATUS_STOPPED,
+    };
+    // Whoever asks for the newest state sees when it is there.
+    let fetched = RwSignal::new(false);
+    // What happens by itself leaves the button alone.
+    let asked = RwSignal::new(false);
+    let fetch = move |()| {
+        portal.refresh();
+        asked.set(true);
+        leptos::task::spawn_local(async move {
+            while portal.refreshing.try_get_untracked() == Some(true) {
+                browser::sleep(100).await;
+            }
+            asked.try_set(false);
+            fetched.try_set(true);
+            browser::sleep(2000).await;
+            fetched.try_set(false);
+        });
+    };
+    let fetches = move || match fetched.get() {
+        true => svg::STATUS_POSITIVE,
+        false => svg::REFRESH,
     };
     let team = Signal::derive(move || {
         portal
@@ -267,14 +351,14 @@ fn EventTools() -> impl IntoView {
     let items = Signal::derive(move || {
         let mut items: Vec<(String, Callback<()>)> = Vec::new();
         if !portal.read_only() {
-            let rename = move |()| router.go("/setup");
+            let rename = move |()| asks.rename.set(true);
             items.push((t.text("nav.change_team_name"), Callback::new(rename)));
         }
         if portal.has_teams() {
             let leave = move |()| portal.leave_team();
             items.push((t.text("nav.switch_team"), Callback::new(leave)));
         }
-        let leave = move |()| portal.leave();
+        let leave = move |()| asks.leave.set(true);
         items.push((t.text("nav.sign_out"), Callback::new(leave)));
         items
     });
@@ -288,12 +372,11 @@ fn EventTools() -> impl IntoView {
     });
     view! {
         <LanguageMenu />
-        {(portal.offers_aws() && !use_router().path().starts_with("/problems/")).then(|| view! { <Consoles /> })}
         <Tool
-            icon=svg::REFRESH
+            icon=Signal::derive(fetches)
             text=t.at("nav.refresh_latest")
-            busy=portal.refreshing
-            press=move |()| portal.refresh()
+            busy=asked
+            press=fetch
         />
         <Tool
             icon=Signal::derive(mark)
@@ -305,101 +388,22 @@ fn EventTools() -> impl IntoView {
             text=Signal::derive(move || {
                 t.fill("nav.score_and_rank", [("score", score()), ("rank", rank())])
             })
+            leads=true
             press=move |()| router.go("/scoreboard")
         />
         <Menu icon=svg::USER_PROFILE text=team about=member items=items />
-    }.into_any()
-}
-
-/// The way into the console of AWS from every screen.
-#[component]
-fn Consoles() -> impl IntoView {
-    let t = use_t();
-    let portal = use_portal();
-    let router = use_router();
-    let console = use_context::<Console>();
-    let open = move |job: &str| {
-        if let Some(console) = console {
-            console.open(t, job);
-        }
-    };
-    let ways = Memo::new(move |_| {
-        portal
-            .view
-            .with(|view| view.as_ref().map_or_else(Ways::default, Ways::of))
-    });
-    move || {
-        let Ways {
-            simulator,
-            offers,
-            jobs,
-        } = ways.get();
-        let label = if simulator {
-            "nav.open_simulator_console"
-        } else {
-            "nav.open_console"
-        };
-        if !offers {
-            return ().into_any();
-        }
-        if jobs.len() > 1 {
-            let item =
-                |(job, problem): (String, String)| (problem, Callback::new(move |()| open(&job)));
-            let items: Vec<_> = jobs.into_iter().map(item).collect();
-            let items = Signal::stored(items);
-            return view! { <Menu icon=svg::EXTERNAL text=t.at(label) items=items /> }.into_any();
-        }
-        let only = jobs.into_iter().next();
-        let press = move |()| match &only {
-            Some((job, _)) => open(job),
-            None => router.go("/tools/sso"),
-        };
-        view! { <Tool icon=svg::EXTERNAL text=t.at(label) press=press /> }.into_any()
     }
+    .into_any()
 }
 
-/// The problems with a console.
-#[derive(Clone, Debug, PartialEq)]
-struct Ways {
-    /// Whether all of it is the console of the Simulator.
-    simulator: bool,
-    offers: bool,
-    /// The job and the identifier of each problem whose account is ready.
-    jobs: Vec<(String, String)>,
-}
-
-impl Default for Ways {
-    /// Nothing is known yet.
-    fn default() -> Self {
-        Self {
-            simulator: false,
-            offers: true,
-            jobs: vec![],
-        }
-    }
-}
-
-impl Ways {
-    fn of(view: &TeamView) -> Self {
-        let problems = &view.problems;
-        let has_console = |problem: &&Problem| problem.allows("console");
-        let ready = problems.iter().filter(has_console);
-        let ready = ready.filter(|problem| problem.aws_account_id.is_some());
-        let simulator = match ready.clone().count() {
-            0 => problems.iter().any(Problem::in_simulator),
-            _ => ready.clone().all(Problem::in_simulator),
-        };
-        let job = |problem: &Problem| (problem.job_id.clone(), problem.problem_id.clone());
-        Self {
-            simulator,
-            offers: problems.is_empty() || problems.iter().any(|it| has_console(&it)),
-            jobs: ready.map(job).collect(),
-        }
-    }
-}
-
-fn solo_screen(view: &TeamView) -> Screen {
+/// A run has its problem and the ways into the cloud of that problem.
+fn solo_screen(view: &TeamView, path: &str) -> Screen {
     match view.problems.as_slice() {
+        [problem]
+            if crate::access::is_here(path) && problem.in_cloud() && !view.local_play_finished =>
+        {
+            Screen::Access(Some(problem.job_id.clone()))
+        }
         [problem] => Screen::Problem(problem.job_id.clone()),
         _ => Screen::Loading,
     }
@@ -412,11 +416,17 @@ fn Inside() -> impl IntoView {
     let router = use_router();
     let console = Console::new(portal);
     provide_context(console);
+    let asks = Asks {
+        rename: RwSignal::new(false),
+        leave: RwSignal::new(false),
+    };
+    provide_context(asks);
     portal.follow();
+    let services = Services::watch(portal, t);
     let shown = Memo::new(move |_| {
         portal.view.with(|value| match value {
             None if portal.config().local_play => Screen::Loading,
-            Some(view) if view.local_play => solo_screen(view),
+            Some(view) if view.local_play => solo_screen(view, &router.path()),
             _ => screen(&router.parts()),
         })
     });
@@ -441,6 +451,7 @@ fn Inside() -> impl IntoView {
             }
         } else if let Some(path) = path
             && router.path() != path
+            && (finished || !crate::access::is_here(&router.path()))
         {
             router.replace(&path);
         }
@@ -451,9 +462,9 @@ fn Inside() -> impl IntoView {
             places=Signal::derive(move || places(portal))
             location=|| view! { <RunPlace /> }
             tools=|| view! { <Tools /> }
-            speaks=true
         >
-            <Moments also=move || console.trouble(t) />
+            <Moments also=move || view! { {services.notices(t)} {console.trouble(t)} } />
+            <Questions asks=asks />
             {move || match shown.get() {
                 Screen::Loading => view! {<crate::play::Exit /> <p>{move || t.text(if portal.error.with(Option::is_some) {"play.retry_notice"}else{"app.loading"})}</p>}.into_any(),
                 Screen::Home => view! { <Home /> }.into_any(),
@@ -462,9 +473,9 @@ fn Inside() -> impl IntoView {
                 Screen::News => view! { <NewsPage /> }.into_any(),
                 Screen::Problems => view! { <Problems /> }.into_any(),
                 Screen::Problem(job) => view! { <ProblemPage job=job /> }.into_any(),
-                Screen::Access if portal.offers_aws() => view! { <AccessPage /> }.into_any(),
+                Screen::Access(job) if portal.offers_aws() => view! { <AccessPage job=job /> }.into_any(),
                 Screen::Create if portal.config().browser_catalog => view! { <tenkacloud_ui::author::Create /> }.into_any(),
-                Screen::Create | Screen::Access | Screen::Unknown => view! { <Redirect to="/" /> }.into_any(),
+                Screen::Create | Screen::Access(_) | Screen::Unknown => view! { <Redirect to="/" /> }.into_any(),
             }}
         </Shell>
     }
@@ -505,20 +516,60 @@ mod tests {
                 "problems":[problem("p",json!({}))]});
             show(view, |shown| {
                 let router = use_router();
-                assert!(
-                    places(shown.portal)
-                        .iter()
-                        .flat_map(|(_, links)| links)
-                        .all(|link| link.name != "play.host")
-                );
                 assert_eq!(
                     step(shown.portal, router),
                     if finished { Step::Login } else { Step::Inside }
                 );
                 if !finished {
                     let view = shown.portal.view.get().expect("active run");
-                    assert_eq!(solo_screen(&view), Screen::Problem("job-p".into()));
+                    assert_eq!(solo_screen(&view, "/"), Screen::Problem("job-p".into()));
+                    // Its problem is in AWS, so the ways in have a screen here too.
+                    let access = Screen::Access(Some("job-p".into()));
+                    assert_eq!(solo_screen(&view, "/tools/sso"), access);
                 }
+            });
+        }
+    }
+
+    #[test]
+    fn a_run_keeps_the_menu_of_the_screens_it_came_from() {
+        use crate::testing::{problem, screen as show};
+        use serde_json::json;
+        let view = json!({"localPlay":true,"problems":[problem("p",json!({}))]});
+        show(view, |shown| {
+            // Nobody knows yet where it came from.
+            assert!(places(shown.portal).is_empty());
+            let back = "http://127.0.0.1:5174/play";
+            let menu = own_places(back, true);
+            let links: Vec<_> = menu.iter().flat_map(|(_, links)| links).collect();
+            let paths: Vec<_> = links.iter().map(|link| link.path).collect();
+            assert_eq!(
+                paths,
+                [
+                    "/play",
+                    "/create",
+                    "/events/new",
+                    "/events",
+                    "/problems",
+                    "/competitor-accounts"
+                ]
+            );
+            let origin = Some("http://127.0.0.1:5174");
+            assert!(links.iter().all(|link| link.origin.as_deref() == origin));
+            let here: Vec<_> = links.iter().filter(|link| link.here).collect();
+            assert!(matches!(&here[..], [play] if play.path == "/play"));
+        });
+    }
+
+    #[test]
+    fn the_ways_into_the_cloud_end_with_the_run() {
+        use crate::testing::{problem, screen as show};
+        use serde_json::json;
+        for (finished, offered) in [(false, true), (true, false)] {
+            let view = json!({"localPlay":true,"localPlayFinished":finished,
+                "problems":[problem("p",json!({}))]});
+            show(view, |shown| {
+                assert_eq!(is_offered(shown.portal), offered);
             });
         }
     }
@@ -549,6 +600,7 @@ mod tests {
             "host_container.team_container_limit",
             "host_container.host_container_memory_limit",
             "host_container.container_busy",
+            "problem_output.",
             "next_action.not_started_",
             "next_action.ended_",
             "next_action.all_cleared_",
@@ -576,7 +628,8 @@ mod tests {
         assert_eq!(find("/create"), Screen::Create);
         assert_eq!(find("/score-events"), Screen::Scores);
         assert_eq!(find("/problems/a b"), Screen::Problem("a b".into()));
-        assert_eq!(find("/tools/sso"), Screen::Access);
+        assert_eq!(find("/tools/sso"), Screen::Access(None));
+        assert_eq!(find("/tools/sso/job"), Screen::Access(Some("job".into())));
         assert_eq!(find("/course-tracks"), Screen::Unknown);
     }
 

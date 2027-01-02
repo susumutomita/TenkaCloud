@@ -7,7 +7,7 @@ use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{Badge, Notice, Tone};
 use tenkacloud_ui::time::{self, local};
 
-use crate::model::Gate;
+use crate::model::{Gate, Leaderboard};
 use crate::state::{Portal, use_portal};
 
 const MINUTE: i64 = 60_000;
@@ -86,6 +86,9 @@ fn badge(t: T, phase: Phase, starts_at: Option<i64>, ends_at: Option<i64>, now: 
         }
         _ => (Tone::Info, "countdown.remaining_label", ends_at),
     };
+    if phase == Phase::Over {
+        return view! { <Badge tone=tone>{t.text(label)}</Badge> }.into_any();
+    }
     let left = moment.map(|moment| time::countdown(moment - now));
     left.map(|left| view! { <Badge tone=tone>{t.text(label)} " " {left}</Badge> })
         .into_any()
@@ -106,11 +109,15 @@ pub fn Moments(
     also: ViewFn,
 ) -> impl IntoView {
     let portal = use_portal();
-    move || {
-        if portal
+    // Every refresh brings a new view. Only a change of kind may begin anew, or the word of the
+    // end would be gone with the refresh that follows it.
+    let own = Memo::new(move |_| {
+        portal
             .view
             .with(|view| view.as_ref().is_some_and(|view| view.local_play))
-        {
+    });
+    move || {
+        if own.get() {
             view! {<LocalMoments also=also.clone() />}.into_any()
         } else {
             view! {<EventMoments also=also.clone() />}.into_any()
@@ -122,25 +129,31 @@ pub fn Moments(
 fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
     use leptos::task::spawn_local;
     use tenkacloud_ui::http::Call;
-    use tenkacloud_ui::parts::{Button, Kind};
+    use tenkacloud_ui::parts::Button;
     let t = use_t();
     let portal = use_portal();
     let now = clock(1000);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let left = Memo::new(move |_| {
-        portal.view.with(|view| {
-            let ends = view.as_ref()?.local_play_ends_at.as_deref()?;
-            Some(parse_date(ends)? - now.get())
-        })
+        let own = portal
+            .view
+            .with(|view| view.as_ref()?.local_play_ends_at.clone());
+        // In a page with the whole host in it, the event knows.
+        let ends = own.or_else(|| {
+            let board = |board: &Option<Leaderboard>| board.as_ref()?.ends_at.clone();
+            portal.board.with(board)
+        })?;
+        Some(parse_date(&ends)? - now.get())
     });
-    let run = move |path: &'static str| {
+    let in_page = portal.config().in_page;
+    let extend = move |()| {
         busy.set(true);
         error.set(None);
         spawn_local(async move {
             match portal
                 .api()
-                .send::<serde_json::Value>(Call::post(path))
+                .send::<serde_json::Value>(Call::post("portal/me/local-play/extend"))
                 .await
             {
                 Ok(_) => portal.refresh(),
@@ -152,22 +165,27 @@ fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
             busy.try_set(false);
         });
     };
+    // From the ways into AWS it goes back to the problem, and only from there to the list.
+    let router = tenkacloud_ui::router::use_router();
+    let way_back = Memo::new(move |_| crate::access::is_here(&router.path()));
     let active = move || {
         portal
             .view
             .with(|view| view.as_ref().is_some_and(|v| !v.local_play_finished))
     };
-    view! {<Show when=active><div class="stack s">
-        <div class="row">
-            <crate::play::Exit />
+    view! {<Show when=active><div class="own-clock">
+        <div class="row apart way-back">
+            {move || match way_back.get() {
+                true => view! { <crate::access::Return /> }.into_any(),
+                false => view! { <crate::play::Exit /> }.into_any(),
+            }}
             {move ||left.get().map(|left|view!{<Badge tone=if left <= LATE {Tone::Warning} else {Tone::Info}>{t.at("play.remaining")} " " {time::countdown(left.max(0))}</Badge>})}
-            <Button kind=Kind::Plain off=busy press=move |()|run("portal/me/local-play/end")>{t.at("play.end")}</Button>
         </div>
         {move ||left.get().filter(|left|*left > 0 && *left <= LATE).map(|_|view!{<Notice tone=Tone::Warning>
-            {t.at("play.ten_minutes")} <Button kind=Kind::Normal off=busy press=move |()|run("portal/me/local-play/extend")>{t.at("play.extend")}</Button>
+            {t.at("play.ten_minutes")} {(!in_page).then(||view!{<Button off=busy press=extend>{t.at("play.extend")}</Button>})}
         </Notice>})}
         {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
-        {also.run()}
+        <div class="toasts">{also.run()}</div>
     </div></Show>}
 }
 
@@ -338,18 +356,19 @@ mod tests {
             assert!(say(Phase::Before, 0).contains("開始まで"));
             assert!(say(Phase::Before, 0).contains("00:01:00"));
             assert!(say(Phase::Playing, 60_000).contains("00:59:00"));
-            assert!(say(Phase::Late, 3_500_000).contains("ラスト 5 分"));
-            assert!(say(Phase::Over, 9_000_000).contains("00:00:00"));
+            assert!(say(Phase::Late, 3_500_000).contains("ラスト 5\u{a0}分"));
+            let over = say(Phase::Over, 9_000_000);
+            assert!(over.contains("終了") && !over.contains("00:00"), "{over}");
             let word = Memo::new(move |_| word_for(shown.t, Phase::Over, ends, shown.portal));
             let (_, title, about) = word.get_untracked();
             assert_eq!(title, "競技が終了しました");
-            assert!(about.contains(" 0 pt"), "{about}");
+            assert!(about.contains(" 0\u{a0}点"), "{about}");
             // The last points come with the refresh after the end.
             shown.portal.view.update(|view| {
                 view.as_mut().expect("a view").total_score = (-50).into();
             });
             let (_, _, about) = word.get_untracked();
-            assert!(about.contains(" -50 pt"), "{about}");
+            assert!(about.contains(" -50\u{a0}点"), "{about}");
         });
     }
 }

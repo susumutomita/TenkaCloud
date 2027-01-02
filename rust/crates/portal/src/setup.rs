@@ -4,10 +4,10 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tenkacloud_core::js::{length, trim};
-use tenkacloud_ui::brand::BrandMark;
 use tenkacloud_ui::i18n::use_t;
+use tenkacloud_ui::parts::{Button, Dialog, Field, Foot, Kind, Line};
 use tenkacloud_ui::router::use_router;
-use tenkacloud_ui::shell::Languages;
+use tenkacloud_ui::shell::{LanguageMenu, Shell};
 
 use crate::state::use_portal;
 
@@ -55,51 +55,140 @@ fn Steps() -> impl IntoView {
 #[component]
 fn Preview(name: Signal<String>) -> impl IntoView {
     let t = use_t();
+    let rank = move |rank: u8| t.fill("home.rank", [("rank", rank.to_string())]);
     let you = move || {
         let name = name.with(|name| trim(name).to_owned());
         if name.is_empty() {
             view! { <span class="ph">{t.text("team_setup.placeholder_name")}</span> }.into_any()
         } else {
-            view! { {name} <span class="tag">{t.text("team_setup.you")}</span> }.into_any()
+            view! { {name} " " <span class="tag">{t.text("scoreboard.you_suffix")}</span> }
+                .into_any()
         }
     };
     view! {
         <div class="preview">
             <div class="ttl">
-                <span class="d"></span>
                 {t.at("team_setup.preview_title")}
             </div>
             <div class="board">
                 <div class="row you">
-                    <span class="rank">"1"</span>
+                    <span class="rank">{rank(1)}</span>
                     <span class="nm">{you}</span>
-                    <span class="pt">"8,420"</span>
+                    <span class="pt">{t.points("8,420")}</span>
                 </div>
                 <div class="row">
-                    <span class="rank">"2"</span>
+                    <span class="rank">{rank(2)}</span>
                     <span class="nm">"team-honnoji"</span>
-                    <span class="pt">"7,990"</span>
+                    <span class="pt">{t.points("7,990")}</span>
                 </div>
                 <div class="row">
-                    <span class="rank">"3"</span>
+                    <span class="rank">{rank(3)}</span>
                     <span class="nm">"team-sekigahara"</span>
-                    <span class="pt">"7,710"</span>
+                    <span class="pt">{t.points("7,710")}</span>
                 </div>
             </div>
         </div>
     }
 }
 
+/// Changes the name from wherever somebody is, and leaves them there.
+#[component]
+pub fn Rename(open: RwSignal<bool>) -> impl IntoView {
+    let t = use_t();
+    let portal = use_portal();
+    let current = move || {
+        let session = portal.session.read_untracked();
+        session.as_ref().map(|session| session.team_name.clone())
+    };
+    let name = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let failure = RwSignal::new(None::<String>);
+    let done = RwSignal::new(None::<String>);
+    Effect::new(move || {
+        if open.get() {
+            name.set(current().unwrap_or_default());
+            failure.set(None);
+            done.set(None);
+        }
+    });
+    let problem = Signal::derive(move || {
+        let wrong = name.with(|name| wrong(name)).map(|key| t.text(key));
+        failure.get().or(wrong)
+    });
+    // What is wrong says the same rules.
+    let rules = move || match problem.with(Option::is_some) {
+        true => String::new(),
+        false => t.text("team_setup.field_constraint"),
+    };
+    let same = move || name.with(|name| Some(trim(name).to_owned())) == current();
+    let off = Signal::derive(move || same() || name.with(|name| wrong(name).is_some()));
+    let submit = move |event: SubmitEvent| {
+        event.prevent_default();
+        let chosen = name.with_untracked(|name| trim(name).to_owned());
+        if off.get_untracked() || busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        failure.set(None);
+        spawn_local(async move {
+            match portal.rename(&chosen).await {
+                Ok(()) => drop(done.try_set(Some(chosen))),
+                Err(refused) => {
+                    let why = match refused.status() {
+                        400 => t.text("team_setup.validation_failed"),
+                        _ => refused.to_string(),
+                    };
+                    failure.try_set(Some(why));
+                }
+            }
+            busy.try_set(false);
+        });
+    };
+    let close = move |()| open.set(false);
+    let inside = move || match done.get() {
+        Some(name) => view! {
+            <p role="status">{t.fill("team_setup.edit_done", [("name", name)])}</p>
+            <Foot>
+                <Button kind=Kind::Primary press=close>{t.at("parts.close")}</Button>
+            </Foot>
+        }
+        .into_any(),
+        None => view! {
+            <form class="stack" on:submit=submit>
+                <p>{t.at("team_setup.edit_description")}</p>
+                <Field
+                    label=t.at("team_setup.field_label")
+                    note=Signal::derive(rules)
+                    wrong=problem
+                >
+                    <Line text=name off=busy />
+                </Field>
+                <Foot>
+                    <Button kind=Kind::Plain off=busy press=close>
+                        {t.at("team_setup.cancel_button")}
+                    </Button>
+                    <Button kind=Kind::Primary submits=true off=off busy=busy>
+                        {t.at("team_setup.edit_submit_button")}
+                    </Button>
+                </Foot>
+            </form>
+        }
+        .into_any(),
+    };
+    view! {
+        <Dialog title=t.at("team_setup.edit_title") open=open close=close>
+            {inside}
+        </Dialog>
+    }
+}
+
+/// The first thing a team does.
 #[component]
 pub fn Setup() -> impl IntoView {
     let t = use_t();
     let portal = use_portal();
     let router = use_router();
-    let session = portal.session.get_untracked();
-    // Whoever has a name already comes to change it.
-    let old = session.filter(|session| session.named);
-    let changes = old.is_some();
-    let name = RwSignal::new(old.map(|session| session.team_name).unwrap_or_default());
+    let name = RwSignal::new(String::new());
     let touched = RwSignal::new(false);
     let busy = RwSignal::new(false);
     let failure = RwSignal::new(None::<String>);
@@ -146,53 +235,18 @@ pub fn Setup() -> impl IntoView {
         .into_any(),
         None => view! { <div class="rules">{t.at("team_setup.field_constraint")}</div> }.into_any(),
     };
-    let (title, about, action) = if changes {
-        (
-            "team_setup.edit_title",
-            "team_setup.edit_description",
-            "team_setup.edit_submit_button",
-        )
-    } else {
-        (
-            "team_setup.title",
-            "team_setup.description",
-            "team_setup.submit_button",
-        )
-    };
-    let eyebrow = (!changes).then(|| {
-        view! {
-            <div class="eyebrow">
-                <span class="mk">
-                    <BrandMark size=14 />
-                </span>
-                {t.at("team_setup.eyebrow")}
-            </div>
-        }
-    });
-    let cancel = changes.then(|| {
-        view! {
-            <button class="skip" type="button" disabled=busy on:click=move |_| router.go("/")>
-                {t.at("team_setup.cancel_button")}
-            </button>
-        }
-    });
     view! {
+        <Shell
+            title=t.at(portal.config().title())
+            places=Signal::stored(Vec::new())
+            tools=|| view! { <LanguageMenu /> }
+        >
         <div class="tc-team-setup">
-            <header class="topbar">
-                <div class="brand">
-                    <BrandMark size=20 />
-                    <span>"TenkaCloud"</span>
-                    <span class="sep">"—"</span>
-                    <span class="event">{t.at(portal.config().title())}</span>
-                </div>
-                <Languages />
-            </header>
-            {(!changes).then(|| view! { <Steps /> })}
+            <Steps />
             <div class="stage">
                 <form class="card" on:submit=submit novalidate>
-                    {eyebrow}
-                    <h1>{t.at(title)}</h1>
-                    <p class="sub">{t.at(about)}</p>
+                    <h1>{t.at("team_setup.title")}</h1>
+                    <p class="sub">{t.at("team_setup.description")}</p>
                     {move || {
                         failure
                             .get()
@@ -241,14 +295,14 @@ pub fn Setup() -> impl IntoView {
                             type="submit"
                             disabled=move || busy.get() || name.with(|name| wrong(name).is_some())
                         >
-                            {t.at(action)}
+                            {t.at("team_setup.submit_button")}
                         </button>
-                        {cancel}
                     </div>
                     <p class="changelater">{t.at("team_setup.changelater")}</p>
                 </form>
             </div>
         </div>
+        </Shell>
     }
 }
 
@@ -272,15 +326,12 @@ mod tests {
 
     #[test]
     fn changes_a_name_without_the_steps_of_the_first_time() {
-        screen(json!({}), |shown| {
+        screen(json!({}), |_| {
             let html = view! { <Setup /> }.to_html();
-            assert!(html.contains("skip") && !html.contains("rail"), "{html}");
-            let session = |session: &mut Option<crate::state::Session>| {
-                session.as_mut().expect("session").named = false;
-            };
-            shown.portal.session.update(session);
-            let html = view! { <Setup /> }.to_html();
-            assert!(!html.contains("skip") && html.contains("rail"), "{html}");
+            assert!(html.contains("rail"), "{html}");
+            // Whoever changes the name stays on the page where they are.
+            let html = view! { <Rename open=RwSignal::new(true) /> }.to_html();
+            assert!(html.contains("dialog") && !html.contains("rail"), "{html}");
         });
     }
 }

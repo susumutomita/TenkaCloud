@@ -127,8 +127,9 @@ pub fn Menu(
             cs::options_list::OPTIONS_LIST,
             cs::options_list::DECREASE_BLOCK_MARGIN,
         ]);
+        // Who has no number has no line for it either.
         let about = about.map(|about| {
-            view! { <p class="about">{about}</p> }
+            move || (!about.read().is_empty()).then(|| view! { <p class="about">{about}</p> })
         });
         view! {
             <div class=class style="min-inline-size: 100%" data-open="true" data-animating="true">

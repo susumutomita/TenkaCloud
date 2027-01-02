@@ -1,28 +1,289 @@
 /* What only the screens of participants have. */
 @layer page {
-  .play-hero .earned {
-    font-size: 2rem;
-    line-height: 1.2;
-    font-variant-numeric: tabular-nums;
+  /* The result of a run is the first thing that somebody sees after the last answer. */
+  /* In the step where the answer was asked for, the step is its frame. */
+  .step .won {
+    padding: 24px 16px;
+    border: 0;
+  }
+  .won {
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    padding: 40px 20px;
+    text-align: center;
+    background: #f0f7ff;
+    border: 2px solid var(--link);
+    border-radius: 16px;
+    & > * {
+      animation: appear 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+    }
+    & h2 {
+      font-size: 28px;
+      line-height: 36px;
+    }
+    & .earned {
+      font-size: 72px;
+      line-height: 80px;
+      font-variant-numeric: tabular-nums;
+      animation-delay: 0.15s;
+    }
+    & .account {
+      gap: 4px 20px;
+      margin: 0;
+    }
+    & .row {
+      justify-content: center;
+      margin-block-start: 8px;
+      animation-delay: 0.3s;
+    }
+  }
+  @keyframes appear {
+    from {
+      scale: 0.6;
+      opacity: 0;
+    }
   }
 
   .countdown {
-    position: sticky;
-    top: 66px;
-    z-index: 3;
-    justify-self: end;
-    margin-block-end: -4px;
     font-variant-numeric: tabular-nums;
     &:empty {
-      margin-block-end: -8px;
+      display: none;
     }
   }
+  /* The page of a problem: what it is about on the left, what there is to do on the right. On a
+     phone one comes after the other. */
+  .content:has(> .way-back, > .own-clock, > .countdown) {
+    display: flex;
+    flex-direction: column;
+    & > * {
+      min-width: 0;
+    }
+    & .way-back > .back {
+      min-width: 0;
+    }
+    & .way-back.row {
+      flex-wrap: nowrap;
+      & > :last-child:not(.back) {
+        flex: none;
+      }
+    }
+    /* The way back and the clock are one line. It stays below the bar, and the page goes under it. */
+    & > .countdown,
+    & .way-back {
+      position: sticky;
+      inset-block-start: var(--top);
+      z-index: 3;
+      box-sizing: border-box;
+      min-height: 40px;
+      margin: 0;
+      background: #ffffff;
+    }
+    & > .countdown {
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      justify-content: flex-end;
+    }
+    & > .way-back {
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      align-self: flex-start;
+      margin-block-start: -60px;
+      background: none;
+    }
+  }
+  .own-clock {
+    display: contents;
+  }
+  .shell {
+    --top: var(--bar);
+    /* What the panels of a problem keep in view stands below the way back. */
+    --below-bar: calc(var(--top) + 44px);
+  }
+  .task {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    & .read {
+      align-content: start;
+      & .markdown {
+        max-width: 46em;
+        font-size: 15px;
+        line-height: 1.7;
+        & > :first-child {
+          margin-block-start: 0;
+        }
+        & > :last-child {
+          margin-block-end: 0;
+        }
+        & :is(h1, h2) {
+          margin-block: 24px 8px;
+          font-size: 18px;
+          line-height: 24px;
+        }
+        & :is(h3, h4) {
+          margin-block: 20px 8px;
+          font-size: 15px;
+        }
+        & p {
+          margin-block: 8px;
+        }
+      }
+      & img {
+        max-width: 100%;
+      }
+      /* Its words are about as large as those of the text below it. */
+      & figure img {
+        max-width: min(100%, 560px);
+      }
+      &:empty {
+        display: none;
+      }
+    }
+    & .do {
+      align-content: start;
+    }
+  }
+  @media (min-width: 1100px) {
+    .task.beside:has(> .read > *) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+      gap: 40px;
+      & > .do {
+        position: sticky;
+        /* What is higher than the window goes up with the page until its end is seen. */
+        inset-block-start: min(calc(var(--top) + 60px), calc(100vh - var(--height, 0px) - 16px));
+        align-self: start;
+      }
+    }
+  }
+  .hints {
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--edge);
+    & h3 {
+      font-size: 15px;
+      line-height: 20px;
+    }
+  }
+  .values {
+    & h3 {
+      font-size: 15px;
+      line-height: 20px;
+    }
+    & dl {
+      display: grid;
+      gap: 12px;
+      margin: 0;
+    }
+    & dt {
+      font-weight: 700;
+      & code {
+        font-weight: 400;
+      }
+    }
+    & dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+  /* The buttons of cards beside each other are on one line. */
+  .cards > .card {
+    display: flex;
+    flex-direction: column;
+    & > :last-child {
+      margin-block-start: auto;
+    }
+    & > .row:not(:has(*)) {
+      display: none;
+    }
+  }
+  /* How a team is doing, in three figures beside each other. */
+  @media (max-width: 688px) {
+    .figures {
+      & .pairs > dl {
+        --now: 3;
+        gap: 12px;
+        & > div {
+          padding-inline: 0;
+          &::before {
+            display: none;
+          }
+        }
+      }
+      & .big {
+        font-size: 24px;
+        line-height: 32px;
+      }
+    }
+  }
+  /* Both ways into an account side by side, so that nobody misses the second one. */
+  .ways {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .ways {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  /* Two boxes of the same kind end together, until one has the keys in it. */
+  .ways:not(:has(.values)) {
+    align-items: stretch;
+  }
+  /* The room that is left stays below, so the headings stand side by side. */
+  .ways > * {
+    align-content: start;
+  }
+  /* Beside a long list of keys the way into the console goes along with the page. */
+  @media (min-width: 900px) {
+    .ways:has(.values) > :first-child {
+      position: sticky;
+      inset-block-start: calc(var(--top) + 60px);
+    }
+  }
+  .ways h3 {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  /* The problem that the cards below belong to. */
+  .of {
+    gap: 4px 16px;
+    align-items: baseline;
+    & h2 {
+      font-size: 20px;
+      line-height: 28px;
+    }
+  }
+  /* A thumb needs more room than a pointer. */
+  @media (max-width: 688px) {
+    :is(.step, .won, .part, .cards) button:not(.chip),
+    :is(.step, .dialog) input:not([type="checkbox"]),
+    .dialog .foot button {
+      min-height: 44px;
+    }
+    .way-back > button {
+      min-height: 40px;
+    }
+  }
+
+  /* The bar at the top, and the edge of the window, are not in front of it. */
+  .shown,
+  #activity {
+    scroll-margin-block: calc(var(--top) + 60px) 24px;
+  }
+
   /* Whoever hears the page is told how much was found, so its place is always there. */
   .found:empty {
     position: absolute;
   }
 
   .you {
+    display: inline-block;
+    margin-inline-start: 6px;
+    white-space: nowrap;
     font-size: 12px;
     font-weight: 400;
     line-height: 16px;
@@ -33,7 +294,7 @@
     display: block;
     box-sizing: border-box;
     width: 100%;
-    max-width: 960px;
+    max-width: 640px;
     height: auto;
     aspect-ratio: 40 / 21;
     background: #07111f;
@@ -42,20 +303,19 @@
     box-shadow: 0 16px 38px rgb(2 12 27 / 22%);
   }
 
-  .secret {
-    max-width: 520px;
-    padding: 4px 8px;
-    font-size: 12px;
-    word-break: break-all;
-    background: #f3f4f6;
-    border-radius: 4px;
-  }
-
   /* What a hint costs. */
   .price {
     color: #475467;
     &.costs {
       color: #b54708;
+    }
+  }
+
+  /* A command is read as a whole before it is typed. */
+  @media (max-width: 688px) {
+    .markdown pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
   }
 
@@ -131,8 +391,108 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .won > * {
+      animation: none;
+    }
     .celebration {
       display: none;
+    }
+  }
+}
+
+/* The buttons of Cloudscape are in no layer, so a layer cannot change how they stand. */
+@media (max-width: 688px) {
+  :is(.step > div, .step .shown > div, .step .row > .copy, .step form div, .won .row)
+    > button:not(#\9),
+  .step .row > .copy {
+    width: 100%;
+    text-align: center;
+  }
+}
+.of-total {
+  display: none;
+}
+/* The tables that everybody looks at fit on a phone: a ranking gives its columns less room, and a
+   change of the score takes two lines. */
+@media (max-width: 688px) {
+  .ranking table {
+    table-layout: auto;
+    & :is(th, td) > div:not(#\9) {
+      padding-inline: 4px !important;
+      white-space: nowrap !important;
+    }
+    /* Only the name of a team takes several lines. */
+    & td:nth-child(2) > div:not(#\9) {
+      white-space: normal !important;
+      overflow-wrap: anywhere;
+    }
+    & th > div > div:not(#\9) {
+      padding-inline: 4px !important;
+    }
+    /* A heading takes two lines before it loses a letter. */
+    & th > div > div > div:not(#\9):not(.x) {
+      overflow: visible;
+      word-break: keep-all;
+      white-space: normal;
+    }
+    & :is(th, td):not(#\9) {
+      width: auto !important;
+      min-width: 0 !important;
+      padding-inline: 2px !important;
+    }
+    & td:nth-child(n + 3) {
+      white-space: nowrap;
+    }
+  }
+  .changes {
+    & thead {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    & :is(table, tbody, td):not(#\9) {
+      display: block;
+      min-width: 0 !important;
+    }
+    & tr {
+      display: grid;
+      grid-template-columns: 4em minmax(0, 1fr) auto;
+      gap: 2px 12px;
+      padding-block: 10px;
+      border-block-end: 1px solid var(--edge);
+    }
+    & tr:last-child {
+      border-block-end: 0;
+    }
+    & td:not(#\9) {
+      border: 0 !important;
+    }
+    & td > div:not(#\9) {
+      padding: 0 !important;
+      white-space: normal !important;
+    }
+    & .points {
+      grid-area: 1 / 1;
+    }
+    & .why {
+      grid-area: 1 / 2;
+    }
+    & .total {
+      grid-area: 1 / 3;
+      text-align: end;
+      white-space: nowrap;
+    }
+    & .problem {
+      grid-area: 2 / 1 / auto / span 2;
+      color: var(--faint);
+    }
+    & .when {
+      grid-area: 2 / 3;
+      color: var(--faint);
+      text-align: end;
+    }
+    & .of-total {
+      display: inline;
+      color: var(--faint);
     }
   }
 }

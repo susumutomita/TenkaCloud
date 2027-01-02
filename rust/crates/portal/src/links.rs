@@ -10,10 +10,10 @@ use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::use_t;
 use tenkacloud_ui::next::{Action, Step as Stage, next};
 use tenkacloud_ui::parts::{Button, External, Kind, Notice, Panel, Tone};
+use tenkacloud_ui::router::use_router;
 use url::Url;
 
-use crate::access::{Console, ConsolePage};
-use crate::model::TeamView;
+use crate::model::{Problem, TeamView};
 use crate::played::use_played;
 use crate::state::about;
 
@@ -32,23 +32,25 @@ fn lets_in_once(address: &str) -> bool {
     })
 }
 
+/// The page of a problem that lets a team in with a ticket, and the output it comes from.
+pub fn page(problem: &Problem) -> Option<(&String, &String)> {
+    let mut outputs = problem.stack_outputs.iter();
+    outputs.find(|(_, address)| lets_in_once(address))
+}
+
+/// The one large button that leads into the environment. An account in AWS has one entrance, the
+/// screen with both ways in: the console and the keys for commands.
 #[component]
 pub fn Launch() -> impl IntoView {
     let played = use_played();
     let t = use_t();
-    let console = use_context::<Console>();
-    let local = played
-        .portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
-    let lab = played.part(move |p| local && p.lab_terminal());
+    let router = use_router();
+    let lab = played.part(Problem::lab_terminal);
+    let cleared = played.part(Problem::cleared);
     let target = played.part(|problem| {
-        let page = problem
-            .stack_outputs
-            .iter()
-            .find(|(_, url)| lets_in_once(url));
+        let page = page(problem);
         let action = next(Stage::Problem {
-            console: problem.allows("console") && problem.aws_account_id.is_some(),
+            access: problem.opens_aws(),
             page: page.is_some(),
             stopped: problem
                 .container_session
@@ -58,36 +60,40 @@ pub fn Launch() -> impl IntoView {
         (action, page.map(|(name, url)| (name.clone(), url.clone())))
     });
     let action = move || match target.get() {
-        (Action::OpenConsole, _) if console.is_some() => {
-            let open = move |()| {
-                if let Some(console) = console {
-                    console.open(t, &played.job.get_value())
-                }
+        (Action::OpenAccess, _) if played.portal.offers_aws() => {
+            let open = move |()| router.go(&crate::access::address(&played.job.get_value()));
+            // With an answer there is something else to do next.
+            let kind = if lab.get() || cleared.get() || played.answers.get() {
+                Kind::Normal
+            } else {
+                Kind::Primary
             };
-            view! {<div><Button kind=if lab.get(){Kind::Normal}else{Kind::Primary} press=open>{t.at(if local && !lab.get() {"play.open_lab"} else {"play.aws"})}</Button></div>}
-                .into_any()
+            view! {
+                <div>
+                    <Button kind=kind press=open>
+                        {t.at("problem_panel.open_access")}
+                    </Button>
+                </div>
+            }
+            .into_any()
         }
         (Action::OpenPage, Some((name, address))) => {
-            view! {<div><Access name=name address=address primary=true /></div>}.into_any()
-        }
-        (Action::OpenActivity, _) if !lab.get() => {
-            let open = move |()| {
-                let activity = tenkacloud_ui::browser::window()
-                    .and_then(|w| w.document())
-                    .and_then(|d| d.get_element_by_id("activity"));
-                if let Some(activity) = activity {
-                    activity.scroll_into_view();
-                    tenkacloud_ui::browser::focus(&activity, "input, textarea, button");
-                }
-            };
-            view! {<div><Button kind=Kind::Primary press=open>{t.at("play.activity")}</Button></div>}.into_any()
+            view! { <div><Access name=name address=address primary=true /></div> }.into_any()
         }
         _ => ().into_any(),
     };
     view! {
-        <Show when=move ||lab.get()><crate::terminal::Terminal problem=played.id.get_value() lab=true /></Show>
+        <Show when=move || lab.get()>
+            <crate::terminal::Terminal problem=played.id.get_value() />
+        </Show>
         {action}
     }
+}
+
+/// Whether the address is a page of the AWS console that opens with the rights of the problem. Such
+/// a page stands with the other ways into AWS.
+pub fn is_aws_page(problem: &Problem, address: &str) -> bool {
+    problem.allows("console") && !problem.in_simulator() && is_console_page(address)
 }
 
 /// The address of a service. `name` is the output it comes from.
@@ -95,21 +101,8 @@ pub fn Launch() -> impl IntoView {
 pub fn Access(name: String, address: String, #[prop(optional)] primary: bool) -> impl IntoView {
     let t = use_t();
     let played = use_played();
-    let local = played
-        .portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     let opening = RwSignal::new(false);
     let failed = RwSignal::new(false);
-    let job = played.job.get_value();
-    let problem = played.portal.problem(&job);
-    let signs_in = problem.is_some_and(|it| it.allows("console") && !it.in_simulator());
-    if signs_in
-        && is_console_page(&address)
-        && let Some(console) = use_context::<Console>()
-    {
-        return view! { <ConsolePage console=console job=job output=name /> }.into_any();
-    }
     if !lets_in_once(&address) {
         return view! {
             <External to=address.clone()>
@@ -147,7 +140,7 @@ pub fn Access(name: String, address: String, #[prop(optional)] primary: bool) ->
     };
     view! {
         <Button kind=if primary{Kind::Primary}else{Kind::Normal} busy=opening press=open>
-            {t.at(if primary && local {"play.open_lab"} else if primary{"play.page"}else{"problem_panel.access_open"})}
+            {t.at(if primary {"play.open_lab"} else {"problem_panel.access_open"})}
         </Button>
         {move || {
             failed
@@ -318,7 +311,6 @@ pub fn CompetitionNetwork() -> impl IntoView {
     };
     view! {
         <Panel
-            minor=true
             title=t.at("problem_panel.network_header")
             actions=move || {
                 view! {

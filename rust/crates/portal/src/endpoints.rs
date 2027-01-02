@@ -58,7 +58,7 @@ impl Endpoints {
     }
 
     /// The addresses of the team's own services that nobody registered yet.
-    fn waiting(self) -> Vec<(String, String)> {
+    pub fn waiting(self) -> Vec<(String, String)> {
         let start = |slot: &Endpoint| {
             let target = slot.scoring_target.clone()?;
             (slot.overridable && slot.effective_url.is_none()).then(|| (slot.slot.clone(), target))
@@ -152,7 +152,7 @@ fn Address(endpoints: Endpoints, known: Memo<Endpoint>) -> impl IntoView {
         known.with(|slot| match &slot.effective_url {
             Some(address) => written(address),
             None if slot.scoring_target.is_some() => {
-                view! { <p class="small info">{t.text("problem_detail.endpoint_waiting")}</p> }
+                view! { <p class="small">{t.text("problem_detail.endpoint_waiting")}</p> }
                     .into_any()
             }
             None => {
@@ -163,7 +163,7 @@ fn Address(endpoints: Endpoints, known: Memo<Endpoint>) -> impl IntoView {
                 };
                 let text = |part| t.text(&format!("problem_detail.endpoint_not_{kind}_{part}"));
                 view! {
-                    <p class="small info">
+                    <p class="small">
                         {text("pre")} " " <code>{slot.default_key.clone()}</code> " "
                         {text("post")}
                     </p>
@@ -177,7 +177,7 @@ fn Address(endpoints: Endpoints, known: Memo<Endpoint>) -> impl IntoView {
             slot.override_url.as_ref()?;
             let address = slot.default_url.clone()?;
             Some(view! {
-                <p class="small info">
+                <p class="small">
                     {t.text("problem_detail.endpoint_override_active_label")} " "
                     <code>{address}</code> ")"
                 </p>

@@ -17,7 +17,7 @@ const TEXTS = {
     failed: "The competition could not start.",
     participant: "Participant",
     organizer: "Organizer",
-    cloud: "AWS console",
+    cloud: "AWS Console",
     invited: "This invitation works only on this page.",
     join: "Join as this team",
     left: "You signed out. Only this page has the key of this competition.",
@@ -36,7 +36,7 @@ const TEXTS = {
     failed: "大会を始められませんでした。",
     participant: "参加者の画面",
     organizer: "主催者の画面",
-    cloud: "AWS コンソール",
+    cloud: "AWS の画面",
     invited: "この招待リンクは、このページの中だけで使えます。",
     join: "このチームで参加する",
     left: "サインアウトしました。この大会の鍵は、このページだけが持っています。",
@@ -60,6 +60,8 @@ let language = spoken.startsWith("ja") ? "ja" : "en";
 let preview = false;
 const participantStorage = () => (preview ? sessionStorage : localStorage);
 let previewInfo = null;
+// A reviewer at a computer sees a phone with `&width=390`.
+const width = Number(asked.get("width"));
 
 const words = () => TEXTS[language];
 function label(element, key) {
@@ -123,7 +125,11 @@ function show(name) {
 /** A screen of the competition, from its own directory. `place` is what it shows first. */
 function load(name, place = "") {
   last += 1;
-  tabs.get(name).frame.src = `./${name}/?${last}${place}`;
+  const { frame } = tabs.get(name);
+  // What was there before, such as the sign-in, is not what comes next.
+  frame.style.visibility = "hidden";
+  frame.addEventListener("load", () => (frame.style.visibility = ""), { once: true });
+  frame.src = `./${name}/?${last}${place}`;
 }
 function tab(name) {
   const button = document.createElement("button");
@@ -132,6 +138,7 @@ function tab(name) {
   button.addEventListener("click", () => show(name));
   const frame = document.createElement("iframe");
   if (preview && (name === "organizer" || name === "participant")) frame.allow = "clipboard-write";
+  if (preview && width >= 320) frame.style.cssText = `max-width:${width}px;align-self:center`;
   frame.title = words()[name];
   frame.hidden = true;
   element("nav").append(button);
