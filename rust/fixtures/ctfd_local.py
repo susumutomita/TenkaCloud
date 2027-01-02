@@ -449,6 +449,8 @@ def play(browser, data, keys, opts, offline, restart, amend):
         first.locator("[data-links] a").wait_for(timeout=120_000)
     if rehearsal:
         player = organizer
+        player.get_by_text("Challenge to preview · Sample container", exact=True).wait_for()
+        player.get_by_text("Use the separate rehearsal key.", exact=False).wait_for()
         player.get_by_role("link", name="Try before the start").click()
     else:
         if not opts.update:
@@ -526,18 +528,37 @@ def play(browser, data, keys, opts, offline, restart, amend):
         revised = amend(data["eventId"])
         assert revised["startsAt"] == data["startsAt"]
         assert len(revised["en"]) == 2
-        player.goto(BOARD + "/challenges")
-        player.locator(".challenge-button").wait_for()
-        end = organizer.request.get(BOARD + "/api/v1/configs/end").json()["data"]["value"]
-        assert int(end) == int(datetime.fromisoformat(revised["endsAt"].replace("Z", "+00:00")).timestamp())
-        print("CTFd picked up the new deadline before reimport.")
-        upload(organizer, revised)
+        if opts.offline_update:
+            # The organizer saved the revised file before the host went offline.
+            with offline():
+                player.goto(BOARD + "/challenges")
+                player.locator(".challenge-button").wait_for()
+                organizer.goto(BOARD + "/admin/plugins/tenkacloud")
+                organizer.get_by_text("import the latest file", exact=False).wait_for()
+                check_deadline(organizer, data)
+                upload(organizer, revised)
+                check_deadline(organizer, revised)
+                print("Disconnected. The old deadline stayed until the organizer imported the saved file.")
+        else:
+            player.goto(BOARD + "/challenges")
+            player.locator(".challenge-button").wait_for()
+            check_deadline(organizer, revised)
+            print("CTFd picked up the new deadline before reimport.")
+            upload(organizer, revised)
         player.reload()
         player.locator(".challenge-button").nth(1).wait_for()
         assert player.locator(".challenge-button").count() == 2
         player.goto(BOARD + "/scoreboard")
         player.get_by_text("100", exact=True).first.wait_for()
         print("Added a second sample. The original score is intact.")
+
+
+def check_deadline(organizer, data):
+    expected = datetime.fromisoformat(data["endsAt"].replace("Z", "+00:00"))
+    end = organizer.request.get(BOARD + "/api/v1/configs/end").json()["data"]["value"]
+    assert int(end) == int(expected.timestamp())
+    organizer.goto(BOARD + "/admin/plugins/tenkacloud")
+    organizer.get_by_text(expected.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")).wait_for()
 
 
 def main():
@@ -552,6 +573,8 @@ def main():
                         help="Try the sample in a separate event before the scheduled start")
     parser.add_argument("--recover", action="store_true", help="Restart each local service before scoring")
     parser.add_argument("--update", action="store_true", help="Extend the event and add a sample after scoring")
+    parser.add_argument("--offline-update", action="store_true",
+                        help="Import the latest saved event file while the local host is offline")
     parser.add_argument("--organizer", choices=("en", "ja"),
                         help="Run the update trial with the organizer console in this language")
     cases = parser.add_mutually_exclusive_group()
@@ -562,7 +585,9 @@ def main():
     opts = parser.parse_args()
     if (opts.capacity or opts.startup_retry) and not opts.organizer:
         parser.error("--capacity and --startup-retry each require --organizer")
-    if opts.organizer:
+    if opts.offline_update and opts.organizer:
+        parser.error("--offline-update needs the API-driven host to stop and restart")
+    if opts.organizer or opts.offline_update:
         opts.update = True
     if opts.update and (opts.rehearse or opts.recover):
         parser.error("--update needs a playing participant and the original organizer session")

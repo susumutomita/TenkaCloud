@@ -32,7 +32,9 @@ Add `--capacity` to that run for two participants sharing one available slot. Th
 
 To see a failed startup, replace `--capacity` with `--startup-retry`. Only the temporary sample exits during a 90-second maintenance window. The trial checks both notices and retries once the window ends. Cache the image first so setup finishes in time.
 
-Append `--rehearse` to the last command to try the sample before the start. The scheduled event stays two hours in the future. An administrator submits in preview against a separate live rehearsal. The trial checks that standings remain empty and removes both events.
+For a separate trial, append `--offline-update` to the `python rust/fixtures/ctfd_local.py` command above. The organizer saves the extended schedule before the host stops. CTFd keeps the original deadline until the organizer imports the saved file while the host is offline. The trial then restarts the host and checks the score and cleanup.
+
+In another run of `python rust/fixtures/ctfd_local.py`, replace `--offline-update` with `--rehearse` to try the sample before the start. The scheduled event stays two hours in the future. An administrator submits in preview against a separate live rehearsal. The trial checks that standings remain empty and removes both events.
 
 Use `--image 3.8.2` to test the older version. The trial builds from the pinned official image, adds this plugin and shares the Linux host network so CTFd can reach the private participant API. It binds only to loopback and uses CTFd’s test configuration. Chromium creates a temporary organizer and registers a temporary participant for ordinary play. Never use it on a shared host or with real data. For a native run, extract an unconfigured [CTFd 3.8.9](https://github.com/CTFd/CTFd/archive/refs/tags/3.8.9.tar.gz) next to the checkout, install its dependencies with `python -m pip install -r ../CTFd-3.8.9/requirements.txt` and replace `--image 3.8.9` with `../CTFd-3.8.9`.
 
@@ -84,12 +86,24 @@ progression gates cannot be configured for these events.
 4. Check that the expected challenges appear. Each checkpoint gets its own points, hints and solution. Checkpoints share one environment. A solution becomes available after its own challenge is solved. A shared multipart solution is omitted. CTFd has no wrong-answer deduction. Paid hints require enough points.
 5. Copy the keys from the Teams tab or the list shown at creation. Give each account or team a distinct team key in private. Each person enters the key in a challenge dialog. Choose **Start environment**, wait for **Open environment**, and submit the answer in CTFd. The first successful sign-in associates the team with the CTFd account. A short-lived token is held only in the CTFd server-side login session. Login again after expiry or signing out.
 
+## Rehearse as the organizer
+
+1. Keep the scheduled event in the future. Import it and look for **Organizer rehearsal** in the CTFd admin panel. Check which challenge is listed. The link previews the first imported challenge, so use a harmless sample for this trial.
+2. In TenkaCloud create a separate one-team event with the same sample and external scoring. Start only that event. Keep its team key private. This is a regular team key for the separate event, used only by the organizer. The plugin does not create the event or issue a special key.
+3. Leave `TENKACLOUD_EVENT_ID` set to the scheduled event. Set `TENKACLOUD_REHEARSAL_ID` to the separate event ID and restart CTFd. Only event IDs go into these settings.
+4. Sign in as a CTFd administrator. Before the scheduled start, select **Try before the start** and enter the separate team's key. The link means the ID is configured. Confirm that the rehearsal is running in TenkaCloud. Submit in preview and check that the standings have not changed.
+5. End the rehearsal event in TenkaCloud and tear down only its environments. Unset `TENKACLOUD_REHEARSAL_ID`, restart CTFd and confirm the scheduled times again. The scheduled event and its teams stay in place.
+
+## Check an extension
+
+Set the new end in TenkaCloud. Compare it with the **CTFd schedule** in the plugin's admin panel, shown in UTC. A linked participant with a valid session refreshes the deadline by opening challenges or standings. After the old deadline, opening an imported challenge directly also checks for an extension. This works only for a running event with the same start time.
+
+When the host is unreachable or nobody is connected, CTFd keeps its last deadline. There is no background connection. Download the updated file from the event overview and import it again in the same admin panel. A file saved after the change also works while the host is offline. If you do not have it yet, reconnect first. Confirm both the host connection and the new deadline in CTFd before asking participants to resume. The host must be running to start environments or check answers.
+
 ## Before and during play
 
-- To rehearse the sample manually, start a separate one-team event with the same sample. Set `TENKACLOUD_REHEARSAL_ID` to that event ID and restart CTFd. Keep `TENKACLOUD_EVENT_ID` set to the scheduled event. Select **Try before the start** in the admin panel and use the rehearsal key. Remove the rehearsal event and unset its ID afterwards.
 - The overview estimates the shortfall if each team starts the largest exercise simultaneously. It does not reserve capacity. If the estimate shows a shortfall, tell teams when to start in smaller groups. The event has one shared schedule.
 - To add exercises, use the Problems tab in TenkaCloud, save a fresh file from the overview and import it into the same CTFd.
-- A linked contestant loading challenges or standings picks up a later end time when both start times match. Import the fresh file if the update is missing or you changed the start.
 - After a rejected key, the account or team waits ten seconds to retry. Duplicate assignments appear in the admin roster for 15 minutes. Multiple workers require a shared CTFd cache.
 - The admin roster shows the latest observed environment failure for up to 15 minutes. It clears when that problem is observed running again. No diagnostic text from the host is displayed.
 

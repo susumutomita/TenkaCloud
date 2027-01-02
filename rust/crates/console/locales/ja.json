@@ -945,7 +945,7 @@
     "env_status_DELETED": "撤収済み",
     "scoreboard_file": "開始・終了時刻を設定してから、CTFd の管理画面でこのファイルを読み込んでください。ヒントと解説を含むので主催者だけで保管してください。",
     "download_scoreboard": "CTFd 用ファイルを保存",
-    "external_shortfall": "各チームが最大の問題を同時に起動すると、環境があと {count} 個必要です。開始をグループごとにずらしてください。",
+    "external_shortfall": "各チームが最大の問題を同時に起動すると、環境があと {count} 個必要です。大会の開始時刻は変えず、環境を起動する時刻をチームごとにずらしてください。",
     "ctfd_scoring_detail": "採点：CTFd。解答・ヒント・順位は CTFd で確認してください。",
     "ctfd_scoring": "この大会を CTFd で採点する",
     "ctfd_scoring_description": "Docker の問題で使えます。CTFd は TenkaCloud と同じ PC で動かしてください。解答・ヒント・順位は CTFd の画面で扱います。大会を作成したあとは変更できません。",

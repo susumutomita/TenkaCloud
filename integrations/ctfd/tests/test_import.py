@@ -121,6 +121,62 @@ class ImportTest(unittest.TestCase):
             self.assertEqual(Solves.query.count(), 9)
         self.assertIn(b"Linked", self.admin.get("/admin/plugins/tenkacloud").data)
 
+        self.check_return_to_challenge(challenge, data)
+        self.check_rehearsal_guide(data)
+
+    def check_return_to_challenge(self, challenge, data):
+        from datetime import datetime, timedelta, timezone
+        from CTFd.plugins.tenkacloud.runtime import RuntimeErrorResponse
+
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        old = now - timedelta(minutes=1)
+        later = now + timedelta(hours=1)
+        data.update(startsAt=(now - timedelta(hours=1)).isoformat(), endsAt=old.isoformat())
+        with self.app.app_context():
+            self.assertEqual(import_event(data, "en", TenkaCloudChallenge), 0)
+
+        # Reloading while disconnected must keep the last imported end.
+        target = "CTFd.plugins.tenkacloud.runtime.request_host"
+        with patch(target, side_effect=RuntimeErrorResponse(502, "offline")) as offline:
+            self.user.get("/scoreboard")
+            offline.assert_called_once_with("GET", "/portal/me/notifications", "synthetic")
+        with self.app.app_context():
+            self.assertEqual(int(get_config("end")), int(old.timestamp()))
+        page = self.admin.get("/admin/plugins/tenkacloud").data
+        self.assertIn(old.strftime("%Y-%m-%d %H:%M:%S UTC").encode(), page)
+        self.assertIn(b"import the latest file", page)
+
+        # A linked player returns directly to an imported challenge after the old end.
+        state = dict(status="READY", startsAt=data["startsAt"], endsAt=later.isoformat())
+        with patch(target, return_value=dict(eventId=EVENT, event=state)) as online:
+            response = self.user.get(f"/api/v1/challenges/{challenge}")
+            online.assert_called_once_with("GET", "/portal/me/notifications", "synthetic")
+            self.assertEqual(response.status_code, 200)
+            # Once the extension is current, ordinary detail views need no extra host call.
+            self.assertEqual(self.user.get(f"/api/v1/challenges/{challenge}").status_code, 200)
+            self.assertEqual(online.call_count, 1)
+        with self.app.app_context():
+            self.assertEqual(int(get_config("end")), int(later.timestamp()))
+        self.assertIn(later.strftime("%Y-%m-%d %H:%M:%S UTC").encode(),
+                      self.admin.get("/admin/plugins/tenkacloud").data)
+
+    def check_rehearsal_guide(self, data):
+        from datetime import datetime, timedelta, timezone
+        future = datetime.now(timezone.utc) + timedelta(hours=2)
+        data.update(startsAt=future.isoformat(), endsAt=(future + timedelta(hours=1)).isoformat())
+        with self.app.app_context():
+            import_event(data, "en", TenkaCloudChallenge)
+        path = "/admin/plugins/tenkacloud"
+        with patch.dict(os.environ, {"TENKACLOUD_REHEARSAL_ID": ""}):
+            setup = self.admin.get(path).data
+            self.assertIn(b"TENKACLOUD_REHEARSAL_ID", setup)
+            self.assertNotIn(b"Try before the start", setup)
+        with patch.dict(os.environ, {"TENKACLOUD_REHEARSAL_ID": "2" * 26}):
+            preview = self.admin.get(path).data
+            self.assertIn(b"Try before the start", preview)
+            self.assertIn(b"Task 0", preview)
+            self.assertIn(b"separate rehearsal key", preview)
+
 
 class TeamImportTest(ImportTest):
     mode = "teams"

@@ -3,16 +3,18 @@ carries a short-lived participant token. The host rechecks it on every operation
 """
 
 import os
+import re
+import time
 from flask import request, session
 from flask.sessions import SecureCookieSession
 from sqlalchemy.exc import IntegrityError
 from CTFd.cache import cache
 from CTFd.models import db
-from CTFd.utils import config
+from CTFd.utils import config, get_config
 from CTFd.utils.user import get_current_user, is_admin
 
 from . import runtime
-from .importer import Enrollment, rehearsal_event, extend_schedule
+from .importer import Enrollment, Mapping, rehearsal_event, extend_schedule
 from .runtime import TEAM_KEY, RuntimeErrorResponse, inspect_problem, judge, open_session, operate
 
 
@@ -94,7 +96,10 @@ def attempt(mapping, submission):
 
 def sync_extension():
     """Check on normal page loads, including after the old deadline."""
-    if request.method != "GET" or request.path not in (
+    if request.method != "GET":
+        return
+    detail = re.fullmatch(r"/api/v1/challenges/([0-9]{1,10})", request.path)
+    if not detail and request.path not in (
             "/challenges", "/scoreboard", "/api/v1/challenges", "/api/v1/scoreboard"):
         return
     saved = session.get("exercise_access")
@@ -107,6 +112,14 @@ def sync_extension():
         return
     if not Enrollment.query.filter_by(event=event, mode=mode, account=user.account_id).first():
         return
+    if detail:
+        # A linked player can return directly to a challenge after losing connectivity.
+        # Only check an expired clock for an imported challenge in this event.
+        end = get_config("end")
+        if not end or time.time() < int(end):
+            return
+        if not Mapping.query.filter_by(event=event, challenge_id=int(detail[1])).first():
+            return
     try:
         data = runtime.request_host("GET", "/portal/me/notifications", saved["token"])
     except RuntimeErrorResponse:

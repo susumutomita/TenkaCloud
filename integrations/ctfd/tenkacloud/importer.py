@@ -4,11 +4,11 @@ import json
 import os
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from flask import Blueprint, render_template, request
 from CTFd.cache import cache, clear_challenges, clear_config, clear_standings
-from CTFd.models import Configs, Hints, Solutions, Teams, Users, db
+from CTFd.models import Challenges, Configs, Hints, Solutions, Teams, Users, db
 from CTFd.plugins import register_admin_plugin_menu_bar
 from CTFd.utils import config, get_config
 from CTFd.utils.decorators import admins_only
@@ -111,6 +111,12 @@ def import_event(data, language, model):
     return created
 
 
+def show_time(value):
+    if not value:
+        return None
+    return datetime.fromtimestamp(int(value), timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
 def rehearsal_event():
     """Only the operator can pair a separately prepared rehearsal with this scoreboard."""
     trial = os.environ.get("TENKACLOUD_REHEARSAL_ID", "")
@@ -158,9 +164,16 @@ def register(app, model):
                 db.session.rollback()
                 error = "file"
         event = os.environ.get("TENKACLOUD_EVENT_ID")
-        imported = Mapping.query.filter_by(event=event).first() if event else None
+        imported = None
+        if event:
+            imported = (db.session.query(Mapping.event, Mapping.challenge_id, Challenges.name)
+                        .join(Challenges, Challenges.id == Mapping.challenge_id)
+                        .filter(Mapping.event == event).order_by(Mapping.challenge_id).first())
+        start = get_config("start") if imported else None
+        end = get_config("end") if imported else None
         return render_template(
             "event_import.html", imported=imported, sample=imported if rehearsal_event() else None,
+            before_start=start and time.time() < int(start), start=show_time(start), end=show_time(end),
             ja=language == "ja", count=count, error=error, roster=roster(event) if imported else [],
         ), 400 if error else 200
 

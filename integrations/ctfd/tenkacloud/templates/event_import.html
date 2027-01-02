@@ -2,6 +2,12 @@
 {% block content %}
 <div class="jumbotron"><div class="container"><h1>TenkaCloud</h1></div></div>
 <main class="container">
+  {% if imported and start and end %}
+  <p><strong>{{ "CTFd の競技時刻" if ja else "CTFd schedule" }}</strong><br>
+    {{ "開始" if ja else "Start" }} · {{ start }}<br>
+    {{ "終了" if ja else "End" }} · {{ end }}</p>
+  <p>{{ "接続が切れている間は延長が反映されません。終了時刻が違う場合は、大会の概要から最新のファイルを保存し、ここで取り込み直してください。" if ja else "CTFd keeps its last deadline while disconnected. If the end time differs, download and import the latest file from the event overview." }}</p>
+  {% endif %}
   {% if count is not none %}
   <p class="alert alert-success">{{ count }} {{ "問を追加し、競技時刻を更新しました。" if ja else "challenge added. Event times updated." if count == 1 else "challenges added. Event times updated." }}</p>
   <a href="/admin/challenges" class="btn {{ 'btn-link' if sample else 'btn-primary' }}">{{ "問題を確認する" if ja else "Review challenges" }}</a>
@@ -27,9 +33,15 @@
     <button class="btn {{ 'btn-outline-secondary' if sample else 'btn-primary' }}" type="submit">{{ "問題と時刻を読み込む" if ja else "Import challenges and times" }}</button>
   </form>
   {% endif %}
+  {% if before_start %}
+  <h2 class="mt-4">{{ "主催者の試遊" if ja else "Organizer rehearsal" }}</h2>
+  <p>{{ "プレビューする問題" if ja else "Challenge to preview" }} · {{ imported.name }}</p>
   {% if sample %}
-  <p>{{ "試遊専用の大会のキーを使います。試遊の結果は順位に入りません。" if ja else "Use the separate rehearsal key. Preview submissions do not count toward standings." }}</p>
+  <p>{{ "試遊用の別大会が開始済みであることを確認し、その大会だけのキーを入力してください。試遊の結果は順位に入りません。" if ja else "Confirm the separate rehearsal event is running. Use the separate rehearsal key. Preview submissions do not count toward standings." }}</p>
   <a href="/admin/challenges/preview/{{ sample.challenge_id }}" class="btn btn-primary">{{ "開始前に試す" if ja else "Try before the start" }}</a>
+  {% else %}
+  <p>{{ "同じ問題を使う 1 チームの試遊用大会を別に作って開始します。本番用の設定は変えず、試遊用の大会 ID を CTFd の TENKACLOUD_REHEARSAL_ID に設定して再起動してください。" if ja else "Start a separate one-team event with this challenge. Keep the scheduled event configured. Set TENKACLOUD_REHEARSAL_ID to the separate event ID and restart CTFd." }}</p>
+  {% endif %}
   {% endif %}
   {% if roster %}
   <h2 class="mt-4">{{ "キーの入力状況" if ja else "Team key status" }}</h2>
