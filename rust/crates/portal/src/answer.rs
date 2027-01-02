@@ -212,7 +212,11 @@ pub(crate) fn Shown(#[prop(optional)] middle: bool, children: Children) -> impl 
     let place = NodeRef::<leptos::html::Div>::new();
     Effect::new(move || {
         if let Some(place) = place.get() {
-            tenkacloud_ui::browser::show(&place, middle);
+            spawn_local(async move {
+                // The question that led to it closes first, which would stop the way there.
+                tenkacloud_ui::browser::sleep(100).await;
+                tenkacloud_ui::browser::show(&place, middle);
+            });
         }
     });
     view! {

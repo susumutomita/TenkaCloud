@@ -167,10 +167,23 @@ pub fn reveal_part(id: &str) {
     }
 }
 
+/// Whether whoever looks at this page asked for less motion.
+fn is_still() -> bool {
+    let asked = window().and_then(|window| {
+        let query = window.match_media("(prefers-reduced-motion: reduce)");
+        query.ok().flatten()
+    });
+    asked.is_some_and(|asked| asked.matches())
+}
+
 /// Brings an element that has just come about into view: as little as it takes, or to the middle.
 pub fn show(element: &web_sys::Element, middle: bool) {
     let options = web_sys::ScrollIntoViewOptions::new();
-    options.set_behavior(web_sys::ScrollBehavior::Smooth);
+    options.set_behavior(if is_still() {
+        web_sys::ScrollBehavior::Instant
+    } else {
+        web_sys::ScrollBehavior::Smooth
+    });
     options.set_block(if middle {
         web_sys::ScrollLogicalPosition::Center
     } else {

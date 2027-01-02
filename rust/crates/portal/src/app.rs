@@ -163,6 +163,15 @@ fn own_places(back: &str, plays: bool) -> Vec<Section> {
     vec![("", first), ("", hosting)]
 }
 
+/// Whether a run still has a cloud to go into. What was prepared there is gone once it is over.
+fn is_offered(portal: Portal) -> bool {
+    let over = portal.view.with(|view| {
+        let view = view.as_ref();
+        view.is_some_and(|view| view.local_play_finished)
+    });
+    portal.offers_aws() && !over
+}
+
 fn places(portal: Portal) -> Vec<Section> {
     if portal
         .view
@@ -173,7 +182,7 @@ fn places(portal: Portal) -> Vec<Section> {
         let mut places = back
             .map(|back| own_places(&back, plays))
             .unwrap_or_default();
-        if portal.offers_aws() && !places.is_empty() {
+        if is_offered(portal) && !places.is_empty() {
             places.push(("", vec![Place::new("/tools/sso", "nav.sso_credentials")]));
         }
         return places;
@@ -487,6 +496,19 @@ mod tests {
             let here: Vec<_> = links.iter().filter(|link| link.here).collect();
             assert!(matches!(&here[..], [play] if play.path == "/play"));
         });
+    }
+
+    #[test]
+    fn the_ways_into_the_cloud_end_with_the_run() {
+        use crate::testing::{problem, screen as show};
+        use serde_json::json;
+        for (finished, offered) in [(false, true), (true, false)] {
+            let view = json!({"localPlay":true,"localPlayFinished":finished,
+                "problems":[problem("p",json!({}))]});
+            show(view, |shown| {
+                assert_eq!(is_offered(shown.portal), offered);
+            });
+        }
     }
 
     #[test]
