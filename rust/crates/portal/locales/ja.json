@@ -564,7 +564,7 @@
   },
   "result_card": {
     "title": "結果カード",
-    "description": "いまの順位とスコアを、1 枚の画像にしました。チームの ID やキーは入っていません。",
+    "description": "順位とスコアを、1 枚の画像にしました。チームの ID やキーは入っていません。",
     "preview_alt": "{eventTitle} の結果カード。{teamName}、順位 {rank} 位、{score} 点、{total} 問のうち {completed} 問を解いた。",
     "prepare_button": "画像を準備",
     "share_button": "画像を共有",
