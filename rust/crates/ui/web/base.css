@@ -1109,6 +1109,10 @@
 .play-location.ready button[aria-haspopup="menu"]::before {
   background: #56d88a;
 }
+/* The dot is its picture. The globe is that of the language beside it. */
+.play-location button[aria-haspopup="menu"] > span:first-child:has(> svg) {
+  display: none !important;
+}
 @media (max-width: 688px) {
   .play-location button[aria-haspopup="menu"] {
     font-size: 12px !important;
