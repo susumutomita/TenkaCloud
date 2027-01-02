@@ -16,7 +16,7 @@ use tenkacloud_ui::http::{Call, Failure, Pending, path};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Area, Button, Check, Dialog, Field, Fold, Foot, Kind, Line, More, Notice, Subtitle, Tone,
+    Area, Button, Check, Dialog, Field, Foot, Kind, Line, Notice, Panel, Subtitle, Tone,
 };
 use tenkacloud_ui::points::Points;
 use tenkacloud_ui::time::{now, since};
@@ -210,7 +210,7 @@ fn Outcome(sender: Sender) -> impl IntoView {
 
 /// Paper that rains for three seconds. Everybody who asked for less motion gets none.
 #[component]
-fn Celebration() -> impl IntoView {
+pub(crate) fn Celebration() -> impl IntoView {
     let piece = |index: u32| {
         // Spread without a pattern that the eye finds.
         let spread = |step: u32| f64::from((index * step + step / 3) % 100);
@@ -647,14 +647,35 @@ fn SolvedFlag(flag: Memo<Flag>) -> impl IntoView {
         opened.into_iter().map(hint).collect_view().into_any()
     };
     view! {
-        <More
+        <Panel minor=true
             title=title
             about=Signal::derive(about)
-            look=Fold::Frame
-            open=writeup.get_untracked().is_some()
         >
             <div class="stack s">{explained} {hints}</div>
-        </More>
+        </Panel>
+    }
+}
+
+/// Reuse the same read-only hint and per-answer reviews after a solo win.
+#[component]
+pub fn ReviewedAnswers() -> impl IntoView {
+    let played = use_played();
+    let scoring = played.part(|problem| problem.scoring.clone());
+    move || {
+        let scoring = scoring.get()?;
+        let flags = scoring
+            .flags
+            .into_iter()
+            .filter(|flag| flag.solved)
+            .map(|flag| {
+                let flag = Memo::new(move |_| flag.clone());
+                view! {<SolvedFlag flag=flag />}
+            })
+            .collect_view();
+        Some(view! {
+            {flags}
+            <Hints hints=Signal::stored(scoring.hints) any_order=false solved=Signal::stored(true) />
+        })
     }
 }
 

@@ -41,6 +41,14 @@ pub struct TeamView {
     pub division: Option<DivisionView>,
 }
 
+impl TeamView {
+    pub fn solo_win(&self) -> bool {
+        self.local_play
+            && self.local_play_finished
+            && matches!(self.problems.as_slice(),[problem] if problem.cleared())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Team {

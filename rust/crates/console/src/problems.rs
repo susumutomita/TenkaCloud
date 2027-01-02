@@ -294,7 +294,7 @@ pub fn LeftOut() -> impl IntoView {
     };
     move || {
         let any = left_out.with(|groups| !groups.is_empty());
-        any.then(|| view! { <More title=Signal::derive(title)>{groups}</More> })
+        any.then(|| view! { <Panel minor=true title=Signal::derive(title)>{groups}</Panel> })
     }
 }
 

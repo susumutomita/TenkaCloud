@@ -33,6 +33,12 @@ def start(executable, directory, *, aws_battle=False):
     for source in (HERE.parents[1] / "problems/challenges/hello-world",
                    HERE / "samples/challenges/sample-container"):
         shutil.copytree(source, exercises / source.name)
+    # The public sample has no solution text. Add a harmless author note to this private copy.
+    metadata = exercises / "sample-container/metadata.json"
+    sample = json.loads(metadata.read_text())
+    sample["writeup"] = "見本のドアが開いたので、100 点です。"
+    sample["i18n"]["en"]["writeup"] = "The sample door opened. You earned 100 points."
+    metadata.write_text(json.dumps(sample, ensure_ascii=False))
     # For an offline run use a Python 3.13 base already built by the tester.
     if os.environ.get("TEST_LOCAL_PYTHON"):
         image = "local/tc3828-python:3.13"
@@ -122,6 +128,24 @@ def play(page, title, *, next_challenge=False):
     for endpoint in ("/api/events", "/deploy", "/schedule"):
         assert not any(url.endswith(endpoint) for url in requests), endpoint
     page.remove_listener("request", observe)
+    problem = page.url
+    portal = urlsplit(problem)
+    participant = f"{portal.scheme}://{portal.netloc}/"
+    if title == "Hello World":
+        text = page.locator("main").inner_text()
+        order = ["一覧に戻る", "のこり", "はじめに", "最初の一手", "ゴール", "100 点",
+                 "1. 環境を開く", "2. 見つけた値を入れる"]
+        positions = [text.index(label) for label in order]
+        assert positions == sorted(positions)
+        second = page.context.new_page()
+        second.goto(participant)
+        second.wait_for_url(problem)
+        second.get_by_text("1. 環境を開く", exact=True).wait_for()
+        second.close()
+    if title == "見本のコンテナ":
+        assert not page.locator("#problem-writeup").count()
+        assert "見本のドアが開いたので" not in page.locator("main").inner_text()
+        page.get_by_text("現在のスコア", exact=True).wait_for()
     with page.context.expect_page() as opportunity:
         button.click()
     exercise = opportunity.value
@@ -144,6 +168,32 @@ def play(page, title, *, next_challenge=False):
     with page.expect_response("**/portal/me/submit-flag") as receipt:
         field.press("Enter")
     assert receipt.value.ok and receipt.value.json()["kind"] == "ok"
+    page.get_by_role("heading", name="解けた！", exact=True).wait_for()
+    page.get_by_text(re.compile(r"100\s*点")).first.wait_for()
+    page.get_by_role("button", name="自分の問題を作る", exact=True).wait_for()
+    assert page.locator(".celebration").count() == 1
+    assert page.get_by_role("button", name="終わる", exact=True).count() == 0
+    assert "のこり" not in page.locator("main").inner_text()
+    assert page.url == problem
+    if title == "見本のコンテナ":
+        page.locator("#problem-writeup").get_by_text("見本のドアが開いたので、100 点です。").wait_for()
+        body = page.locator("main").inner_text()
+        labels = [title, "解けた！", "100 点", "一覧で次の問題を選ぶ", "自分の問題を作る",
+                  "見本のドアが開いたので", "本体のテストが使う見本の手順です。"]
+        positions = [body.index(label) for label in labels]
+        assert positions == sorted(positions)
+        assert page.url == problem
+    if title == "Hello World":
+        second = page.context.new_page()
+        second.goto(participant)
+        second.locator(".tc-login").wait_for()
+        assert "最終順位" not in second.locator("body").inner_text()
+        second.close()
+        page.locator('header a[href="/"]').first.click()
+        page.wait_for_url(problem)
+        page.get_by_role("heading", name="解けた！", exact=True).wait_for()
+    assert page.url == problem
+    page.get_by_role("button", name="一覧で次の問題を選ぶ", exact=True).click()
     page.wait_for_url("**/play?result=*", timeout=90_000)
     page.get_by_text(re.compile(r"100\s*点")).first.wait_for()
     page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
@@ -233,7 +283,7 @@ def main():
         with start(sys.argv[1], Path(folder)) as address:
             browser = playwright.chromium.launch(executable_path=shutil.which("chromium"))
             try:
-                page = browser.new_page(locale="ja-JP")
+                page = browser.new_context(locale="ja-JP").new_page()
                 page.set_default_timeout(65_000)
                 page.goto(address)
                 play(page, "Hello World")

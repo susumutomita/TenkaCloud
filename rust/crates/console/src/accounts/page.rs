@@ -4,8 +4,8 @@ use leptos::prelude::*;
 use tenkacloud_ui::http::{Call, Failure};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
-    Button, Cell, Confirm, Dialog, Empty, Kind, Loading, More, Notice, Panel, Row, Status, Table,
-    Title, Tone,
+    Button, Cell, Confirm, Dialog, Empty, Kind, Loading, Notice, Panel, Row, Status, Table, Title,
+    Tone,
 };
 
 use super::bulk::Import;
@@ -314,7 +314,7 @@ fn List(
         }
     };
     view! {
-        <More title=t.at("cloud_connections.aws_accounts") open=true>
+        <Panel minor=true title=t.at("cloud_connections.aws_accounts")>
             <div class="stack m">
                 <div>
                     <Button
@@ -327,7 +327,7 @@ fn List(
                 {about}
                 {move || list(Callback::new(move |()| table()))}
             </div>
-        </More>
+        </Panel>
         <Confirm
             title=t.at("competitor_accounts.delete_modal_header")
             open=asking

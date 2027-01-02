@@ -10,6 +10,7 @@ Ask one question only if essential information is missing. Prefer a small local 
 - Use a new 3–32 character lowercase ID with digits and hyphens, starting with a letter or digit.
 - Match the directory, metadata.json id, template problem tags and tests. Rename Compose services too.
 - Keep tenkacloud-pack.json requiredRuntimes in sync. See `tenkacloud pack schema`.
+- For a single AWS CloudFormation stack, keep common steps in `instructions`. Optional `environmentInstructions.simulator` and `environmentInstructions.aws` append public text for that runtime. Translate the same fields under `i18n.en`. Confirm reader support before sharing.
 - Write title, shortDescription, description and instructions in the user's language and include i18n.en with its hints (use name for the English title).
 - Explain the situation, goal, first action, workspace and what to submit, in that order.
   Do not disclose the answer, the weakness or how the verifier works.

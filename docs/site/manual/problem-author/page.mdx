@@ -43,6 +43,21 @@ tenkacloud pack example ./my-pack/problems/challenges/my-problem
 
 The first command creates a playable AWS example. The second adds a challenge using its directory name as its ID. In `instructions`, describe the situation, goal, first action, workspace and what to submit. Check the fields with `tenkacloud pack schema`.
 
+For a single AWS CloudFormation stack, keep the shared text in `instructions`. To add a paragraph for only one environment, set `environmentInstructions.simulator` or `environmentInstructions.aws` next to it. Provide the corresponding translations in `i18n.en`. Each language needs its own shared text. The host appends the matching public paragraph when it loads the problem. Selection depends on the stack runtime, in both solo play and team events. Existing events keep their pinned text. Without these fields, every line stays as written.
+
+For example, add the following next to the English instructions.
+
+```json
+{
+  "environmentInstructions": {
+    "simulator": "Read the sample status on this computer.",
+    "aws": "Read the sample status on AWS."
+  }
+}
+```
+
+Check the hosts that will use the pack before publishing it. The v3.3.0 reader rejects this field in a strict catalog and can accept an SDK pack without displaying its extra paragraph. Keep required steps in the shared text until all readers support this field.
+
 For AWS keep the `ExternalId` condition and grant `ParticipantViewerRole` read access only to challenge resources. Output `ParticipantViewerRoleArn` and, for the local console, `ParameterName`.
 
 Place each problem in `challenges/<id>/` or `battles/<id>/` under the directory named by `problemsRoot`. Startup and `pack validate` share checks. Fix the indicated fields at the relative paths and run validation again. For duplicate IDs, source numbers follow selection order. Check host capabilities such as Docker availability separately.

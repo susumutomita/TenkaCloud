@@ -5,7 +5,7 @@ use tenkacloud_ui::browser::{clock, window};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Authors, Badge, Button, External, Loading, More, Notice, Pairs, Panel, Status, Title, Tone,
+    Authors, Badge, Button, External, Loading, Notice, Pairs, Panel, Status, Title, Tone,
 };
 use tenkacloud_ui::router::{Link, use_router};
 use tenkacloud_ui::time::{local, since};
@@ -17,7 +17,7 @@ use crate::container::Container;
 use crate::division::ReadOnly;
 use crate::endpoints::{EndpointForm, Endpoints, Start};
 use crate::links::{Access, CompetitionNetwork};
-use crate::model::{AttackProbe, Deployment, Entry, Gate, Problem};
+use crate::model::{AttackProbe, Deployment, Entry, Gate, Problem, TeamView};
 use crate::panels::Panels;
 use crate::played::{Played, use_played};
 use crate::problems::{address, authors, kind, name};
@@ -79,11 +79,30 @@ pub fn ProblemPage(job: String) -> impl IntoView {
             match problem {
                 Some(problem) => {
                     let played = Played::provide(portal, problem);
-                    view! { <Known played=played>{back()}</Known> }.into_any()
+                    let won = Memo::new(move |_|portal.view.with(|view| view.as_ref().is_some_and(TeamView::solo_win)));
+                    view! { <Show when=move || won.get() fallback=move || view!{<Known played=played>{back()}</Known>}>
+                        <Review />
+                    </Show> }.into_any()
                 }
                 None => missing().into_any(),
             }
         }}
+    }
+}
+
+/// Keep the completed run on screen. Only the host supplies review material.
+#[component]
+fn Review() -> impl IntoView {
+    let played = use_played();
+    let t = use_t();
+    let title = played.part(move |problem| problem.title(t.locale()).to_owned());
+    let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
+    view! {
+        <Title text=title />
+        <crate::play::Solved />
+        <Writeup />
+        <crate::answer::ReviewedAnswers />
+        {move ||instructions.get().map(|text|view!{<Markdown source=text />})}
     }
 }
 
@@ -199,7 +218,7 @@ fn Known(played: Played, children: Children) -> impl IntoView {
         .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     view! {
         <Title text=title about=Signal::derive(about)>
-            <crate::play::Finish /> {(!local).then(children)}
+            {(!local).then(|| view!{<crate::play::Finish /> {children()} })}
         </Title>
         {move || view! { <Authors people=people.get() /> }}
         {move || lock.get().notice(t)}
@@ -208,58 +227,6 @@ fn Known(played: Played, children: Children) -> impl IntoView {
             <Open entry=entry />
         </Show>
     }
-}
-
-/// The catalog also describes the hosted environment. Keep shared instructions
-/// while skipping only explicitly labelled AWS paragraphs and sections.
-fn local_steps(text: &str) -> String {
-    if !text.lines().any(|line| {
-        matches!(
-            line.trim(),
-            "**AWS で動いているとき**" | "**If the problem runs on AWS**"
-        )
-    }) {
-        return text.to_owned();
-    }
-    let mut remote = false;
-    let mut fence = None;
-    text.lines()
-        .filter(|line| {
-            let label = line.trim();
-            if let Some(marker) = fence {
-                if label.starts_with(marker) {
-                    fence = None;
-                }
-                return !remote;
-            }
-            if let Some(marker) = ["```", "~~~"]
-                .into_iter()
-                .find(|marker| label.starts_with(marker))
-            {
-                fence = Some(marker);
-            } else if matches!(
-                label,
-                "**AWS で動いているとき**" | "**If the problem runs on AWS**"
-            ) {
-                remote = true;
-            } else if label.starts_with('#') || (label.starts_with("**") && label.ends_with("**")) {
-                remote = false;
-            } else if label.starts_with("AWS では、") || label.starts_with("On AWS, ") {
-                return false;
-            }
-            !remote
-        })
-        .map(|line| match line {
-            "問題のページの「ターミナル」で「接続」を押します。" => {
-                "「ターミナル」で「環境を開く」を押します。"
-            }
-            r#"Press "Connect" under "Terminal" on the page of this problem."# => {
-                r#"Press "Open the lab" under "Terminal"."#
-            }
-            _ => line,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// Everything of a problem that is not closed.
@@ -282,17 +249,13 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         .view
         .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
     if local {
-        let instructions = played.part(move |problem| {
-            problem.instructions(t.locale()).map(|text| {
-                if problem.in_simulator() && problem.terminal {
-                    local_steps(text)
-                } else {
-                    text.clone()
-                }
-            })
-        });
+        let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
         return view! {
-            {move ||instructions.get().map(|text|view!{<More title=t.at("play.instructions")><Markdown source=text /></More>})}
+            {move ||instructions.get().map(|text|view!{<Markdown source=text />})}
+            <Panel minor=true title=t.at("play.details")>
+                <Facts now=clock(30_000) local=true />
+                <Attacks />
+            </Panel>
             <Panel title=t.at("play.step_lab")>
                 <crate::links::Launch />
                 {endpoints.map(|endpoints|view!{<Start endpoints=endpoints />})}
@@ -577,15 +540,6 @@ fn Facts(now: ReadSignal<i64>, #[prop(optional)] local: bool) -> impl IntoView {
     move || {
         let (region, score, health, scored) = facts.get();
         let mut items = vec![];
-        if let Some(region) = region {
-            let region = view! { <code>{region}</code> }.into_any();
-            let label = if local {
-                "play.lab_location"
-            } else {
-                "problem_panel.region_label"
-            };
-            items.push((t.text(label), region));
-        }
         let score = format!("{score} pt").into_any();
         items.push((t.text("problem_panel.current_score_label"), score));
         if let Some(health) = health {
@@ -602,6 +556,15 @@ fn Facts(now: ReadSignal<i64>, #[prop(optional)] local: bool) -> impl IntoView {
             let text = t.fill(&format!("problem_panel.health_{}", health.overall), counts);
             let state = view! { <Status tone=tone>{text}</Status> }.into_any();
             items.push((t.text("problem_panel.health_label"), state));
+        }
+        if let Some(region) = region {
+            let region = view! { <code>{region}</code> }.into_any();
+            let label = if local {
+                "play.lab_location"
+            } else {
+                "problem_panel.region_label"
+            };
+            items.push((t.text(label), region));
         }
         let scored = since(scored.as_deref(), now.get(), t.locale()).into_any();
         items.push((t.text("problem_panel.last_scored_label"), scored));
@@ -750,9 +713,9 @@ fn Outputs() -> impl IntoView {
                 |(name, value): (String, String)| (name, view! { <code>{value}</code> }.into_any());
             let items = rest.into_iter().map(item).collect();
             view! {
-                <More title=t.text(if local {"play.lab_details"}else{"problem_panel.stack_outputs_detail_header"})>
+                <Panel minor=true title=t.text(if local {"play.lab_details"}else{"problem_panel.stack_outputs_detail_header"})>
                     <Pairs items=items columns=1 />
-                </More>
+                </Panel>
             }
         })
     };
@@ -846,12 +809,9 @@ fn Play() -> impl IntoView {
             <Panel title=title>
                 <div class="stack m">
                     <Alerts now=now />
-                    <Show when=move || !running.get()><Container /></Show>
-                    <Show when=move || running.get()><Running local=true /></Show>
-                    <More title=t.at("play.details")>
-                        <Show when=move || running.get()><Container /><Outputs /></Show>
-                        <Writeup /><Facts now=now local=true /><Attacks />
-                    </More>
+                    <Container />
+                    <Show when=move || running.get()><Running local=true /><Outputs /></Show>
+                    <Writeup />
                 </div>
             </Panel>
         }
@@ -864,10 +824,10 @@ fn Play() -> impl IntoView {
             actions=move || deployment(status.get(), t)
         >
             <div class="stack m">
+                <Facts now=now />
                 <Alerts now=now />
                 <Writeup />
                 <Container />
-                <Facts now=now />
                 <Attacks />
                 <Show when=move || running.get()>
                     <Running />
@@ -927,13 +887,13 @@ mod tests {
     }
 
     #[test]
-    fn local_simulator_keeps_the_local_paragraphs_in_both_languages() {
+    fn old_packs_keep_all_shared_steps_in_both_languages() {
         for (prefix, section) in [
             ("AWS では、", "**AWS で動いているとき**"),
             ("On AWS, ", "**If the problem runs on AWS**"),
         ] {
             let steps = format!(
-                "## One\n\n{prefix}remote.\n\nLocal step.\n\n{section}\n\nRemote steps.\n\n## Two\n\nLast step."
+                "## One\n\n{prefix}remote.\n\nLocal step.\n\n{section}\n\nRemote steps.\n\n## Two\n\nLast step.\n\n```\nAWS では、example\n```"
             );
             for simulator in [true, false] {
                 shown(
@@ -941,22 +901,12 @@ mod tests {
                     json!({"localPlay":true}),
                     |html, _| {
                         assert!(html.contains("Local step.") && html.contains("Last step."));
-                        assert_eq!(html.contains("Remote steps."), !simulator);
-                        assert_eq!(html.contains("remote."), !simulator);
+                        assert!(html.contains("Remote steps.") && html.contains("remote."));
+                        assert!(html.contains("AWS では、example"));
                     },
                 );
             }
         }
-    }
-
-    #[test]
-    fn only_explicit_alternatives_are_hidden() {
-        let original = "On AWS, use this example.\n";
-        assert_eq!(local_steps(original), original);
-        let both = "**AWS で動いているとき**\n\nRemote\n\n**主催者のパソコンで動いているとき**\n\n問題のページの「ターミナル」で「接続」を押します。\n\n```\nAWS では、example\n```";
-        let local = local_steps(both);
-        assert!(!local.contains("Remote"));
-        assert!(local.contains("環境を開く") && local.contains("AWS では、example"));
     }
 
     #[test]
@@ -972,6 +922,89 @@ mod tests {
                 },
             );
         }
+    }
+
+    #[test]
+    fn solo_instructions_are_visible_before_the_lab_and_answer() {
+        let added =
+            json!({"instructions":"Start **here**.", "scoring":{"kind":"flag","points":100}});
+        shown(added, json!({"localPlay":true}), |html, t| {
+            let intro = html.find("<strong>here</strong>").expect("full prompt");
+            let lab = html.find(&t.text("play.step_lab")).expect("lab");
+            let submit = html.find(&t.text("play.step_answer")).expect("answer");
+            assert!(intro < lab && lab < submit);
+            assert!(!html[..intro].contains("詳しい手順を読む"));
+        });
+    }
+
+    #[test]
+    fn solo_service_and_points_follow_the_prompt_without_a_toggle() {
+        shown(
+            json!({"instructions":"Read this prompt.", "score":42,
+                   "applicationStatus":{"overall":"healthy","healthyCount":1,"totalCount":1},
+                   "stackOutputs":{"Sample":"output value"}}),
+            json!({"localPlay":true}),
+            |html, t| {
+                let prompt = html.find("Read this prompt.").unwrap();
+                let points = html.find("42 pt").unwrap();
+                let health = html.find(&t.text("problem_panel.health_label")).unwrap();
+                let lab = html.find(&t.text("play.step_lab")).unwrap();
+                assert!(prompt < points && points < health && health < lab);
+                assert!(html.contains("output value"));
+                assert!(!html.contains("aria-expanded"));
+                assert!(!html.contains("problem-writeup"));
+            },
+        );
+    }
+
+    #[test]
+    fn solo_review_keeps_the_authorized_explanation_and_opened_hints_before_the_prompt() {
+        let solved = problem(
+            "p",
+            json!({"name":"Sample door","instructions":"Read the prompt.","score":100,
+                "writeup":"The sample opened.", "scoring":{"kind":"flag","points":100,"flagSubmitted":true,
+                    "hints":[{"id":"h","revealed":true,"content":"First clue","penalty":0},
+                             {"id":"paid","revealed":false,"content":"Not opened","penalty":10}]}}),
+        );
+        screen(
+            json!({"localPlay":true,"localPlayFinished":true,"totalScore":100,"problems":[solved]}),
+            |shown| {
+                let t = shown.t;
+                let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
+                let parts = [
+                    "Sample door",
+                    &t.text("play.won"),
+                    "100 点",
+                    "The sample opened.",
+                    "First clue",
+                    "Read the prompt.",
+                ];
+                let positions =
+                    parts.map(|part| html.find(part).unwrap_or_else(|| panic!("missing {part}")));
+                assert!(positions.is_sorted(), "{positions:?}");
+                assert!(!html.contains("Not opened"));
+                assert!(!html.contains("aria-expanded"));
+            },
+        );
+    }
+
+    #[test]
+    fn solo_win_stays_visible_without_motion_or_a_return_address() {
+        let solved = problem(
+            "p",
+            json!({"score":100,"scoring":{"kind":"flag","points":100,"flagSubmitted":true}}),
+        );
+        screen(
+            json!({"localPlay":true,"localPlayFinished":true,"totalScore":100,"problems":[solved]}),
+            |shown| {
+                let t = shown.t;
+                let html = view! { <ProblemPage job="job-p".to_owned() /> }.to_html();
+                assert!(html.contains("解けた") && html.contains("100"));
+                assert!(html.contains("celebration"));
+                assert!(html.contains(&t.text("nav.sign_out")));
+                assert!(!html.contains(&t.text("play.end")));
+            },
+        );
     }
 
     #[test]

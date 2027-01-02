@@ -106,10 +106,7 @@ fn PhaseNotice() -> impl IntoView {
             let at = [("at", starts.as_deref().map(local).unwrap_or_default())];
             view! {
                 <Notice title=t.fill(&format!("next_step.{name}_header"), at)>
-                    <details>
-                        <summary>{t.at("event_create.more_settings")}</summary>
-                        {go(tab)}
-                    </details>
+                    {go(tab)}
                 </Notice>
             }
             .into_any()

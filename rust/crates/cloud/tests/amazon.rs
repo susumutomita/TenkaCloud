@@ -434,6 +434,51 @@ fn only_the_dedicated_users_own_key_is_accepted() {
 }
 
 #[test]
+fn a_stack_pins_just_the_selected_note_in_each_language() {
+    run(async {
+        // Keep the sample edition and its saved-event projections unchanged.
+        let owned = tempfile::tempdir().unwrap();
+        let mut source = snapshot();
+        source.directory = owned.path().to_owned();
+        source.problem_root = source.directory.clone();
+        let sample = "battles/sample-server";
+        let path = source.directory.join(sample);
+        std::fs::create_dir_all(&path).unwrap();
+        let mut original = metadata(sample);
+        original["environmentInstructions"] =
+            json!({"simulator":"見本のローカル画面です。","aws":"見本の AWS 画面です。"});
+        original["i18n"]["en"]["environmentInstructions"] =
+            json!({"simulator":"Sample local screen.","aws":"Sample AWS screen."});
+        std::fs::write(path.join("metadata.json"), original.to_string()).unwrap();
+        std::fs::write(path.join("template.yaml"), support::template(sample)).unwrap();
+        for (stage, key) in [
+            (Stage::amazon().await?, "aws"),
+            (Stage::battle().await?, "simulator"),
+        ] {
+            let offer = stack_offer(std::slice::from_ref(&source), stage.hosting.features())?;
+            let sample = offer
+                .problems
+                .iter()
+                .find(|p| p.problem_id == BATTLE)
+                .unwrap();
+            let definition = &sample.definition;
+            let english = definition.member("english")?;
+            for (text, source) in [
+                (definition.member("instructions")?, &original),
+                (&english["instructions"], &original["i18n"]["en"]),
+            ] {
+                let common = source["instructions"].as_str().unwrap();
+                let note = source["environmentInstructions"][key].as_str().unwrap();
+                assert_eq!(text.as_str().unwrap(), format!("{common}\n\n{note}"));
+            }
+            assert!(english.get("environmentInstructions").is_none());
+            assert!(definition.member("environmentInstructions")?.is_null());
+        }
+        Ok(())
+    });
+}
+
+#[test]
 fn every_problem_that_can_be_scored_is_offered() {
     run(async {
         let stage = Stage::amazon().await?;

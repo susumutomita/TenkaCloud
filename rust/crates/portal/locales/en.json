@@ -592,7 +592,6 @@
     "lab_location": "Lab location",
     "lab_details": "Lab details",
     "disconnected": "Check that TenkaCloud is running on this computer.",
-    "instructions": "Read the full instructions",
     "runs_on": "Runs on: This computer",
     "connected": "Ready",
     "connection_settings": "Open connection settings",
@@ -607,7 +606,7 @@
     "ten_minutes": "10 minutes left",
     "nav": "Play",
     "host": "Host an event",
-    "all_challenges": "All challenges",
+    "all_challenges": "Back to challenges",
     "activity": "Go to the challenge",
     "failed": "The challenge page could not start.",
     "resume_failed": "Docker could not confirm that your lab is running. Check that Docker is ready, then choose Try again.",
@@ -617,6 +616,11 @@
     "clean": "Clean up",
     "aws": "Open AWS Console",
     "page": "Open challenge page",
-    "unavailable": "The challenge could not be opened."
+    "unavailable": "The challenge could not be opened.",
+    "won": "Solved!",
+    "points": "{score} points",
+    "next": "Choose the next challenge",
+    "action_failed": "Could not finish the action. Return to the list to check your progress.",
+    "retry_notice": "Could not check your progress. Check your connection and try again."
   }
 }
