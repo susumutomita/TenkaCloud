@@ -81,12 +81,14 @@ def check(browser, executable, directory, lang, resume):
             with page.expect_response("**/portal/me/submit-flag") as receipt:
                 field.press("Enter")
             assert receipt.value.ok and receipt.value.json()["kind"] == "ok"
+            page.get_by_role("button", name="ほかの問題を選ぶ" if ja else "Choose another challenge",
+                             exact=True).click()
             page.wait_for_url("**/play?result=*", timeout=90_000)
-            page.get_by_text(re.compile(r"100\s*(点|points)")).first.wait_for()
+            page.get_by_text(re.compile(r"100\s*(点|pt)")).first.wait_for()
             page.get_by_text("環境は片づけました。得点は残っています。" if ja
                              else "Your lab is closed and cleaned up.", exact=True).wait_for()
         else:
-            page.get_by_role("button", name="終わる" if ja else "End", exact=True).click()
+            page.get_by_role("button", name="やめる" if ja else "Stop", exact=True).click()
             expect(card.locator("h3")).to_contain_text("Hello World", timeout=90_000)
         page.close()
         print(lang, "resume, 100 points and cleanup" if resume else "end from list", "passed")

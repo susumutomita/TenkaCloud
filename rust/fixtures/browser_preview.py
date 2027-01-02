@@ -75,7 +75,7 @@ def play(context, url, lang, errors):
 def clean(tab, lang):
     page, organizer, participant, solo = tab
     participant.get_by_role(
-        "button", name="一覧で次の問題を選ぶ" if lang == "ja" else "Choose the next challenge", exact=True,
+        "button", name="ほかの問題を選ぶ" if lang == "ja" else "Choose another challenge", exact=True,
     ).click()
     solo.wait_for()
     assert not page.evaluate("localStorage.getItem('TenkaCloud.practice.hello-world')")

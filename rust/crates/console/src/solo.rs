@@ -8,7 +8,7 @@ use tenkacloud_core::PlayPhase;
 use tenkacloud_ui::browser;
 use tenkacloud_ui::cloudscape::svg;
 use tenkacloud_ui::http::{Call, path};
-use tenkacloud_ui::i18n::use_t;
+use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{
     Button, ChallengeCard, Confirm, Copy, External, Kind, Loading, Menu, Notice, Tone,
 };
@@ -238,26 +238,19 @@ pub fn PlayFilters(search: Search) -> impl IntoView {
     view! {<tenkacloud_ui::catalog::PlayFilters search=search themes=themes />}
 }
 
-pub fn advice(entry: &LeftOut) -> impl IntoView + use<> {
-    let t = use_t();
-    let message = match entry.lacks.as_str() {
-        "machine" => "solo.needs_machine",
-        "amazon" => "solo.needs_aws",
-        "docker" => "solo.needs_docker",
-        "clouds" => "solo.needs_cloud",
-        _ => "solo.missing",
-    };
+/// Where it says how a computer gets what it lacks for a problem.
+pub fn guide(lacks: &str, t: T) -> String {
     let guide = if t.ja() {
         "https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.ja.md"
     } else {
         "https://github.com/susumutomita/TenkaCloud/blob/main/docs/local-host.md"
     };
-    let link = if entry.lacks == "amazon" {
+    if lacks == "amazon" {
         let page = if t.ja() { "page.ja.mdx" } else { "page.mdx" };
         format!(
             "https://github.com/susumutomita/TenkaCloud/blob/main/docs/site/operate/deploy-paths/{page}"
         )
-    } else if entry.lacks == "machine" {
+    } else if lacks == "machine" {
         format!(
             "{guide}#{}",
             if t.ja() {
@@ -268,7 +261,19 @@ pub fn advice(entry: &LeftOut) -> impl IntoView + use<> {
         )
     } else {
         guide.to_owned()
+    }
+}
+
+pub fn advice(entry: &LeftOut) -> impl IntoView + use<> {
+    let t = use_t();
+    let message = match entry.lacks.as_str() {
+        "machine" => "solo.needs_machine",
+        "amazon" => "solo.needs_aws",
+        "docker" => "solo.needs_docker",
+        "clouds" => "solo.needs_cloud",
+        _ => "solo.missing",
     };
+    let link = guide(&entry.lacks, t);
     view! {<p>{t.at(message)}</p><External to=link>{t.at("solo.how")}</External>}
 }
 

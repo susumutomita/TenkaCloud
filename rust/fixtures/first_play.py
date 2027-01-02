@@ -132,9 +132,10 @@ def play(page, title, *, next_challenge=False):
     portal = urlsplit(problem)
     participant = f"{portal.scheme}://{portal.netloc}/"
     if title == "Hello World":
-        text = page.locator("main").inner_text()
-        order = ["すべての問題", "のこり", "はじめに", "最初の一手", "ゴール", "100 点",
-                 "AWS に入る", "見つけた値を入れる", "この問題をやめる"]
+        # A number and its unit stay in one line, so the space between them is not the usual one.
+        text = page.locator("main").inner_text().replace("\u00a0", " ")
+        order = ["問題一覧", "のこり", "はじめに", "最初の一手", "ゴール", "100 点",
+                 "AWS に入る", "見つけた値を提出する", "この問題をやめる"]
         positions = [text.index(label) for label in order]
         assert positions == sorted(positions)
         second = page.context.new_page()
@@ -145,7 +146,7 @@ def play(page, title, *, next_challenge=False):
     if title == "見本のコンテナ":
         assert not page.locator("#problem-writeup").count()
         assert "見本のドアが開いたので" not in page.locator("main").inner_text()
-        page.get_by_text("現在のスコア", exact=True).wait_for()
+        page.get_by_text("この問題のスコア", exact=True).wait_for()
     if title == "Hello World":
         # The ways into AWS have a page of their own, with the keys for commands beside the console.
         button.click()
@@ -177,18 +178,19 @@ def play(page, title, *, next_challenge=False):
         field.press("Enter")
     assert receipt.value.ok and receipt.value.json()["kind"] == "ok"
     page.get_by_role("heading", name="解けた！", exact=True).wait_for()
+    # It goes away by itself, so it is looked for first.
+    page.locator(".celebration").wait_for(state="attached")
     page.get_by_text(re.compile(r"100\s*点")).first.wait_for()
     page.get_by_role("button", name="自分の問題を作る", exact=True).wait_for()
-    assert page.locator(".celebration").count() == 1
-    assert page.get_by_role("button", name="終わる", exact=True).count() == 0
+    assert page.get_by_role("button", name="やめる", exact=True).count() == 0
     assert "のこり" not in page.locator("main").inner_text()
     assert page.url == problem
     if title == "見本のコンテナ":
         page.locator("#problem-writeup").get_by_text("見本のドアが開いたので、100 点です。").wait_for()
         # The number and its unit stand in one line.
         body = page.locator("main").inner_text().replace("\u00a0", " ")
-        labels = [title, "解けた！", "100 点", "一覧で次の問題を選ぶ", "自分の問題を作る",
-                  "見本のドアが開いたので", "本体のテストが使う見本の手順です。"]
+        labels = [title, "本体のテストが使う見本の手順です。", "解けた！", "100 点", "ほかの問題を選ぶ",
+                  "自分の問題を作る", "見本のドアが開いたので"]
         positions = [body.index(label) for label in labels]
         assert positions == sorted(positions)
         assert page.url == problem
@@ -202,7 +204,7 @@ def play(page, title, *, next_challenge=False):
         page.wait_for_url(problem)
         page.get_by_role("heading", name="解けた！", exact=True).wait_for()
     assert page.url == problem
-    page.get_by_role("button", name="一覧で次の問題を選ぶ", exact=True).click()
+    page.get_by_role("button", name="ほかの問題を選ぶ", exact=True).click()
     page.wait_for_url("**/play?result=*", timeout=90_000)
     page.get_by_text(re.compile(r"100\s*点")).first.wait_for()
     page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
@@ -211,8 +213,8 @@ def play(page, title, *, next_challenge=False):
 
 def end(page):
     """The button at the end of the page asks once more."""
-    page.get_by_role("button", name="終わる", exact=True).click()
-    page.get_by_role("dialog").get_by_role("button", name="終わる", exact=True).click()
+    page.get_by_role("button", name="やめる", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="やめる", exact=True).click()
 
 
 def battle(page):

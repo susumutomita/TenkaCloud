@@ -136,7 +136,7 @@ def display(browser, link, case, output):
             has=page.get_by_role("button", name="この問題で遊ぶ")
         ).first.get_by_role("button", name="この問題で遊ぶ").click()
         page.wait_for_url("http://127.0.0.1:5175/problems/*", timeout=150000)
-        finish = page.get_by_role("button", name=re.compile("^(終わる|End)$"))
+        finish = page.get_by_role("button", name=re.compile("^(やめる|Stop)$"))
         expect(finish).to_be_visible(timeout=60000)
         expect(page.locator("body")).not_to_contain_text("v3.3.0")
         expect(page.locator("body")).not_to_contain_text(BREW)
@@ -144,6 +144,7 @@ def display(browser, link, case, output):
             page.screenshot(path=output / "participant.png")
         with page.expect_response("**/portal/me/local-play/end") as ended:
             finish.click()
+            page.get_by_role("dialog").get_by_role("button", name=re.compile("^(やめる|Stop)$")).click()
         assert ended.value.ok
         page.wait_for_url("**/play?result=*", timeout=90000)
         page.get_by_text(re.compile("環境は片づけました|Your lab is closed and cleaned up")).first.wait_for(timeout=90000)

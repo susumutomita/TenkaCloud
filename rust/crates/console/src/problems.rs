@@ -5,8 +5,8 @@ use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Authors, Badge, Button, Challenge, ChallengeCard, Choice, Empty, Field, Line, Loading, Notice,
-    Pairs, Panel, Segments, Several, Title, Tone,
+    Authors, Badge, Button, Challenge, ChallengeCard, Choice, Empty, External, Field, Line,
+    Loading, Notice, Pairs, Panel, Segments, Several, Title, Tone,
 };
 use tenkacloud_ui::router::use_router;
 
@@ -270,9 +270,13 @@ pub fn LeftOut() -> impl IntoView {
     });
     let groups = move || {
         let group = |(says, ids): (String, Vec<String>)| {
+            // Whoever installed TenkaCloud has no copy of the document.
+            let needs_machine = says == t.text("problems.left_out_machine");
+            let link = needs_machine.then(|| crate::solo::guide("machine", t));
             view! {
                 <div>
                     <div class="strong">{says}</div>
+                    {link.map(|link| view! { <External to=link>{t.at("solo.how")}</External> })}
                     <div>{ids.join(", ")}</div>
                 </div>
             }
