@@ -5,12 +5,45 @@ use serde_json::Value;
 use tenkacloud_ui::browser::{self, Kept};
 use tenkacloud_ui::http::{Call, Failure, path};
 use tenkacloud_ui::i18n::{T, use_t};
-use tenkacloud_ui::parts::{Button, Kind, Loading, Notice, Panel, Tone};
+use tenkacloud_ui::parts::{Back, Button, Confirm, Kind, Loading, Notice, Panel, Tone};
 
-use crate::model::TeamView;
+use crate::model::{Gate, Problem, TeamView};
 use crate::state::{Portal, about, use_portal};
 
 const RETURN: &str = "TenkaCloud.return";
+/// The organizers' screen of a page that has the whole host in it.
+const ORGANIZER: &str = "https://organizer.example";
+
+/// Where a try ends that the screen of the organizers in this same page started. Such a page has
+/// an event for it, and shows it as a computer shows a run of one's own.
+fn page_finish(portal: Portal, event: &str) -> Option<String> {
+    let link = Kept::Tab.get(RETURN).filter(|_| portal.config().in_page)?;
+    let (kept, address) = link.split_once(' ')?;
+    let finish = address
+        .strip_prefix(ORGANIZER)?
+        .strip_prefix("/events#finish=")?;
+    let plain = !finish.is_empty() && finish.bytes().all(|byte| byte.is_ascii_hexdigit());
+    (kept == event && plain).then(|| address.to_owned())
+}
+
+/// Shows an event as a run of one's own, where it is one. Nothing but the screen depends on it.
+pub fn as_own_run(portal: Portal, mut view: TeamView) -> TeamView {
+    let event = view.team.event_id.as_deref();
+    if event.is_some_and(|event| page_finish(portal, event).is_some()) {
+        view.local_play = true;
+        view.local_play_finished = matches!(view.event_gate, Some(Gate::ScoringEnded))
+            || (!view.problems.is_empty() && view.problems.iter().all(Problem::cleared));
+    }
+    view
+}
+
+/// The same for whoever is signed in.
+pub fn page_end(portal: Portal) -> Option<String> {
+    let event = portal
+        .session
+        .with(|session| session.as_ref().map(|session| session.event_id.clone()))?;
+    page_finish(portal, &event)
+}
 
 async fn prepare(portal: Portal, t: T, back: &str) -> Result<String, Failure> {
     let mut requested = false;
@@ -71,7 +104,7 @@ pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl Into
         return ().into_any();
     }
     let origin = if !local_play && port == "page" && portal.config().in_page {
-        "https://organizer.example".to_owned()
+        ORGANIZER.to_owned()
     } else if local_play && port.parse::<u16>().is_ok() && !portal.config().in_page {
         format!("http://127.0.0.1:{port}")
     } else {
@@ -128,7 +161,7 @@ pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl Into
             None=>view!{<Loading />}.into_any(),
             Some(why)=>view!{<Notice tone=Tone::Bad>{why}</Notice>
                 <Button kind=Kind::Primary press=move |()|run()>{t.at("play.retry")}</Button>
-                <Button press=leave>{t.at("play.clean")}</Button>}.into_any()
+                <Button press=leave>{t.at("play.end")}</Button>}.into_any()
         }}
     </Panel></main>}
     .into_any()
@@ -137,6 +170,9 @@ pub fn Starting(ticket: String, #[prop(optional)] local_play: bool) -> impl Into
 /// The earlier handoff binds the return address to this participant session. It is navigation
 /// only: neither an event ID nor a URL authorizes organizer operations.
 pub fn local_return(portal: Portal) -> Option<String> {
+    if page_end(portal).is_some() {
+        return Some(format!("{ORGANIZER}/play"));
+    }
     [Kept::Tab, Kept::Always].into_iter().find_map(|storage| {
         let link = storage.get(RETURN)?;
         checked_return(portal, &link)
@@ -167,37 +203,10 @@ fn checked_return(portal: Portal, link: &str) -> Option<String> {
     }
 }
 
-#[component]
-pub fn Finish() -> impl IntoView {
-    let portal = use_portal();
-    let t = use_t();
-    let Some(link) = Kept::Tab.get(RETURN) else {
-        return ().into_any();
-    };
-    let Some((event, address)) = link.split_once(' ') else {
-        return ().into_any();
-    };
-    let current = portal
-        .session
-        .with_untracked(|s| s.as_ref().is_some_and(|s| s.event_id == event));
-    let own = if portal.config().in_page {
-        address.starts_with("https://organizer.example/events#finish=")
-    } else {
-        checked_return(portal, &link).is_some()
-    };
-    if !portal.config().local_play || !current || !own {
-        return ().into_any();
-    }
-    let address = address.to_owned();
-    let label = if address.ends_with("/play") {
-        "play.all_challenges"
-    } else {
-        "play.clean"
-    };
-    view!{<Button press=move |()|{portal.leave(); browser::open_here(&address);}>{t.at(label)}</Button>}.into_any()
-}
-
 pub fn results(portal: Portal) -> Option<String> {
+    if let Some(address) = page_end(portal) {
+        return Some(address);
+    }
     let address = local_return(portal)?;
     let event = portal
         .session
@@ -218,10 +227,71 @@ pub fn Exit() -> impl IntoView {
     } else {
         "nav.sign_out"
     };
-    view! {<Button press=move |()|{
+    let is_back = back.is_some();
+    let press = move |()| {
         portal.leave();
-        if let Some(address) = &back {browser::open_here(address);}
-    }>{t.at(label)}</Button>}
+        if let Some(address) = &back {
+            browser::open_here(address);
+        }
+    };
+    if is_back {
+        view! { <Back text=t.at(label) press=press /> }.into_any()
+    } else {
+        view! { <Button press=press>{t.at(label)}</Button> }.into_any()
+    }
+}
+
+/// Ends the run before it is solved. It stands at the very end of the page, far from the way
+/// back, because the environment is gone afterwards.
+#[component]
+pub fn End() -> impl IntoView {
+    let t = use_t();
+    let portal = use_portal();
+    let asks = RwSignal::new(false);
+    let busy = RwSignal::new(false);
+    let error = RwSignal::new(false);
+    let end = move |()| {
+        if let Some(address) = page_end(portal) {
+            portal.leave();
+            browser::open_here(&address);
+            return;
+        }
+        busy.set(true);
+        error.set(false);
+        spawn_local(async move {
+            let call = Call::post("portal/me/local-play/end");
+            let answer = portal.api().send::<Value>(call).await;
+            portal.refresh();
+            error.try_set(answer.is_err());
+            asks.try_set(false);
+            busy.try_set(false);
+        });
+    };
+    view! {
+        <section class="part stack s">
+            <h2>{t.at("play.stop_title")}</h2>
+            <p>{t.at("play.stop_about")}</p>
+            <div>
+                <Button off=busy press=move |()| asks.set(true)>
+                    {t.at("play.end")}
+                </Button>
+            </div>
+            {move || {
+                error
+                    .get()
+                    .then(|| view! { <Notice tone=Tone::Bad>{t.at("play.action_failed")}</Notice> })
+            }}
+        </section>
+        <Confirm
+            title=t.at("play.stop_title")
+            open=asks
+            action=t.at("play.end")
+            busy=busy
+            act=end
+        >
+            <p>{t.at("play.stop_about")}</p>
+        </Confirm>
+    }
 }
 
 #[component]

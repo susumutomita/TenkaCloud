@@ -58,7 +58,7 @@ impl Endpoints {
     }
 
     /// The addresses of the team's own services that nobody registered yet.
-    fn waiting(self) -> Vec<(String, String)> {
+    pub fn waiting(self) -> Vec<(String, String)> {
         let start = |slot: &Endpoint| {
             let target = slot.scoring_target.clone()?;
             (slot.overridable && slot.effective_url.is_none()).then(|| (slot.slot.clone(), target))

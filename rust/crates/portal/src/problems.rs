@@ -144,19 +144,8 @@ fn state(problem: &Problem, t: T) -> AnyView {
     .into_any()
 }
 
-/// Whether points come from something that is kept running, or from an answer.
-pub fn kind(problem: &Problem, entry: Option<&Entry>, t: T) -> AnyView {
-    match problem.is_battle(entry) {
-        Some(true) => view! { <Badge tone=Tone::Bad>"Battle"</Badge> },
-        Some(false) => view! { <Badge tone=Tone::Info>"Challenge"</Badge> },
-        None => view! {
-            <Badge tone=Tone::Quiet>{t.text("quests.category_uncategorized")}</Badge>
-        },
-    }
-    .into_any()
-}
-
-fn challenge(problem: &Problem, entry: Option<&Entry>, t: T) -> Challenge {
+/// What a problem is, in a few words: on its card, and again on its page.
+pub fn badges(problem: &Problem, entry: Option<&Entry>, t: T) -> Vec<(Tone, String)> {
     let mut badges = Vec::new();
     if problem.is_battle(entry) == Some(true) {
         badges.push((Tone::Bad, "Battle".into()));
@@ -185,11 +174,15 @@ fn challenge(problem: &Problem, entry: Option<&Entry>, t: T) -> Challenge {
     if problem.cleared() {
         badges.push((Tone::Good, t.text(tenkacloud_ui::catalog::SOLVED)));
     }
+    badges
+}
+
+fn challenge(problem: &Problem, entry: Option<&Entry>, t: T) -> Challenge {
     Challenge {
         name: name(problem, entry, t.locale()),
         to: address(&problem.job_id),
         authors: authors(problem, entry),
-        badges,
+        badges: badges(problem, entry, t),
         tags: entry.map(|e| e.tags.clone()).unwrap_or_default(),
         summary: entry
             .map(|e| e.about(t.locale()).to_owned())
@@ -463,7 +456,7 @@ pub fn Problems() -> impl IntoView {
             found.filter(|it| it.0.cleared() == cleared).count()
         })
     };
-    let still_open = move || format!("({})", count(false));
+    let still_open = move || format!("{} ({})", t.text("quests.section_unsolved"), count(false));
     let done = move || format!("{} ({})", t.text("quests.section_cleared"), count(true));
     let nothing = Memo::new(move |_| {
         let searches = search.with(|search| *search != Search::default());
@@ -489,12 +482,10 @@ pub fn Problems() -> impl IntoView {
             .into_any();
         }
         view! {
-            <Panel title=t.at("quests.section_unsolved") count=Signal::derive(still_open)>
-                {open}
-            </Panel>
-            <Panel minor=true title=Signal::derive(done)>
-                {cleared}
-            </Panel>
+            <h2>{still_open}</h2>
+            {open}
+            <h2>{done}</h2>
+            {cleared}
         }
         .into_any()
     };

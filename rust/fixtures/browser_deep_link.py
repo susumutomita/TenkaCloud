@@ -113,7 +113,7 @@ def run(browser, url, lang, width, problem, preview, screenshots):
         print(f"{lang} {width}px: Hello World reached 100 points")
     if problem in NAMES:
         # The sidebar is collapsed on phones. Use the control on the problem itself.
-        back = "問題一覧へ戻る" if lang == "ja" else "Back to problems"
+        back = "すべての問題" if lang == "ja" else "All challenges"
         participant.get_by_role("button", name=back, exact=True).click()
         if problem == "hello-world" and not preview:
             # Public Play keeps the solved challenge visible on its full catalog card.

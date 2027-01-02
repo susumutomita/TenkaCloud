@@ -5,13 +5,13 @@ use tenkacloud_ui::browser::{clock, window};
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Authors, Badge, Button, External, Loading, Notice, Pairs, Panel, Status, Title, Tone,
+    Authors, Back, Badge, External, Loading, Notice, Pairs, Panel, Status, Step, Title, Tone,
 };
+use tenkacloud_ui::points::Points;
 use tenkacloud_ui::router::{Link, use_router};
 use tenkacloud_ui::time::{local, since};
 use url::Url;
 
-use crate::access::provider_name;
 use crate::answer::{Answers, OneAnswer, Study};
 use crate::container::Container;
 use crate::division::ReadOnly;
@@ -20,7 +20,7 @@ use crate::links::{Access, CompetitionNetwork};
 use crate::model::{AttackProbe, Deployment, Entry, Gate, Problem, TeamView};
 use crate::panels::Panels;
 use crate::played::{Played, use_played};
-use crate::problems::{address, authors, kind, name};
+use crate::problems::{address, authors, badges, name};
 use crate::state::{trouble, use_portal};
 use crate::terminal::Terminal;
 use crate::workbench::Workbench;
@@ -40,9 +40,7 @@ pub fn ProblemPage(job: String) -> impl IntoView {
     let is_there = Memo::new(move |_| portal.problem(&wanted).is_some());
     let back = move || {
         view! {
-            <Button press=move |()| router.go("/problems")>
-                {t.at("problem_detail.back_button")}
-            </Button>
+            <Back text=t.at("play.all_challenges") press=move |()| router.go("/problems") />
         }
     };
     let missing = {
@@ -67,7 +65,8 @@ pub fn ProblemPage(job: String) -> impl IntoView {
                     .into_any()
             };
             view! {
-                <Title text=title>{back()}</Title>
+                <div>{back()}</div>
+                <Title text=title />
                 {state}
             }
         }
@@ -216,24 +215,37 @@ fn Known(played: Played, children: Children) -> impl IntoView {
     let local = portal
         .view
         .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
+    let badges = played.part(move |problem| entry.with(|entry| badges(problem, entry.as_ref(), t)));
+    let badges = move || {
+        let badge = |(tone, text)| view! { <Badge tone=tone>{text}</Badge> };
+        let badges = badges.get();
+        (!badges.is_empty()).then(
+            || view! { <div class="row">{badges.into_iter().map(badge).collect_view()}</div> },
+        )
+    };
     view! {
-        <Title text=title about=Signal::derive(about)>
-            {(!local).then(|| view!{<crate::play::Finish /> {children()} })}
-        </Title>
+        // A run of one's own has the same way back at the same place, beside its clock.
+        {(!local).then(|| view! { <div class="way-back">{children()}</div> })}
+        <Title text=title about=Signal::derive(about) />
+        {badges}
         {move || view! { <Authors people=people.get() /> }}
         {move || lock.get().notice(t)}
         <ReadOnly />
         <Show when=move || !closed.get()>
             <Open entry=entry />
         </Show>
+        {local.then(|| view! { <crate::play::End /> })}
     }
 }
 
-/// Everything of a problem that is not closed.
+/// Everything of a problem that is not closed, in the order in which somebody needs it: the goal,
+/// the way into the environment, the answer, and then what there is to look up. One's own run and
+/// an event have the same page.
 #[component]
 fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
     let t = use_t();
     let played = use_played();
+    let now = clock(30_000);
     // What a problem is does not change during an event.
     let known = entry.get_untracked();
     let has_endpoints = known
@@ -241,81 +253,116 @@ fn Open(entry: Memo<Option<Entry>>) -> impl IntoView {
         .is_some_and(|entry| !entry.endpoints.is_empty());
     let endpoints = has_endpoints.then(|| Endpoints::follow(played, t));
     let writes = !untrack(|| played.portal.read_only());
-    let panels = known
-        .clone()
-        .filter(|entry| writes && !entry.dashboard_slots.is_empty());
-    let local = played
-        .portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
-    if local {
-        let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
-        return view! {
-            {move ||instructions.get().map(|text|view!{<Markdown source=text />})}
-            <Panel minor=true title=t.at("play.details")>
-                <Facts now=clock(30_000) local=true />
-                <Attacks />
-            </Panel>
-            <Panel title=t.at("play.step_lab")>
-                <crate::links::Launch />
-                {endpoints.map(|endpoints|view!{<Start endpoints=endpoints />})}
-            </Panel>
-            <div id="activity" class="stack"><Play /></div>
-            {endpoints.map(|endpoints|view!{<EndpointForm endpoints=endpoints />})}
-            {panels.map(|entry|view!{<Panels entry=entry endpoints=endpoints />})}
-        }
-        .into_any();
-    }
+    let panels = known.filter(|entry| writes && !entry.dashboard_slots.is_empty());
+    let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
+    let network = played.part(|problem| problem.competition_network);
+    let running = played.part(is_running);
+    let lab = lab(played);
+    let opens = Memo::new(move |_| {
+        let waits = |endpoints: Endpoints| writes && !endpoints.waiting().is_empty();
+        lab.get() || endpoints.is_some_and(waits)
+    });
+    let status = played.part(|problem| problem.status);
+    let asked = played.part(asked_for);
+    let asks = Memo::new(move |_| running.get() && asked.get() != Asked::Nothing);
+    let second = Signal::derive(move || opens.get().then_some(2));
+    let first = Signal::derive(move || asks.get().then_some(1));
+    let about = played.part(move |problem| {
+        let console = problem.allows("console") && problem.aws_account_id.is_some();
+        console.then(|| {
+            t.text(if problem.in_simulator() {
+                "play.lab_practice"
+            } else {
+                "play.lab_account"
+            })
+        })
+    });
+    let about = move || about.get().unwrap_or_default();
+    // A terminal and an editor need the whole width of the page.
+    let beside = played.part(|problem| !problem.terminal && asked_for(problem) != Asked::Editor);
+    // What runs without trouble needs no word about it.
+    let state = move || {
+        let status = status.get();
+        (status != Deployment::Complete).then(|| deployment(status, t))
+    };
     view! {
-        <crate::links::Launch />
-        {endpoints.map(|endpoints| view! { <Start endpoints=endpoints /> })}
-        {known.is_some().then(|| view! { <Info entry=entry /> })}
-        <div id="activity" class="stack"><Play /></div>
-        {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}
+        <Alerts now=now />
+        <div class="task" class:beside=move || beside.get()>
+            <div class="stack read">
+                <Diagram entry=entry />
+                {move || instructions.get().map(|text| view! { <Markdown source=text /> })}
+            </div>
+            <div class="stack do">
+                <Facts />
+                <Show when=move || opens.get()>
+                    <Step
+                        number=first
+                        title=t.at("play.step_lab")
+                        about=Signal::derive(about)
+                        state=state
+                    >
+                        <crate::links::Launch />
+                        {endpoints.map(|endpoints| view! { <Start endpoints=endpoints /> })}
+                        <Container />
+                        <Show when=move || running.get()>
+                            <DockerTerminal />
+                            <Links />
+                        </Show>
+                    </Step>
+                </Show>
+                <div id="activity">
+                    <Show when=move || asks.get()>
+                        <Step number=second title=t.at("play.step_answer")>
+                            {move || match asked.get() {
+                                Asked::Study => view! { <Study /> }.into_any(),
+                                Asked::Flag => view! { <OneAnswer /> }.into_any(),
+                                Asked::Flags => view! { <Answers /> }.into_any(),
+                                Asked::Editor => view! { <Workbench /> }.into_any(),
+                                Asked::Nothing => ().into_any(),
+                            }}
+                        </Step>
+                    </Show>
+                </div>
+            </div>
+        </div>
         {panels.map(|entry| view! { <Panels entry=entry endpoints=endpoints /> })}
+        {endpoints.map(|endpoints| view! { <EndpointForm endpoints=endpoints /> })}
+        <Writeup />
+        <Attacks />
+        <Show when=move || network.get() && running.get()>
+            <CompetitionNetwork />
+        </Show>
+        <Details now=now />
     }
-    .into_any()
 }
 
+fn is_running(problem: &Problem) -> bool {
+    let session = problem.container_session.as_ref();
+    session.is_none_or(|session| session.status == "running")
+}
+
+/// Whether there is an environment to open, or one that is still on its way.
+fn lab(played: Played) -> Memo<bool> {
+    played.part(|problem| {
+        let status = problem.status;
+        let is_there = (problem.allows("console") && problem.aws_account_id.is_some())
+            || problem.terminal
+            || problem
+                .stack_outputs
+                .values()
+                .any(|value| is_address(value));
+        problem.container_session.is_some()
+            || (is_there && status == Deployment::Complete)
+            || !matches!(status, Deployment::Complete | Deployment::Unknown)
+    })
+}
+
+/// How the parts of the environment belong together.
 #[component]
-fn Info(entry: Memo<Option<Entry>>) -> impl IntoView {
+fn Diagram(entry: Memo<Option<Entry>>) -> impl IntoView {
     let t = use_t();
-    let played = use_played();
-    let facts = move || {
-        let entry = entry.get()?;
-        let provider = provider_name(entry.provider()).to_owned();
-        let tone = if provider == "AWS" {
-            Tone::Quiet
-        } else {
-            Tone::Good
-        };
-        let kind = played.part({
-            let entry = entry.clone();
-            move |problem| problem.is_battle(Some(&entry))
-        });
-        kind.track();
-        let kind = kind_of(played, &entry, t);
-        let items = vec![
-            (t.text("problem_detail.info_category"), kind),
-            (
-                t.text("problem_detail.info_difficulty"),
-                t.difficulty(entry.difficulty).into_any(),
-            ),
-            (
-                t.text("problem_detail.info_runtime"),
-                view! { <Badge tone=tone>{provider}</Badge> }.into_any(),
-            ),
-        ];
-        Some(view! {
-            <Pairs items=items columns=2 apart=true />
-            <div>
-                <strong>{t.text("problem_detail.info_description_label")}</strong>
-                <p class="said">{entry.about(t.locale()).to_owned()}</p>
-            </div>
-        })
-    };
     let broken = RwSignal::new(false);
-    let diagram = move || {
+    move || {
         let source = entry.read().as_ref()?.diagram(t.locale())?.to_owned();
         let picture = if broken.get() {
             view! {
@@ -338,30 +385,7 @@ fn Info(entry: Memo<Option<Entry>>) -> impl IntoView {
                 {picture}
             </figure>
         })
-    };
-    let instructions = played.part(move |problem| problem.instructions(t.locale()).cloned());
-    let instructions = move || {
-        instructions.get().map(|text| {
-            view! {
-                <div>
-                    <strong>{t.text("problem_detail.info_instructions_label")}</strong>
-                    <Markdown source=text />
-                </div>
-            }
-        })
-    };
-    view! {
-        <Panel title=t.at("problem_detail.info_header")>
-            <div class="stack m">{facts} {diagram} {instructions}</div>
-        </Panel>
     }
-}
-
-fn kind_of(played: Played, entry: &Entry, t: T) -> AnyView {
-    let problem = played.portal.problem(&played.job.read_value());
-    problem
-        .map(|problem| kind(&problem, Some(entry), t))
-        .into_any()
 }
 
 fn scoring_kind(problem: &Problem) -> Option<&'static str> {
@@ -517,7 +541,7 @@ fn Writeup() -> impl IntoView {
         Some(view! {
             {hint}
             <div id="problem-writeup" tabindex="-1">
-                <Panel minor=true title=t.text("problem_panel.writeup_heading")>
+                <Panel title=t.text("problem_panel.writeup_heading")>
                     <Markdown source=text />
                 </Panel>
             </div>
@@ -525,21 +549,30 @@ fn Writeup() -> impl IntoView {
     }
 }
 
+/// The points so far and whether the services of the team answer.
 #[component]
-fn Facts(now: ReadSignal<i64>, #[prop(optional)] local: bool) -> impl IntoView {
+fn Facts() -> impl IntoView {
     let t = use_t();
     let played = use_played();
     let facts = played.part(|problem| {
+        let scoring = problem.scoring.as_ref();
+        let worth = scoring.map(|scoring| {
+            let flags = scoring.flags.iter().map(|flag| flag.points);
+            scoring.points.unwrap_or_else(|| flags.sum::<Points>())
+        });
         (
-            problem.region.clone().filter(|region| !region.is_empty()),
             problem.score,
+            worth.filter(|worth| *worth > Points::default()),
             problem.application_status.clone(),
-            problem.last_scored_at.clone(),
         )
     });
     move || {
-        let (region, score, health, scored) = facts.get();
+        let (score, worth, health) = facts.get();
         let mut items = vec![];
+        if let Some(worth) = worth {
+            let worth = format!("{worth} pt").into_any();
+            items.push((t.text("problem_panel.worth_label"), worth));
+        }
         let score = format!("{score} pt").into_any();
         items.push((t.text("problem_panel.current_score_label"), score));
         if let Some(health) = health {
@@ -557,6 +590,43 @@ fn Facts(now: ReadSignal<i64>, #[prop(optional)] local: bool) -> impl IntoView {
             let state = view! { <Status tone=tone>{text}</Status> }.into_any();
             items.push((t.text("problem_panel.health_label"), state));
         }
+        view! { <div class="facts"><Pairs items=items columns=3 /></div> }
+    }
+}
+
+/// What nobody needs for the next step, but may want to look up.
+#[component]
+fn Details(now: ReadSignal<i64>) -> impl IntoView {
+    let t = use_t();
+    let played = use_played();
+    let local = played
+        .portal
+        .view
+        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
+    let facts = played.part(|problem| {
+        (
+            scoring_kind(problem),
+            problem.region.clone().filter(|region| !region.is_empty()),
+            problem.last_scored_at.clone(),
+        )
+    });
+    let outputs = played.part(|problem| {
+        let outputs = problem.stack_outputs.iter();
+        let outputs = outputs.filter(|(_, value)| is_running(problem) && !is_address(value));
+        let output = |(name, value): (&String, &String)| (name.clone(), value.clone());
+        outputs.map(output).collect::<Vec<_>>()
+    });
+    let items = move || {
+        let (kind, region, scored) = facts.get();
+        let mut items = vec![];
+        if let Some(kind) = kind {
+            items.push((
+                t.text("problem_panel.scoring_label"),
+                t.text(kind).into_any(),
+            ));
+        }
+        let scored = since(scored.as_deref(), now.get(), t.locale()).into_any();
+        items.push((t.text("problem_panel.last_scored_label"), scored));
         if let Some(region) = region {
             let region = view! { <code>{region}</code> }.into_any();
             let label = if local {
@@ -566,9 +636,17 @@ fn Facts(now: ReadSignal<i64>, #[prop(optional)] local: bool) -> impl IntoView {
             };
             items.push((t.text(label), region));
         }
-        let scored = since(scored.as_deref(), now.get(), t.locale()).into_any();
-        items.push((t.text("problem_panel.last_scored_label"), scored));
-        view! { <Pairs items=items columns=1 /> }
+        let output =
+            |(name, value): (String, String)| (name, view! { <code>{value}</code> }.into_any());
+        items.extend(outputs.get().into_iter().map(output));
+        items
+    };
+    view! {
+        <section class="part stack s">
+            <h2>{t.at("play.lab_details")}</h2>
+            {move || view! { <Pairs items=items() columns=3 /> }}
+            <Container stop=true />
+        </section>
     }
 }
 
@@ -629,7 +707,7 @@ fn Attacks() -> impl IntoView {
     let some = Memo::new(move |_| probes.with(|probes| !probes.is_empty()));
     view! {
         <Show when=move || some.get()>
-            <Panel minor=true title=t.at("problem_panel.attack_probes_header") actions=summary>
+            <Panel title=t.at("problem_panel.attack_probes_header") actions=summary>
                 <p class="faint small">{t.at("problem_panel.attack_probes_intro")}</p>
                 {move || probes.get().into_iter().enumerate().map(probe).collect_view()}
             </Panel>
@@ -660,16 +738,18 @@ fn is_address(value: &str) -> bool {
     value.starts_with("http://") || value.starts_with("https://")
 }
 
-/// What the environment gave: ways to its services first, and the rest for those who want it.
+/// The ways to the services of the environment, but for the one with the large button.
 #[component]
-fn Outputs() -> impl IntoView {
+fn Links() -> impl IntoView {
     let t = use_t();
     let played = use_played();
-    let local = played
-        .portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|v| v.local_play));
-    let outputs = played.part(|problem| problem.stack_outputs.clone());
+    let links = played.part(|problem| {
+        let first = crate::links::page(problem).map(|(name, _)| name);
+        let links = problem.stack_outputs.iter();
+        let links = links.filter(|(name, value)| is_address(value) && Some(*name) != first);
+        let link = |(name, value): (&String, &String)| (name.clone(), value.clone());
+        links.map(link).collect::<Vec<_>>()
+    });
     let page = window().and_then(|window| window.location().hostname().ok());
     let page = page.unwrap_or_default();
     let link = move |(name, address): (String, String)| {
@@ -690,13 +770,8 @@ fn Outputs() -> impl IntoView {
         };
         (name, shown.into_any())
     };
-    let part = move |addresses: bool| {
-        let outputs = outputs.get().into_iter();
-        let outputs = outputs.filter(|(_, value)| is_address(value) == addresses);
-        outputs.collect::<Vec<_>>()
-    };
-    let links = move || {
-        let links = part(true);
+    move || {
+        let links = links.get();
         (!links.is_empty()).then(|| {
             let items = links.into_iter().map(&link).collect();
             view! {
@@ -705,23 +780,20 @@ fn Outputs() -> impl IntoView {
                 </Panel>
             }
         })
-    };
-    let rest = move || {
-        let rest = part(false);
-        (!rest.is_empty()).then(|| {
-            let item =
-                |(name, value): (String, String)| (name, view! { <code>{value}</code> }.into_any());
-            let items = rest.into_iter().map(item).collect();
-            view! {
-                <Panel minor=true title=t.text(if local {"play.lab_details"}else{"problem_panel.stack_outputs_detail_header"})>
-                    <Pairs items=items columns=1 />
-                </Panel>
-            }
-        })
-    };
+    }
+}
+
+/// The terminal of a container. The one of an environment in AWS is its first way in.
+#[component]
+fn DockerTerminal() -> impl IntoView {
+    let played = use_played();
+    let terminal = played.part(|problem| {
+        problem.terminal && problem.status == Deployment::Complete && !problem.lab_terminal()
+    });
     view! {
-        {links}
-        {rest}
+        <Show when=move || terminal.get()>
+            <Terminal problem=played.id.get_value() />
+        </Show>
     }
 }
 
@@ -736,7 +808,7 @@ enum Asked {
     Nothing,
 }
 
-fn asked(problem: &Problem) -> Asked {
+fn asked_for(problem: &Problem) -> Asked {
     let kind = problem.scoring.as_ref().map(|scoring| &*scoring.kind);
     match kind {
         _ if problem.submission.is_some() => Asked::Study,
@@ -746,96 +818,6 @@ fn asked(problem: &Problem) -> Asked {
         Some("multi-flag") => Asked::Flags,
         _ => Asked::Nothing,
     }
-}
-
-/// Everything that needs the environment to run.
-#[component]
-fn Running(#[prop(optional)] local: bool) -> impl IntoView {
-    let played = use_played();
-    let network = played.part(|problem| problem.competition_network);
-    let terminal = played.part(move |problem| {
-        problem.terminal
-            && problem.status == Deployment::Complete
-            && !(local && problem.lab_terminal())
-    });
-    let asked = played.part(asked);
-    view! {
-        <Show when=move || network.get()>
-            <CompetitionNetwork />
-        </Show>
-        <Show when=move || terminal.get()>
-            <Terminal problem=played.id.get_value() />
-        </Show>
-        {(!local).then(||view!{<Outputs />})}
-        {move || match asked.get() {
-            Asked::Study => view! { <Study /> }.into_any(),
-            Asked::Flag => view! { <OneAnswer /> }.into_any(),
-            Asked::Flags => view! { <Answers /> }.into_any(),
-            Asked::Editor => view! { <Workbench /> }.into_any(),
-            Asked::Nothing => ().into_any(),
-        }}
-    }
-}
-
-#[component]
-fn Play() -> impl IntoView {
-    let t = use_t();
-    let played = use_played();
-    let now = clock(30_000);
-    let title = played.part(move |problem| problem.title(t.locale()).to_owned());
-    let score = played.part(|problem| (scoring_kind(problem), problem.score));
-    let about = move || match score.get() {
-        (Some(kind), score) => format!("{} / {score} pt", t.text(kind)),
-        (None, score) => format!("{score} pt"),
-    };
-    let status = played.part(|problem| problem.status);
-    let local = played
-        .portal
-        .view
-        .with_untracked(|view| view.as_ref().is_some_and(|view| view.local_play));
-    let running = played.part(|problem| {
-        let session = problem.container_session.as_ref();
-        session.is_none_or(|session| session.status == "running")
-    });
-    if local {
-        let title = played.part(move |problem| {
-            t.text(if problem.can_be_finished() {
-                "play.step_answer"
-            } else {
-                "play.step_activity"
-            })
-        });
-        return view! {
-            <Panel title=title>
-                <div class="stack m">
-                    <Alerts now=now />
-                    <Container />
-                    <Show when=move || running.get()><Running local=true /><Outputs /></Show>
-                    <Writeup />
-                </div>
-            </Panel>
-        }
-        .into_any();
-    }
-    view! {
-        <Panel
-            title=title
-            about=Signal::derive(about)
-            actions=move || deployment(status.get(), t)
-        >
-            <div class="stack m">
-                <Facts now=now />
-                <Alerts now=now />
-                <Writeup />
-                <Container />
-                <Attacks />
-                <Show when=move || running.get()>
-                    <Running />
-                </Show>
-            </div>
-        </Panel>
-    }
-    .into_any()
 }
 
 #[cfg(test)]
@@ -926,21 +908,63 @@ mod tests {
 
     #[test]
     fn solo_instructions_are_visible_before_the_lab_and_answer() {
-        let added =
-            json!({"instructions":"Start **here**.", "scoring":{"kind":"flag","points":100}});
+        let added = json!({"instructions":"Start **here**.", "awsAccountId":"demo",
+                   "scoring":{"kind":"flag","points":100}});
+        // An event has the same page.
+        for local in [true, false] {
+            shown(added.clone(), json!({"localPlay":local}), |html, t| {
+                let intro = html.find("<strong>here</strong>").expect("full prompt");
+                let worth = html.find("100 pt").expect("what it is worth");
+                let lab = html.find(&t.text("play.step_lab")).expect("lab");
+                let submit = html.find(&t.text("play.step_answer")).expect("answer");
+                let numbers: Vec<_> = html.match_indices("step-number").collect();
+                assert_eq!(numbers.len(), 2, "{html}");
+                let details = html.find(&t.text("play.lab_details")).expect("details");
+                assert!(intro < worth && worth < lab && lab < submit && submit < details);
+                assert!(!html.contains("aria-expanded"));
+                assert!(!html.contains("片づける"));
+            });
+        }
+    }
+
+    #[test]
+    fn a_problem_without_an_environment_has_only_the_answer() {
+        let added = json!({"scoring":{"kind":"flag","points":100}});
         shown(added, json!({"localPlay":true}), |html, t| {
-            let intro = html.find("<strong>here</strong>").expect("full prompt");
-            let lab = html.find(&t.text("play.step_lab")).expect("lab");
-            let submit = html.find(&t.text("play.step_answer")).expect("answer");
-            assert!(intro < lab && lab < submit);
-            assert!(!html[..intro].contains("詳しい手順を読む"));
+            assert!(!html.contains(&t.text("play.step_lab")), "{html}");
+            assert!(html.contains(&t.text("play.step_answer")));
+            assert!(!html.contains("step-number"), "{html}");
         });
+    }
+
+    #[test]
+    fn the_way_in_stands_in_the_first_step_and_only_once() {
+        let added = json!({
+            "scoring": { "kind": "flag", "points": 100 },
+            "stackOutputs": {
+                "Door": "http://127.0.0.1:4400/__join?ticket=a", "Help": "http://127.0.0.1:4401/",
+            },
+        });
+        for local in [true, false] {
+            shown(added.clone(), json!({"localPlay":local}), |html, t| {
+                let button = format!("<span>{}", t.text("play.open_lab"));
+                assert_eq!(html.matches(&button).count(), 1, "{html}");
+                assert!(!html.contains(">Door<"), "{html}");
+                let lab = html.find(&t.text("play.step_lab")).expect("lab");
+                let way = html.find(&button).expect("the way in");
+                let other = html
+                    .find("http://127.0.0.1:4401/")
+                    .expect("the other service");
+                let answer = html.find(&t.text("play.step_answer")).expect("answer");
+                assert!(lab < way && way < other && other < answer);
+            });
+        }
     }
 
     #[test]
     fn solo_service_and_points_follow_the_prompt_without_a_toggle() {
         shown(
-            json!({"instructions":"Read this prompt.", "score":42,
+            json!({"instructions":"Read this prompt.", "score":42, "awsAccountId":"demo",
                    "applicationStatus":{"overall":"healthy","healthyCount":1,"totalCount":1},
                    "stackOutputs":{"Sample":"output value"}}),
             json!({"localPlay":true}),
@@ -1020,7 +1044,7 @@ mod tests {
                 "{html}"
             );
             assert!(html.contains("href=\"http://127.0.0.1:4400/\""), "{html}");
-            assert!(html.contains("b-1") && html.contains("+70 pt"), "{html}");
+            assert!(html.contains("b-1") && html.contains("70 pt"), "{html}");
             assert!(html.contains(&t.text("problem_panel.kind_flag")), "{html}");
         });
     }

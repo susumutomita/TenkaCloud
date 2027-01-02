@@ -137,26 +137,38 @@ fn App() -> impl IntoView {
     .into_any()
 }
 
+/// The menu of the screens that a run of one's own was opened from, so that it stays the same.
+fn own_places(back: &str) -> Vec<Section> {
+    let origin = back.trim_end_matches("/play");
+    let place = |path, name| Place {
+        origin: Some(origin.to_owned()),
+        ..Place::new(path, name)
+    };
+    let play = Place {
+        here: true,
+        ..place("/play", "play.nav")
+    };
+    let first = vec![
+        play,
+        place("/create", tenkacloud_ui::author::NAV),
+        place("/events/new", "play.host"),
+    ];
+    let hosting = vec![
+        place("/events", "nav.events"),
+        place("/problems", "nav.problems"),
+        place("/competitor-accounts", "nav.connections"),
+    ];
+    vec![("", first), ("", hosting)]
+}
+
 fn places(portal: Portal) -> Vec<Section> {
     if portal
         .view
         .with(|view| view.as_ref().is_some_and(|view| view.local_play))
     {
-        let Some(address) = crate::play::local_return(portal) else {
-            return Vec::new();
-        };
-        let origin = address.trim_end_matches("/play");
-        let place = |path, name| Place {
-            origin: Some(origin.to_owned()),
-            ..Place::new(path, name)
-        };
-        return vec![(
-            "",
-            vec![
-                place("/play", "play.nav"),
-                place("/create", tenkacloud_ui::author::NAV),
-            ],
-        )];
+        return crate::play::local_return(portal)
+            .map(|back| own_places(&back))
+            .unwrap_or_default();
     }
     let news = Place {
         waiting: portal.unread(),
@@ -451,7 +463,6 @@ fn Inside() -> impl IntoView {
             places=Signal::derive(move || places(portal))
             location=|| view! { <RunPlace /> }
             tools=|| view! { <Tools /> }
-            speaks=true
         >
             <Moments also=move || console.trouble(t) />
             {move || match shown.get() {
@@ -505,12 +516,6 @@ mod tests {
                 "problems":[problem("p",json!({}))]});
             show(view, |shown| {
                 let router = use_router();
-                assert!(
-                    places(shown.portal)
-                        .iter()
-                        .flat_map(|(_, links)| links)
-                        .all(|link| link.name != "play.host")
-                );
                 assert_eq!(
                     step(shown.portal, router),
                     if finished { Step::Login } else { Step::Inside }
@@ -521,6 +526,36 @@ mod tests {
                 }
             });
         }
+    }
+
+    #[test]
+    fn a_run_keeps_the_menu_of_the_screens_it_came_from() {
+        use crate::testing::{problem, screen as show};
+        use serde_json::json;
+        let view = json!({"localPlay":true,"problems":[problem("p",json!({}))]});
+        show(view, |shown| {
+            // Nobody knows yet where it came from.
+            assert!(places(shown.portal).is_empty());
+            let back = "http://127.0.0.1:5174/play";
+            let menu = own_places(back);
+            let links: Vec<_> = menu.iter().flat_map(|(_, links)| links).collect();
+            let paths: Vec<_> = links.iter().map(|link| link.path).collect();
+            assert_eq!(
+                paths,
+                [
+                    "/play",
+                    "/create",
+                    "/events/new",
+                    "/events",
+                    "/problems",
+                    "/competitor-accounts"
+                ]
+            );
+            let origin = Some("http://127.0.0.1:5174");
+            assert!(links.iter().all(|link| link.origin.as_deref() == origin));
+            let here: Vec<_> = links.iter().filter(|link| link.here).collect();
+            assert!(matches!(&here[..], [play] if play.path == "/play"));
+        });
     }
 
     #[test]

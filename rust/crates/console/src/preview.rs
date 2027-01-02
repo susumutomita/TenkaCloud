@@ -6,7 +6,7 @@ use serde_json::json;
 use tenkacloud_ui::browser::{self, Kept};
 use tenkacloud_ui::http::{Call, path};
 use tenkacloud_ui::i18n::use_t;
-use tenkacloud_ui::parts::{Button, Kind, Loading, Panel};
+use tenkacloud_ui::parts::{Button, Kind, Loading};
 
 use crate::accounts::Accounts;
 use crate::catalog::{Problem, use_offers};
@@ -21,6 +21,8 @@ pub fn local(console: Console) -> bool {
 }
 
 const RETURN: &str = "TenkaCloud.solo.return";
+/// As long as one try takes on a computer.
+const MINUTES: u64 = 60;
 
 fn slot(problem: &Problem) -> String {
     format!("TenkaCloud.practice.{}", problem.id)
@@ -136,8 +138,8 @@ async fn prepare(
         // Ready includes on-demand containers, started by the participant after sign-in.
         if state.status == Status::Ready {
             if state.starts_at.is_none() {
-                let start =
-                    Call::patch(path(["events", id, "schedule"])).json(json!({"startNow":true}));
+                let start = Call::patch(path(["events", id, "schedule"]))
+                    .json(json!({"startNow":true,"durationMinutes":MINUTES}));
                 console.tell(start).await.map_err(|e| e.to_string())?;
             }
             let config = console.config();
@@ -236,14 +238,23 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
             return view! {<p>{move ||offers.error.get()}</p><Loading />}.into_any();
         };
         let excluded = crate::solo::unavailable(&catalog, search, None);
+        let started = |problem: &Problem| {
+            let kept = Kept::for_host(console.config().in_page);
+            kept.get(&slot(problem)).is_some()
+        };
         let playable =
             |p: &Problem| p.clouds().is_empty() || (practice.get() && p.clouds() == ["aws"]);
         let failure = error.get();
+        let active = catalog
+            .items
+            .iter()
+            .find(|p| started(p))
+            .map(|p| p.id.clone());
         let items = detail.get_value().map(|p| vec![p]).unwrap_or_else(|| {
             catalog.play_list(
                 t,
                 search,
-                None,
+                active.as_deref(),
                 failure.as_ref().map(|(id, _)| id.as_str()),
                 playable,
                 |_| false,
@@ -265,15 +276,15 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                 choice == Action::Play && index == 0
             };
             let kind = if primary { Kind::Primary } else { Kind::Normal };
+            let ready = playable(&problem);
+            let exists = started(&problem);
             let action = if retry.is_some() {
                 "preview.retry"
+            } else if exists {
+                "solo.continue"
             } else {
                 tenkacloud_ui::catalog::PLAY
             };
-            let ready = playable(&problem);
-            let exists = Kept::for_host(console.config().in_page)
-                .get(&slot(&problem))
-                .is_some();
             let problem = StoredValue::new(problem);
             let remove = move |()| {
                 if busy.get_untracked() {
@@ -332,33 +343,48 @@ pub fn Play(#[prop(optional)] detail: Option<Problem>) -> impl IntoView {
                     {retry.map(|(_,why)|view!{<p role="alert">{why}</p>})}
                     <div class="row">
                         {action}
-                        {exists.then(||view!{<Button press=remove>{t.at("event_create.clean_up")}</Button>})}
+                        {exists.then(||view!{<Button press=remove>{t.at("solo.end")}</Button>})}
                     </div>
                 </ChallengeCard>
-            }.into_any()
+            }
+            .into_any()
         };
+        let featured = items.first().map(|first| {
+            if started(first) {
+                "solo.playing"
+            } else if first.registered {
+                "solo.own"
+            } else {
+                "solo.first"
+            }
+        });
         let mut rows = items.into_iter().enumerate();
         let hero = rows.next().map(&card);
         if detail.with_value(Option::is_some) {
             return hero.into_any();
         }
-        let rows = rows.map(card).collect_view();
+        let rows: Vec<_> = rows.map(card).collect();
+        let more = !rows.is_empty() || !excluded.is_empty();
         view! {
-            {(hero.is_none() && excluded.is_empty()).then(||view!{<p>{t.at("solo.empty")}</p>})}
-            {hero}<div class="cards">{rows}{excluded}</div>
+            {(hero.is_none() && !more).then(||view!{<p>{t.at("solo.empty")}</p>})}
+            {featured.map(|title|view!{<h2>{t.at(title)}</h2>})}{hero}
+            {more.then(||view!{<h2>{t.at("solo.all")}</h2><div class="cards">{rows}{excluded}</div>})}
         }
         .into_any()
     };
     if detail.with_value(Option::is_some) {
         return cards.into_any();
     }
+    // The same page as the one on a computer, where `solo` shows it.
     view! {
-        <Panel title=t.at("solo.pick")>
-            <div class="stack play-list">
-                <div hidden=move || busy.get()><PlayFilters search=search /></div>
-                {cards}
+        <section class="stack play-list">
+            <div hidden=move || busy.get() class="play-search">
+                <h1>{t.at("solo.pick")}</h1>
+                <p>{t.at("solo.free")}</p>
+                <PlayFilters search=search />
             </div>
-        </Panel>
+            {cards}
+        </section>
     }
     .into_any()
 }

@@ -314,7 +314,7 @@ fn List(
         }
     };
     view! {
-        <Panel minor=true title=t.at("cloud_connections.aws_accounts")>
+        <Panel title=t.at("cloud_connections.aws_accounts")>
             <div class="stack m">
                 <div>
                     <Button

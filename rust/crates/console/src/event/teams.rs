@@ -37,7 +37,7 @@ fn Handout(team_keys: bool) -> impl IntoView {
     let step = move |key| view! { <li>{t.at(key)}</li> };
     let steps = steps.into_iter().chain(after).map(step).collect_view();
     view! {
-        <Panel minor=true title=t.at("event_detail.participants_header")>
+        <Panel title=t.at("event_detail.participants_header")>
             <Columns>
                 <Fact label=t.at("event_detail.participants_portal_url")>
                     <div class="row">
@@ -698,7 +698,7 @@ fn TeamList(team_keys: bool) -> impl IntoView {
         view! { <Table heads=heads rows=rows /> }.into_any()
     };
     view! {
-        <Panel minor=true title=title about=t.at(about)>
+        <Panel title=title about=t.at(about)>
             {table}
         </Panel>
         <Rotation team=turning />

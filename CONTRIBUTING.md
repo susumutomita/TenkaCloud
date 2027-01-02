@@ -36,6 +36,7 @@ No change needs a cloud account to be developed and tested. Only problems that r
 | Rules, the host, its interfaces, the shared service | [`rust/`](./rust/README.md), with a table of its crates |
 | Who is responsible for what, and trust boundaries | [Architecture](./docs/architecture/README.md) |
 | Who may reach what in each cloud | [Access design](./docs/architecture/cloud-access.md) |
+| Screens: where a button goes and what comes first | [Screen design](./docs/architecture/screens.md) |
 | What a competitor deploys into their AWS account | [`infrastructure/templates/`](./infrastructure/templates/README.md) |
 | Which problems the host offers | `catalog-sources.json`. `make catalog-download` gets them, `problems/` is only a view of them |
 | The manual on the web site | [`docs/site/`](./docs/site/) |

@@ -7,8 +7,8 @@ use crate::brand::AppIcon;
 use crate::browser::{on_resize, window};
 use crate::cloudscape as cs;
 use crate::cloudscape::svg;
-use crate::i18n::{Locale, T, use_t};
-use crate::parts::{Badge, Button, Icon, Kind, Menu, Tone, classes, section};
+use crate::i18n::{Locale, use_t};
+use crate::parts::{Badge, Button, Icon, Kind, Menu, Tone, classes};
 use crate::router::{Link, use_router};
 
 /// A place the menu leads to.
@@ -18,13 +18,18 @@ pub struct Place {
     pub name: &'static str,
     /// How much is waiting there.
     pub waiting: usize,
+    /// It is on another host, which has no part in the address of this page.
     pub origin: Option<String>,
+    /// What is shown belongs to it, whatever its address.
+    pub here: bool,
 }
 
 fn current_path(path: &str, sections: &[Section]) -> Option<&'static str> {
-    sections
-        .iter()
-        .flat_map(|(_, links)| links)
+    let places = || sections.iter().flat_map(|(_, links)| links);
+    if let Some(here) = places().find(|place| place.here) {
+        return Some(here.path);
+    }
+    places()
         .filter(|place| place.origin.is_none())
         .map(|place| place.path)
         .filter(|link| {
@@ -43,6 +48,7 @@ impl Place {
             name,
             waiting: 0,
             origin: None,
+            here: false,
         }
     }
 }
@@ -144,48 +150,21 @@ fn entry(inside: AnyView) -> AnyView {
     .into_any()
 }
 
-/// A part of the menu at the side.
+/// A part of the menu at the side, under its heading.
 fn listed(name: AnyView, entries: Vec<AnyView>) -> AnyView {
-    let title = classes([
-        cs::side_navigation::SECTION_HEADER,
-        cs::side_navigation::LABEL_TEXT,
-    ]);
-    let title = view! { <span class=title>{name}</span> };
     let list = classes([
         cs::side_navigation::LIST,
         cs::side_navigation::LIST_VARIANT_SECTION,
     ]);
     let entry = |entry| view! { <li class=cs::side_navigation::LIST_ITEM>{entry}</li> };
     let entries = entries.into_iter().map(entry).collect_view();
-    let entries = view! { <ul class=list>{entries}</ul> };
     view! {
         <li class=cs::side_navigation::LIST_ITEM>
-            {section(title.into_any(), entries.into_any())}
+            <h3 class="menu-part">{name}</h3>
+            <ul class=list>{entries}</ul>
         </li>
     }
     .into_any()
-}
-
-/// The languages in the menu at the side.
-fn languages(t: T) -> AnyView {
-    let entry = move |locale: Locale| {
-        let is_here = move || t.locale() == locale;
-        let text = move || format!("{}{}", if is_here() { "✓ " } else { "" }, locale.name());
-        view! {
-            <button
-                type="button"
-                class=classes([cs::side_navigation::LINK, "bare"])
-                lang=locale.code()
-                aria-pressed=move || if is_here() { "true" } else { "false" }
-                on:click=move |_| t.speak(locale)
-            >
-                {entry(text.into_any())}
-            </button>
-        }
-        .into_any()
-    };
-    let entries = Locale::ALL.map(entry).into_iter().collect();
-    listed(t.at("parts.language").into_any(), entries)
 }
 
 /// `tools` stand in the bar at the top, `places` in the menu at the side.
@@ -195,9 +174,6 @@ pub fn Shell(
     #[prop(into)] places: Signal<Vec<Section>>,
     #[prop(optional, into)] tools: ViewFn,
     #[prop(optional, into)] location: ViewFn,
-    /// The languages are also at the end of the menu.
-    #[prop(optional)]
-    speaks: bool,
     children: Children,
 ) -> impl IntoView {
     let t = use_t();
@@ -259,8 +235,12 @@ pub fn Shell(
         };
         if let Some(origin) = place.origin {
             let href = format!("{origin}{}", place.path);
-            return view! { <a href=href class=class>{entry(t.text(place.name).into_any())}</a> }
-                .into_any();
+            return view! {
+                <a href=href class=class aria-current=move || here.get().then_some("page")>
+                    {entry(t.text(place.name).into_any())}
+                </a>
+            }
+            .into_any();
         }
         let link = view! {
             <Link
@@ -368,7 +348,6 @@ pub fn Shell(
                         <div class=cs::side_navigation::LIST_CONTAINER>
                             <ul class=list>
                                 {move || places.get().into_iter().map(part).collect_view()}
-                                {speaks.then(|| languages(t))}
                             </ul>
                         </div>
                     </div>
@@ -398,5 +377,22 @@ mod tests {
         );
         assert_eq!(current_path("/events/new", &sections), Some("/events/new"));
         assert_eq!(current_path("/events-other", &sections), None);
+    }
+
+    #[test]
+    fn a_page_of_another_host_can_still_say_where_it_belongs() {
+        let elsewhere = |path, here| Place {
+            origin: Some("http://127.0.0.1:1".into()),
+            here,
+            ..Place::new(path, "name")
+        };
+        let sections = vec![(
+            "",
+            vec![elsewhere("/play", true), elsewhere("/problems", false)],
+        )];
+        // The address of this page looks like another place of the other host.
+        assert_eq!(current_path("/problems/job", &sections), Some("/play"));
+        let sections = vec![("", vec![elsewhere("/problems", false)])];
+        assert_eq!(current_path("/problems/job", &sections), None);
     }
 }

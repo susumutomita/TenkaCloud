@@ -214,7 +214,7 @@
     "difficulty_placeholder": "Difficulty",
     "scoring_kind_placeholder": "Scoring method",
     "all_categories": "All categories",
-    "more_filters": "More filters",
+    "category": "Category",
     "search_placeholder": "Search by name / ID / description / tags"
   },
   "event_create": {
@@ -229,7 +229,6 @@
     "continue_event": "Return to event",
     "start_event": "Start event",
     "clean_up": "Clean up",
-    "more_settings": "Other settings",
     "need_name": "Enter an event name",
     "need_problem": "Choose a problem",
     "destination": "Deployment destination",
@@ -283,7 +282,7 @@
     "check_credential_failed": "Credential check failed. Try again.",
     "credential_registered": "Credential registered.",
     "credential_unregistered": "Credential is not registered.",
-    "advanced_scoring": "Advanced: external scoring (CTFd)",
+    "advanced_scoring": "Scoring in CTFd (optional)",
     "team_ids_automatic": "{count} team IDs are generated automatically. You can customize them below.",
     "team_settings": "Team IDs and execution settings",
     "problem_details": "Details for {name}",
@@ -667,7 +666,6 @@
     "bulk_wrong_id": "Entry {place}: an AWS account ID has 12 digits ({id})",
     "bulk_wrong_roles": "The entries have different IAM role names ({roles}). Competitors get one set of values, so register the accounts of each role separately",
     "add_modal_next": "Next",
-    "add_modal_more": "Advanced settings",
     "table_empty_about": "Press \"Add connection\". All you enter is the number of the AWS account.",
     "go_on": "Continue setup",
     "go_on_all": "Continue setup for {count} accounts",
@@ -974,7 +972,7 @@
     "rule_human": "Only people operate. No key for an AI agent is issued.",
     "rule_pair": "Both people and the AI agent may operate. People may instruct and approve during the event.",
     "rule_ai": "People send one instruction before the start. After the start only the AI agent operates.",
-    "create_header": "Divisions (advanced)",
+    "create_header": "Divisions (optional)",
     "create_enable": "Split into three divisions: humans only, human and AI pair, AI only",
     "create_description": "Teams play the same recovery Battle and differ only in who may operate. Each division has its own ranking. This cannot be changed after creation.",
     "agent_model": "AI model",
@@ -1111,7 +1109,7 @@
     "label_save": "Save"
   },
   "purpose": {
-    "title": "Help choosing problems",
+    "title": "Search by what you want to learn (optional)",
     "about": "Describe what you want to learn or practice to narrow the list down. It looks through the {count} problems that match the filters. What you write never leaves this browser.",
     "wish": "What you want to learn",
     "example": "For example: access control / practice with database vulnerabilities",

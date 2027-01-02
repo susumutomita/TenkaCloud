@@ -5,8 +5,8 @@ use tenkacloud_ui::http::path;
 use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::markdown::Markdown;
 use tenkacloud_ui::parts::{
-    Authors, Badge, Button, Challenge, ChallengeCard, Choice, Empty, Field, Line, Loading, More,
-    Notice, Pairs, Panel, Segments, Several, Title, Tone,
+    Authors, Badge, Button, Challenge, ChallengeCard, Choice, Empty, Field, Line, Loading, Notice,
+    Pairs, Panel, Segments, Several, Title, Tone,
 };
 use tenkacloud_ui::router::use_router;
 
@@ -112,9 +112,8 @@ pub fn MoreFilters(search: Search) -> impl IntoView {
             .collect()
     };
     view! {
-        <More title=t.at("problem_search.more_filters")>
             <div class="fields">
-                <Field label=t.at("problem_search.all_categories")>
+                <Field label=t.at("problem_search.category")>
                     <Choice
                         options=Signal::derive(move || {
                             categories(t.text("problem_search.all_categories"))
@@ -131,7 +130,6 @@ pub fn MoreFilters(search: Search) -> impl IntoView {
                     />
                 </Field>
             </div>
-        </More>
     }
 }
 
@@ -294,7 +292,7 @@ pub fn LeftOut() -> impl IntoView {
     };
     move || {
         let any = left_out.with(|groups| !groups.is_empty());
-        any.then(|| view! { <Panel minor=true title=Signal::derive(title)>{groups}</Panel> })
+        any.then(|| view! { <Panel title=Signal::derive(title)>{groups}</Panel> })
     }
 }
 

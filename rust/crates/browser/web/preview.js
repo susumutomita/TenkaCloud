@@ -3,6 +3,8 @@
 
 const ORGANIZER = "https://organizer.example";
 const PARTICIPANT = "https://participant.example";
+// What the menu of a run leads to, as it does on a computer.
+const PLACES = ["/play", "/create", "/events/new", "/events", "/problems", "/competitor-accounts"];
 
 /** Returns the intended screen and its own route, or null for normal navigation. */
 export function previewRoute(address, screen, ownOrigin) {
@@ -26,6 +28,8 @@ export function previewRoute(address, screen, ownOrigin) {
   ) {
     return { screen: "organizer", place: `#/events${url.hash}` };
   }
+  if (url.origin === ORGANIZER && PLACES.includes(url.pathname) && !url.search && !url.hash)
+    return { screen: "organizer", place: `#${url.pathname}` };
   if (url.origin !== ownOrigin || url.search || url.hash) return null;
   if (screen === "organizer" && url.pathname === "/events") return { screen, place: "#/events" };
   if (screen === "participant" && /^\/problems\/[a-zA-Z0-9_-]+$/u.test(url.pathname))

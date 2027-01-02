@@ -17,6 +17,74 @@
       margin-block-end: -8px;
     }
   }
+  /* The page of a problem: what it is about on the left, what there is to do on the right. On a
+     phone one comes after the other. */
+  .content:has(> .way-back) > .countdown {
+    /* On the same line as the way back. */
+    margin-block-end: -56px;
+  }
+  .task {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    & .read {
+      align-content: start;
+      & .markdown {
+        max-width: 46em;
+        font-size: 15px;
+        line-height: 1.7;
+        & > :first-child {
+          margin-block-start: 0;
+        }
+        & > :last-child {
+          margin-block-end: 0;
+        }
+        & :is(h1, h2) {
+          margin-block: 24px 8px;
+          font-size: 18px;
+          line-height: 24px;
+        }
+        & :is(h3, h4) {
+          margin-block: 20px 8px;
+          font-size: 15px;
+        }
+        & p {
+          margin-block: 8px;
+        }
+      }
+      & img {
+        max-width: 100%;
+      }
+      &:empty {
+        display: none;
+      }
+    }
+    & .do {
+      align-content: start;
+    }
+  }
+  @media (min-width: 1100px) {
+    .task.beside:has(> .read > *) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+      gap: 40px;
+      & > .do {
+        position: sticky;
+        inset-block-start: calc(var(--bar) + 16px);
+        align-self: start;
+        max-height: calc(100vh - var(--bar) - 32px);
+        overflow-y: auto;
+      }
+    }
+  }
+  .hints {
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--edge);
+    & h3 {
+      font-size: 15px;
+      line-height: 20px;
+    }
+  }
+
   /* Whoever hears the page is told how much was found, so its place is always there. */
   .found:empty {
     position: absolute;

@@ -7,7 +7,7 @@ use tenkacloud_ui::i18n::{T, use_t};
 use tenkacloud_ui::parts::{Badge, Notice, Tone};
 use tenkacloud_ui::time::{self, local};
 
-use crate::model::Gate;
+use crate::model::{Gate, Leaderboard};
 use crate::state::{Portal, use_portal};
 
 const MINUTE: i64 = 60_000;
@@ -122,25 +122,31 @@ pub fn Moments(
 fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
     use leptos::task::spawn_local;
     use tenkacloud_ui::http::Call;
-    use tenkacloud_ui::parts::{Button, Kind};
+    use tenkacloud_ui::parts::Button;
     let t = use_t();
     let portal = use_portal();
     let now = clock(1000);
     let busy = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
     let left = Memo::new(move |_| {
-        portal.view.with(|view| {
-            let ends = view.as_ref()?.local_play_ends_at.as_deref()?;
-            Some(parse_date(ends)? - now.get())
-        })
+        let own = portal
+            .view
+            .with(|view| view.as_ref()?.local_play_ends_at.clone());
+        // In a page with the whole host in it, the event knows.
+        let ends = own.or_else(|| {
+            let board = |board: &Option<Leaderboard>| board.as_ref()?.ends_at.clone();
+            portal.board.with(board)
+        })?;
+        Some(parse_date(&ends)? - now.get())
     });
-    let run = move |path: &'static str| {
+    let in_page = portal.config().in_page;
+    let extend = move |()| {
         busy.set(true);
         error.set(None);
         spawn_local(async move {
             match portal
                 .api()
-                .send::<serde_json::Value>(Call::post(path))
+                .send::<serde_json::Value>(Call::post("portal/me/local-play/extend"))
                 .await
             {
                 Ok(_) => portal.refresh(),
@@ -158,13 +164,12 @@ fn LocalMoments(#[prop(into)] also: ViewFn) -> impl IntoView {
             .with(|view| view.as_ref().is_some_and(|v| !v.local_play_finished))
     };
     view! {<Show when=active><div class="stack s">
-        <div class="row">
+        <div class="row apart">
             <crate::play::Exit />
             {move ||left.get().map(|left|view!{<Badge tone=if left <= LATE {Tone::Warning} else {Tone::Info}>{t.at("play.remaining")} " " {time::countdown(left.max(0))}</Badge>})}
-            <Button kind=Kind::Plain off=busy press=move |()|run("portal/me/local-play/end")>{t.at("play.end")}</Button>
         </div>
         {move ||left.get().filter(|left|*left > 0 && *left <= LATE).map(|_|view!{<Notice tone=Tone::Warning>
-            {t.at("play.ten_minutes")} <Button kind=Kind::Normal off=busy press=move |()|run("portal/me/local-play/extend")>{t.at("play.extend")}</Button>
+            {t.at("play.ten_minutes")} {(!in_page).then(||view!{<Button off=busy press=extend>{t.at("play.extend")}</Button>})}
         </Notice>})}
         {move ||error.get().map(|why|view!{<Notice tone=Tone::Bad>{why}</Notice>})}
         {also.run()}

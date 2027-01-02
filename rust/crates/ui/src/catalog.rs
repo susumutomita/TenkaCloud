@@ -1,7 +1,7 @@
 //! Search and card controls for the playable catalog.
 use crate::browser::Kept;
 use crate::i18n::use_t;
-use crate::parts::{Button, Field, Kind, Line, Several};
+use crate::parts::{Button, Field, Line, Several};
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -166,7 +166,6 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
             })
             .collect::<Vec<_>>()
     });
-    let more = RwSignal::new(false);
     let theme_hint = Signal::derive(move || {
         t.text(if search.every_theme.get() {
             "card.tag_placeholder_and"
@@ -174,7 +173,6 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
             "card.tag_placeholder_or"
         })
     });
-    let toggle = move |()| more.update(|open| *open = !*open);
     let mode = move || {
         let key = if search.every_theme.get() {
             "card.tag_match_and_button"
@@ -210,10 +208,7 @@ pub fn PlayFilters(search: Search, themes: Signal<Vec<(String, usize)>>) -> impl
                 {category("", "card.all_filter")}
                 {category("Battle", "card.battle")}
             </div>
-            <div class="filter-toggle">
-                <Button kind=Kind::Plain press=toggle>{t.at("card.filters")}</Button>
-            </div>
-            <div class="fields catalog-filters" class:expanded=move ||more.get()>
+            <div class="fields">
                 <Field label=t.at("card.theme_label")>
                     <Several options=tag_options chosen=search.themes empty=theme_hint />
                     {mode}

@@ -61,7 +61,8 @@ def play(context, url, lang, errors):
     field = participant.get_by_placeholder("値を入力" if lang == "ja" else "Enter value").first
     field.fill(flag)
     field.press("Enter")
-    participant.get_by_text(re.compile("total score is 100 pt|合計スコアは 100 pt")).first.wait_for()
+    participant.get_by_role("heading", name="解けた！" if lang == "ja" else "Solved!", exact=True).wait_for()
+    expect(participant.locator(".earned")).to_contain_text("100")
     assert page.evaluate("!!sessionStorage.getItem('TenkaCloud.practice.hello-world')")
     assert page.evaluate("!!sessionStorage.getItem('TenkaCloud.participant.portalSession')")
     return page, organizer, participant, solo
@@ -69,7 +70,9 @@ def play(context, url, lang, errors):
 
 def clean(tab, lang):
     page, organizer, participant, solo = tab
-    participant.get_by_role("button", name="片づける" if lang == "ja" else "Clean up").first.click()
+    participant.get_by_role(
+        "button", name="一覧で次の問題を選ぶ" if lang == "ja" else "Choose the next challenge", exact=True,
+    ).click()
     solo.wait_for()
     assert not page.evaluate("localStorage.getItem('TenkaCloud.practice.hello-world')")
     print(lang, "Hello World, 100 points, cleaned up")

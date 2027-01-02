@@ -133,14 +133,14 @@ def play(page, title, *, next_challenge=False):
     participant = f"{portal.scheme}://{portal.netloc}/"
     if title == "Hello World":
         text = page.locator("main").inner_text()
-        order = ["一覧に戻る", "のこり", "はじめに", "最初の一手", "ゴール", "100 点",
-                 "1. 環境を開く", "2. 見つけた値を入れる"]
+        order = ["すべての問題", "のこり", "はじめに", "最初の一手", "ゴール", "100 点",
+                 "環境を開く", "見つけた値を入れる", "この問題をやめる"]
         positions = [text.index(label) for label in order]
         assert positions == sorted(positions)
         second = page.context.new_page()
         second.goto(participant)
         second.wait_for_url(problem)
-        second.get_by_text("1. 環境を開く", exact=True).wait_for()
+        second.get_by_role("heading", name="環境を開く", exact=True).wait_for()
         second.close()
     if title == "見本のコンテナ":
         assert not page.locator("#problem-writeup").count()
@@ -200,6 +200,12 @@ def play(page, title, *, next_challenge=False):
     print(f"{title}  1 click, 100 points, cleaned up")
 
 
+def end(page):
+    """The button at the end of the page asks once more."""
+    page.get_by_role("button", name="終わる", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="終わる", exact=True).click()
+
+
 def battle(page):
     primary = page.locator(PRIMARY)
     primary.first.wait_for()
@@ -209,7 +215,7 @@ def battle(page):
     page.wait_for_url("**/problems/*", timeout=150_000)
     page.get_by_text("のこり", exact=False).first.wait_for()
     with page.expect_response("**/portal/me/local-play/end") as ended:
-        page.get_by_role("button", name="終わる", exact=True).click()
+        end(page)
     assert ended.value.ok
     page.wait_for_url("**/play?result=*", timeout=90_000)
     page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
@@ -259,7 +265,7 @@ def battle_instance(page, *, required):
         print("Hello World Battle: terminal connected and disconnected")
     finally:
         page.remove_listener("response", remember_own_instance)
-        page.get_by_role("button", name="終わる", exact=True).click()
+        end(page)
         page.wait_for_url("**/play?result=*", timeout=90_000)
         page.get_by_text("環境は片づけました。得点は残っています。", exact=True).wait_for(timeout=90_000)
 

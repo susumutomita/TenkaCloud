@@ -214,7 +214,7 @@
     "difficulty_placeholder": "難易度",
     "scoring_kind_placeholder": "採点方法",
     "all_categories": "全カテゴリ",
-    "more_filters": "その他の絞り込み",
+    "category": "カテゴリ",
     "search_placeholder": "問題名 / ID / 説明 / タグから検索"
   },
   "event_create": {
@@ -229,7 +229,6 @@
     "continue_event": "大会に戻る",
     "start_event": "開始する",
     "clean_up": "片づける",
-    "more_settings": "ほかの設定",
     "need_name": "大会の名前を入力してください",
     "need_problem": "問題を選んでください",
     "destination": "デプロイ先",
@@ -283,7 +282,7 @@
     "check_credential_failed": "認証情報の確認に失敗しました。再試行してください。",
     "credential_registered": "認証情報は登録済みです。",
     "credential_unregistered": "認証情報が未登録です。",
-    "advanced_scoring": "高度な設定：外部採点（CTFd）",
+    "advanced_scoring": "CTFd で採点する（任意）",
     "team_ids_automatic": "{count} チームの識別子は自動生成されます。必要な場合だけ下で変更できます。",
     "team_settings": "チーム識別子と実行先の設定",
     "problem_details": "「{name}」の詳細",
@@ -667,7 +666,6 @@
     "bulk_wrong_id": "{place} 件目: AWS アカウント ID は 12 桁の数字です ({id})",
     "bulk_wrong_roles": "IAM ロール名が行によって違います ({roles})。競技者へ渡す値は 1 組だけなので、ロール名ごとに分けて登録してください",
     "add_modal_next": "次へ",
-    "add_modal_more": "詳細設定",
     "table_empty_about": "「連携を追加」を押してください。入力するのは AWS アカウントの番号だけです。",
     "go_on": "設定を続ける",
     "go_on_all": "{count} 件の設定を続ける",
@@ -974,7 +972,7 @@
     "rule_human": "人だけが操作します。AIエージェント用のキーは発行しません。",
     "rule_pair": "人とAIエージェントの両方が操作できます。開催中も、人が指示や承認を出せます。",
     "rule_ai": "人は開始前に指示を1回だけ送り、開始後はAIエージェントだけが操作します。",
-    "create_header": "部門を分ける（詳細設定）",
+    "create_header": "部門を分ける（任意）",
     "create_enable": "人間オンリー・AIと人間のタッグ・AIのみの3部門に分ける",
     "create_description": "同じ復旧Battleを、操作できる主体だけを変えて競います。順位表は部門ごとに分かれます。作成後は変更できません。",
     "agent_model": "AIモデル",
@@ -1111,7 +1109,7 @@
     "label_save": "保存"
   },
   "purpose": {
-    "title": "問題選択のヘルプ",
+    "title": "学びたいことから探す（任意）",
     "about": "学びたいことや練習したい場面を文章で書くと、合いそうな問題に絞り込みます。いまの絞り込みに合う{count}件が対象です。入力した文章は、このブラウザーの外へ送りません。",
     "wish": "学びたいこと",
     "example": "例: アクセス制御を学びたい / データベースの脆弱性を練習したい",

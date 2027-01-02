@@ -14,6 +14,7 @@ use tenkacloud_ui::time::now;
 
 use crate::config::Config;
 use crate::model::{Entry, Gate, Leaderboard, News, NewsItem, Problem, TeamView};
+use crate::play::as_own_run;
 
 const SESSION: &str = "TenkaCloud.participant.portalSession";
 /// Until 2026 the key of the team itself was kept here.
@@ -193,6 +194,7 @@ impl Portal {
     async fn enter(self, token: Token, expires_at: i64) -> Result<(), Failure> {
         let api = self.api_with(token.clone());
         let view: TeamView = api.send(Call::get("portal/me")).await?;
+        let view = as_own_run(self, view);
         let session = Session {
             token,
             team_id: view.team.team_id.clone().unwrap_or_default(),
@@ -330,6 +332,7 @@ impl Portal {
     pub async fn rename(self, name: &str) -> Result<(), Failure> {
         let call = Call::patch("portal/me").json(json!({ "teamName": name }));
         let view: TeamView = self.check(self.api().send(call).await)?;
+        let view = as_own_run(self, view);
         self.session.update(|session| {
             if let Some(session) = session {
                 session.team_name = view.team.team_name.clone();
@@ -381,6 +384,7 @@ impl Portal {
         }
         match self.check(view) {
             Ok(view) => {
+                let view = as_own_run(self, view);
                 if view.local_play
                     && view.local_play_finished
                     && self.view.with_untracked(Option::is_none)
