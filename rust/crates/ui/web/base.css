@@ -610,6 +610,10 @@
     & > .bar .tools > :last-child > * {
       margin-inline-end: 16px;
     }
+    /* The words of all of them are as far from the picture as those of a menu. */
+    & > .bar .tools .bare > span:last-child {
+      padding-inline-start: 4px !important;
+    }
     & > .body {
       display: grid;
       grid-template-columns: 280px minmax(0, 1fr);
@@ -747,10 +751,6 @@
         /* Their light color is for the dark bar. */
         & :is(button, a) {
           color: var(--text) !important;
-        }
-        /* The words of all of them begin at the same place. */
-        & .bare > span:last-child {
-          padding-inline-start: 8px !important;
         }
         /* What one of them opens is light too, and its lines are as high as the others. */
         & :has(> [role="menu"]) {
